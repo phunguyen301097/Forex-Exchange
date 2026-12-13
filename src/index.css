@@ -1,0 +1,26 @@
+html,body,#root{margin:0;min-height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+.clickable-row{cursor:pointer}
+.board{background:#0b0f17;border-radius:12px;padding:16px;color:#e6e9ef}
+.board .ant-table{background:transparent}
+.board .ant-table-thead>tr>th{background:#121826!important;color:#9aa4b5!important;font-size:12px}
+.board .ant-table-tbody>tr>td{background:#0f1420;border-color:#1e2636!important}
+.board .ant-table-tbody>tr:hover>td{background:#151c2b!important}
+.board .tile{background:#121826;border:1px solid #1e2636;border-radius:10px;padding:10px 14px;min-width:150px}
+.board .tile.sel{border-color:#338ced}
+.board .tlab{font-size:12px;color:#9aa4b5}
+.board .tval{font-size:20px;font-weight:600}
+.fl{display:inline-block;padding:0 4px;border-radius:4px}
+.fl-r{animation:flR 1.6s ease-out}
+.fl-g{animation:flG 1.6s ease-out}
+.fl-n{animation:flN 1.6s ease-out}
+@keyframes flR{0%{background:rgba(235,98,99,.75);color:#fff}100%{background:transparent}}
+@keyframes flG{0%{background:rgba(10,172,35,.7);color:#fff}100%{background:transparent}}
+@keyframes flN{0%{background:rgba(51,140,237,.7);color:#fff}100%{background:transparent}}
+.feed{max-height:330px;overflow:auto}
+.feed .it{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid #1e2636;font-size:13px}
+.feed .it .t{color:#9aa4b5;width:44px;flex:none}
+.recon td.c{text-align:center}
+.heat td{text-align:center}

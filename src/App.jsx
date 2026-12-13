@@ -1,0 +1,139 @@
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import { ConfigProvider, theme, Layout, Menu, Segmented, Select, Button, Alert, Result, Flex, Typography, Avatar, Tooltip, Tag, App as AntApp, Badge } from 'antd';
+import viVN from 'antd/locale/vi_VN';
+import {
+  DashboardOutlined, FundOutlined, LineChartOutlined, BarChartOutlined, CalendarOutlined, RiseOutlined, BellOutlined,
+  DiffOutlined, ApiOutlined, ScheduleOutlined, AlertOutlined, TeamOutlined, FileSearchOutlined, DatabaseOutlined,
+  SunOutlined, MoonOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined,
+} from '@ant-design/icons';
+import { Ctx, go } from './ui.jsx';
+import { RN, ME, S } from './data.js';
+import { Overview, Charts, Compare, Plan, Forecast, Alerts, Recon } from './pages/biz.jsx';
+import Board from './pages/board.jsx';
+import { AdminDash, Sources, Schedule, Thresholds, Users, Audit, History } from './pages/admin.jsx';
+
+const BIZ = [
+  { key: 'tong-quan', icon: <DashboardOutlined />, label: 'Tổng quan', el: Overview },
+  { key: 'bang-dien', icon: <FundOutlined />, label: 'Bảng điện tỷ giá', el: Board },
+  { key: 'bieu-do', icon: <LineChartOutlined />, label: 'Biểu đồ và báo cáo', el: Charts },
+  { key: 'so-sanh', icon: <BarChartOutlined />, label: 'So sánh kế hoạch', el: Compare },
+  { key: 'ke-hoach', icon: <CalendarOutlined />, label: 'Tỷ giá kế hoạch', el: Plan },
+  { key: 'du-bao', icon: <RiseOutlined />, label: 'Dự báo', el: Forecast },
+  { key: 'canh-bao', icon: <BellOutlined />, label: 'Cảnh báo và nhập tay', el: Alerts, badge: true },
+  { key: 'doi-chieu', icon: <DiffOutlined />, label: 'Đối chiếu chạy song song', el: Recon },
+];
+const ADM = [
+  { key: 'qt-tong-quan', icon: <AppstoreOutlined />, label: 'Bảng điều khiển', el: AdminDash },
+  { key: 'qt-nguon', icon: <ApiOutlined />, label: 'Nguồn và bot', el: Sources },
+  { key: 'qt-lich', icon: <ScheduleOutlined />, label: 'Lịch chạy và ngày nghỉ', el: Schedule },
+  { key: 'qt-nguong', icon: <AlertOutlined />, label: 'Ngưỡng cảnh báo', el: Thresholds },
+  { key: 'qt-nguoi-dung', icon: <TeamOutlined />, label: 'Người dùng và quyền', el: Users },
+  { key: 'qt-nhat-ky', icon: <FileSearchOutlined />, label: 'Nhật ký thao tác', el: Audit },
+  { key: 'qt-du-lieu', icon: <DatabaseOutlined />, label: 'Dữ liệu lịch sử', el: History },
+];
+const ALL = Object.fromEntries([...BIZ, ...ADM].map(r => [r.key, r]));
+
+function useHash() {
+  const get = () => { const h = window.location.hash.slice(1); return ALL[h] ? h : 'tong-quan'; };
+  const [h, setH] = useState(get);
+  useEffect(() => { const f = () => setH(get()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
+  return h;
+}
+function initDark() {
+  const t = document.documentElement.dataset.theme;
+  if (t) return t === 'dark';
+  return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+}
+
+function Shell() {
+  const route = useHash();
+  const [role, setRole] = useState('cv');
+  const [dark, setDark] = useState(initDark);
+  const [collapsed, setCollapsed] = useState(false);
+  const [, setTick] = useState(0);
+  const bump = useCallback(() => setTick(t => t + 1), []);
+  const isAdm = route.startsWith('qt-');
+  const ctx = useMemo(() => ({ role, dark, bump, route }), [role, dark, bump, route]);
+  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; }, [dark]);
+  useEffect(() => { window.scrollTo(0, 0); }, [route]);
+  return (
+    <Ctx.Provider value={{ ...ctx, setDark, setRole }}>
+      <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { colorPrimary: isAdm ? '#722ed1' : '#1677ff', borderRadius: 8 } }}>
+        <AntApp><Frame collapsed={collapsed} setCollapsed={setCollapsed} /></AntApp>
+      </ConfigProvider>
+    </Ctx.Provider>
+  );
+}
+
+function Frame({ collapsed, setCollapsed }) {
+  const { role, dark, route, setDark, setRole } = React.useContext(Ctx);
+  const { token } = theme.useToken();
+  const isAdm = route.startsWith('qt-');
+  const items = isAdm ? ADM : BIZ;
+  const openAlerts = S.alerts.filter(a => a.open).length;
+  const Page = ALL[route].el;
+
+  const menuItems = items.map(r => ({
+    key: r.key, icon: r.icon,
+    label: r.badge && openAlerts ? <Flex justify="space-between" align="center">{r.label}<Badge count={openAlerts} size="small" /></Flex> : r.label,
+  }));
+
+  return (
+        <Layout style={{ minHeight: '100vh' }}>
+          <Layout.Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} width={244} breakpoint="lg" theme={dark || isAdm ? 'dark' : 'light'}
+            style={{ borderRight: dark || isAdm ? 'none' : '1px solid ' + token.colorBorderSecondary, background: isAdm ? '#1d1233' : undefined }}>
+            <div style={{ padding: collapsed ? '18px 8px' : '18px 20px', color: dark || isAdm ? '#fff' : token.colorText }}>
+              <div style={{ fontWeight: 700, fontSize: collapsed ? 13 : 17 }}>{collapsed ? 'TG' : 'Hệ thống tỷ giá'}</div>
+              {!collapsed && <div style={{ fontSize: 12, opacity: .65 }}>{isAdm ? 'Khu Quản trị · P.KTCN' : 'Khu nghiệp vụ · P.ĐTTC'}</div>}
+            </div>
+            <Menu mode="inline" theme={dark || isAdm ? 'dark' : 'light'} selectedKeys={[route]} items={menuItems} onClick={e => go(e.key)}
+              style={{ borderInlineEnd: 'none', background: isAdm ? '#1d1233' : undefined }} />
+          </Layout.Sider>
+          <Layout>
+            <Layout.Header style={{ background: token.colorBgContainer, padding: '0 20px', borderBottom: '1px solid ' + token.colorBorderSecondary, position: 'sticky', top: 0, zIndex: 10, height: 'auto', lineHeight: 'normal', paddingBlock: 10 }}>
+              <Flex justify="space-between" align="center" wrap gap={12}>
+                <Flex align="center" gap={12} wrap>
+                  {role === 'admin' ? (
+                    <Segmented value={isAdm ? 'adm' : 'biz'} onChange={v => go(v === 'adm' ? 'qt-tong-quan' : 'tong-quan')}
+                      options={[{ value: 'biz', label: 'Nghiệp vụ', icon: <LineChartOutlined /> }, { value: 'adm', label: 'Quản trị', icon: <SettingOutlined /> }]} />
+                  ) : (
+                    <Tag icon={<LockOutlined />} variant="filled">Khu Quản trị chỉ dành cho vai trò Quản trị</Tag>
+                  )}
+                  <Typography.Text type="secondary">Thứ Sáu, 11/12/2026 (ngày giả định)</Typography.Text>
+                </Flex>
+                <Flex align="center" gap={10} wrap>
+                  <Select value={role} onChange={setRole} style={{ width: 210 }} options={Object.entries(RN).map(([value, label]) => ({ value, label: 'Vai trò: ' + label }))} />
+                  <Tooltip title={dark ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối'}>
+                    <Button icon={dark ? <SunOutlined /> : <MoonOutlined />} onClick={() => setDark(!dark)} />
+                  </Tooltip>
+                  <Flex align="center" gap={8}>
+                    <Avatar style={{ background: isAdm ? '#722ed1' : '#1677ff' }} icon={<UserOutlined />} />
+                    <div style={{ lineHeight: 1.2 }}>
+                      <div style={{ fontWeight: 600 }}>{ME[role]}</div>
+                      <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{RN[role]}</div>
+                    </div>
+                  </Flex>
+                </Flex>
+              </Flex>
+            </Layout.Header>
+            <Layout.Content style={{ padding: 20 }}>
+              <Alert type="info" showIcon closable style={{ marginBottom: 16 }}
+                title="Bản demo dùng dữ liệu mẫu giả lập, không phải tỷ giá thật. Đổi vai trò ở góc trên để xem quyền khác nhau; khu Quản trị chỉ mở cho vai trò Quản trị." />
+              {isAdm && role !== 'admin' ? (
+                <Result status="403" title="Không có quyền vào khu Quản trị"
+                  subTitle={'Vai trò hiện tại là ' + RN[role] + '. Khu Quản trị (nguồn, lịch chạy, ngưỡng, người dùng, nhật ký) chỉ dành cho Quản trị P.KTCN.'}
+                  extra={<Flex gap={8} justify="center"><Button type="primary" onClick={() => go('tong-quan')}>Về khu nghiệp vụ</Button><Button onClick={() => setRole('admin')}>Đổi sang vai trò Quản trị</Button></Flex>} />
+              ) : <Page key={route} />}
+            </Layout.Content>
+          </Layout>
+        </Layout>
+  );
+}
+
+export default function Root() {
+  return (
+    <ConfigProvider locale={viVN}>
+      <Shell />
+    </ConfigProvider>
+  );
+}
