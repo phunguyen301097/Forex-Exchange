@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Card, Table, Statistic, Row, Col, Flex, Tag, Button, Drawer, Descriptions, Select, Segmented, Checkbox, Modal, Form, InputNumber, Input, DatePicker, Timeline, Typography, Empty, Alert, Tooltip, App as AntApp, Result } from 'antd';
+import { Card, Table, Statistic, Row, Col, Flex, Tag, Button, Select, Segmented, Checkbox, Modal, Form, InputNumber, Input, DatePicker, Timeline, Typography, Empty, Alert, Tooltip, App as AntApp, Result } from 'antd';
 import { ExclamationCircleOutlined, WarningOutlined, CheckCircleOutlined, DownloadOutlined, EditOutlined, PlusOutlined, PlayCircleOutlined, ThunderboltOutlined, CloseCircleOutlined, MinusOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, Legend, CartesianGrid, BarChart, Bar, Cell, ComposedChart, Area, ReferenceLine } from 'recharts';
 import dayjs from 'dayjs';
@@ -41,7 +41,6 @@ function RateChart({ m, data, keys, height = 300 }) {
 /* ---------------- Tổng quan ---------------- */
 export function Overview() {
   const { role } = useStore();
-  const [open, setOpen] = useState(null);
   const rows = M.map(m => {
     const mid = m.mid[L], pl = planAt(m, L);
     return { key: m.id, m, b: buy(m, L), s: sell(m, L), mid, ch: (mid / m.mid[L - 1] - 1) * 100, pl, dev: (mid / pl - 1) * 100, fr: m.fr ? m.fr[L] : null, fd: freeDev(m, L), flag: m.flag[L] };
@@ -72,8 +71,8 @@ export function Overview() {
       </Row>
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={17}>
-          <Card title="Tỷ giá ngày 11/12/2026" extra={<Typography.Text type="secondary">Bấm một dòng để xem chi tiết</Typography.Text>}>
-            <Table size="middle" columns={cols} dataSource={rows} pagination={false} scroll={{ x: 1000 }} rowClassName={() => 'clickable-row'} onRow={r => ({ onClick: () => setOpen(r.m) })} />
+          <Card title="Tỷ giá ngày 11/12/2026" extra={<Typography.Text type="secondary">Bấm một dòng để mở biểu đồ</Typography.Text>}>
+            <Table size="middle" columns={cols} dataSource={rows} pagination={false} scroll={{ x: 1000 }} rowClassName={() => 'clickable-row'} onRow={r => ({ onClick: () => go('bieu-do/' + r.m.id) })} />
           </Card>
         </Col>
         <Col xs={24} xl={7}>
@@ -84,24 +83,13 @@ export function Overview() {
           </Card>
         </Col>
       </Row>
-      <Drawer open={!!open} onClose={() => setOpen(null)} size={720} title={open ? `${open.name} · USD/${open.cur}` : ''}>
-        {open && <>
-          <Descriptions column={2} size="small" bordered items={[
-            { label: 'Nguồn', children: srcAt(open, L) }, { label: 'Mức tự động', children: open.lvl },
-            { label: 'Giờ chạy', children: `${open.run} (${open.tz})` }, { label: 'Quy tắc lấy số', children: open.rule },
-            { label: 'Phiên bản kế hoạch đang áp dụng', children: 'v' + verAt(open, D[L]).v }, { label: 'Dự báo Ensemble 3 tháng', children: (() => { const z = fcNow(open.id).hz.find(q => q.k === 'm3'); return fmt(z.ens, open.dec) + ' · MAPE ' + fmt(z.stat.ens.mape, 1) + '% · Theil U ' + fmt(z.stat.ens.theil, 2); })() },
-          ]} />
-          <Typography.Title level={5} style={{ marginTop: 20 }}>120 ngày gần nhất</Typography.Title>
-          <RateChart m={open} data={series(open, L - 119, L)} keys={['mid', 'plan', ...(open.fr ? ['fr'] : [])]} />
-        </>}
-      </Drawer>
     </>
   );
 }
 
-/* ---------------- Biểu đồ và báo cáo (TN07–09 gộp, ĐX4) ---------------- */
+/* ---------------- Báo cáo (TN07–09, ĐX4) ---------------- */
 const RANGES = { '1T': 30, '3T': 91, '1N': 365, '5N': 1826, 'Từ 2016': N };
-// Tab Báo cáo trong màn chi tiết thị trường: thực tế so kế hoạch và cùng kỳ năm trước, bảng số liệu, xuất file.
+// Nội dung trang Báo cáo (#bao-cao/<mã>): thực tế so kế hoạch và cùng kỳ năm trước, bảng số liệu, xuất file.
 export function ReportTab({ m }) {
   const { message } = AntApp.useApp();
   const mid = m.id;

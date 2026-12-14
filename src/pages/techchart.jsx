@@ -132,8 +132,8 @@ export default function TechChart({ m, fc, height = 380 }) {
         <Select size="small" value={type} onChange={setType} options={TYPES} style={{ width: 130 }} />
         <Select size="small" mode="multiple" value={ov} onChange={setOv} options={OVS} placeholder="Chỉ báo trên giá" style={{ minWidth: 220 }} maxTagCount="responsive" />
         <Checkbox.Group value={panes} onChange={setPanes} options={PANES} />
-        <Flex align="center" gap={6}><Typography.Text type="secondary" style={{ fontSize: 12 }}>Dự báo</Typography.Text>
-          <Select size="small" value={fcH} onChange={setFcH} options={FCH} style={{ width: 100 }} disabled={!fc} /></Flex>
+        {fc && <Flex align="center" gap={6}><Typography.Text type="secondary" style={{ fontSize: 12 }}>Dự báo</Typography.Text>
+          <Select size="small" value={fcH} onChange={setFcH} options={FCH} style={{ width: 100 }} /></Flex>}
       </Flex>
       <Flex gap={14} wrap style={{ fontSize: 12, marginBottom: 6 }}>
         {!dayOk && <Tag color="gold" style={{ marginInlineEnd: 0 }}>Nguồn chỉ công bố 1 giá mỗi ngày · nến tuần, tháng gom từ giá ngày</Tag>}

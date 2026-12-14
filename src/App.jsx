@@ -3,13 +3,15 @@ import { ConfigProvider, theme, Layout, Menu, Segmented, Select, Button, Alert, 
 import viVN from 'antd/locale/vi_VN';
 import {
   DashboardOutlined, FundOutlined, LineChartOutlined, BarChartOutlined, CalendarOutlined, RiseOutlined, BellOutlined,
-  DiffOutlined, ApiOutlined, ScheduleOutlined, AlertOutlined, TeamOutlined, FileSearchOutlined, DatabaseOutlined,
+  DiffOutlined, ApiOutlined, FileTextOutlined, ScheduleOutlined, AlertOutlined, TeamOutlined, FileSearchOutlined, DatabaseOutlined,
   SunOutlined, MoonOutlined, ExperimentOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined,
 } from '@ant-design/icons';
 import { Ctx, go } from './ui.jsx';
 import { RN, ME, S } from './data.js';
 import { Overview, Compare, Plan, Alerts, Recon } from './pages/biz.jsx';
-import Market from './pages/market.jsx';
+import ChartPage from './pages/chart.jsx';
+import { ReportPage, ForecastPage } from './pages/mpages.jsx';
+import { isMktPage } from './pages/mhead.jsx';
 import Board from './pages/board.jsx';
 import LiveSources from './pages/livesrc.jsx';
 import { AdminDash, Sources, Schedule, Thresholds, Users, Audit, History } from './pages/admin.jsx';
@@ -17,15 +19,22 @@ import { AdminDash, Sources, Schedule, Thresholds, Users, Audit, History } from 
 const BIZ = [
   { key: 'tong-quan', icon: <DashboardOutlined />, label: 'Tổng quan', el: Overview },
   { key: 'bang-dien', icon: <FundOutlined />, label: 'Bảng điện tỷ giá', el: Board },
-  { key: 'bieu-do', icon: <LineChartOutlined />, label: 'Biểu đồ và báo cáo', el: () => <Market tab="bao-cao" /> },
+  { key: 'bieu-do', icon: <LineChartOutlined />, label: 'Biểu đồ', el: ChartPage },
+  { key: 'bao-cao', icon: <FileTextOutlined />, label: 'Báo cáo', el: ReportPage },
+  { key: 'du-bao', icon: <RiseOutlined />, label: 'Dự báo', el: ForecastPage },
   { key: 'so-sanh', icon: <BarChartOutlined />, label: 'So sánh kế hoạch', el: Compare },
   { key: 'ke-hoach', icon: <CalendarOutlined />, label: 'Tỷ giá kế hoạch', el: Plan },
-  { key: 'du-bao', icon: <RiseOutlined />, label: 'Dự báo', el: () => <Market tab="du-bao" /> },
   { key: 'canh-bao', icon: <BellOutlined />, label: 'Cảnh báo và nhập tay', el: Alerts, badge: true },
   { key: 'doi-chieu', icon: <DiffOutlined />, label: 'Đối chiếu chạy song song', el: Recon },
   { key: 'nguon-that', icon: <ExperimentOutlined />, label: 'Kiểm tra nguồn', el: LiveSources, tag: true },
 ];
-const HIDDEN = { 'thi-truong': { key: 'thi-truong', el: () => <Market tab="bieu-do" />, menu: 'bang-dien' } };
+// Đường dẫn cũ #thi-truong/<mã> chuyển sang trang Biểu đồ của đúng thị trường.
+function OldMarket() {
+  const { param } = React.useContext(Ctx);
+  useEffect(() => { window.location.replace('#bieu-do/' + (param || 'vn')); }, [param]);
+  return null;
+}
+const HIDDEN = { 'thi-truong': { key: 'thi-truong', el: OldMarket, menu: 'bieu-do' } };
 const ADM = [
   { key: 'qt-tong-quan', icon: <AppstoreOutlined />, label: 'Bảng điều khiển', el: AdminDash },
   { key: 'qt-nguon', icon: <ApiOutlined />, label: 'Nguồn và bot', el: Sources },
@@ -37,7 +46,7 @@ const ADM = [
 ];
 const ALL = { ...Object.fromEntries([...BIZ, ...ADM].map(r => [r.key, r])), ...HIDDEN };
 
-// đường dẫn dạng #trang hoặc #trang/tham-so, ví dụ #thi-truong/vn
+// đường dẫn dạng #trang hoặc #trang/tham-so, ví dụ #bieu-do/vn
 function useHash() {
   const get = () => { const [h, p] = window.location.hash.slice(1).split('/'); return ALL[h] ? [h, p || null] : ['tong-quan', null]; };
   const [h, setH] = useState(get);
@@ -92,7 +101,7 @@ function Frame({ collapsed, setCollapsed }) {
               <div style={{ fontWeight: 700, fontSize: collapsed ? 13 : 17 }}>{collapsed ? 'TG' : 'Hệ thống tỷ giá'}</div>
               {!collapsed && <div style={{ fontSize: 12, opacity: .65 }}>{isAdm ? 'Khu Quản trị · P.KTCN' : 'Khu nghiệp vụ · P.ĐTTC'}</div>}
             </div>
-            <Menu mode="inline" theme={dark || isAdm ? 'dark' : 'light'} selectedKeys={[ALL[route].menu || route]} items={menuItems} onClick={e => go(e.key)}
+            <Menu mode="inline" theme={dark || isAdm ? 'dark' : 'light'} selectedKeys={[ALL[route].menu || route]} items={menuItems} onClick={e => go(isMktPage(e.key) && isMktPage(route) && param ? e.key + '/' + param : e.key)}
               style={{ borderInlineEnd: 'none', background: isAdm ? '#1d1233' : undefined }} />
           </Layout.Sider>
           <Layout>

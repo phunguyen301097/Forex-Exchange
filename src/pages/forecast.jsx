@@ -7,12 +7,11 @@ import { useStore, useSer, EditBtn, logAct, go } from '../ui.jsx';
 import { useForecast } from '../fcStore.js';
 import { MODELS, HORIZONS, US } from '../forecast.js';
 
-const mOpts = M.map(m => ({ value: m.id, label: `${m.name} (${m.cur})` }));
 const p2 = n => String(n).padStart(2, '0');
 const lab = t => { const d = new Date(t); return p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + String(d.getFullYear()).slice(2); };
 const MC = { light: { rw: '#666666', drift: '#f47230', holt: '#00b894', ar1: '#a35dd6', ppp: '#f2a600', uip: '#e0457b' }, dark: { rw: '#9c9c9c', drift: '#e76624', holt: '#00a888', ar1: '#b37be6', ppp: '#d28e05', uip: '#e8608e' } };
 
-// Tab Dự báo trong màn chi tiết thị trường. Thị trường do màn chi tiết chọn.
+// Nội dung trang Dự báo (#du-bao/<mã>). Thị trường lấy từ đường dẫn.
 export function ForecastTab({ m }) {
   const { role, dark, bump } = useStore();
   const { message } = AntApp.useApp();

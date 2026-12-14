@@ -13,7 +13,7 @@ export default function LiveSources() {
   const rows = (s.data?.results || []).map(r => ({ ...r, key: r.id, m: MP[r.id] }));
   const cnt = k => rows.filter(r => r.status === k).length;
   const columns = [
-    { title: 'Thị trường', dataIndex: 'm', width: 130, render: (m, r) => <a onClick={() => go('thi-truong/' + r.id)}><b>{m.name}</b><div style={{ fontSize: 11, opacity: .7 }}>USD/{m.cur}</div></a> },
+    { title: 'Thị trường', dataIndex: 'm', width: 130, render: (m, r) => <a onClick={() => go('bieu-do/' + r.id)}><b>{m.name}</b><div style={{ fontSize: 11, opacity: .7 }}>USD/{m.cur}</div></a> },
     { title: 'Nguồn', dataIndex: 'name', render: (v, r) => <><div>{v}</div><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.kind} · {r.method}</Typography.Text></> },
     { title: 'Trạng thái', dataIndex: 'status', width: 150, render: v => <Tag color={ST[v]?.[0]}>{ST[v]?.[1] || v}</Tag> },
     { title: 'Mua', dataIndex: 'buy', align: 'right', render: (v, r) => (hasNum(r) ? <span className="num">{fmt(v, r.m.dec)}</span> : '–') },
