@@ -4,13 +4,14 @@ import viVN from 'antd/locale/vi_VN';
 import {
   DashboardOutlined, FundOutlined, LineChartOutlined, BarChartOutlined, CalendarOutlined, RiseOutlined, BellOutlined,
   DiffOutlined, ApiOutlined, ScheduleOutlined, AlertOutlined, TeamOutlined, FileSearchOutlined, DatabaseOutlined,
-  SunOutlined, MoonOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined,
+  SunOutlined, MoonOutlined, ExperimentOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined,
 } from '@ant-design/icons';
 import { Ctx, go } from './ui.jsx';
 import { RN, ME, S } from './data.js';
 import { Overview, Compare, Plan, Alerts, Recon } from './pages/biz.jsx';
 import Market from './pages/market.jsx';
 import Board from './pages/board.jsx';
+import LiveSources from './pages/livesrc.jsx';
 import { AdminDash, Sources, Schedule, Thresholds, Users, Audit, History } from './pages/admin.jsx';
 
 const BIZ = [
@@ -22,6 +23,7 @@ const BIZ = [
   { key: 'du-bao', icon: <RiseOutlined />, label: 'Dự báo', el: () => <Market tab="du-bao" /> },
   { key: 'canh-bao', icon: <BellOutlined />, label: 'Cảnh báo và nhập tay', el: Alerts, badge: true },
   { key: 'doi-chieu', icon: <DiffOutlined />, label: 'Đối chiếu chạy song song', el: Recon },
+  { key: 'nguon-that', icon: <ExperimentOutlined />, label: 'Kiểm tra nguồn trực tiếp', el: LiveSources, tag: true },
 ];
 const HIDDEN = { 'thi-truong': { key: 'thi-truong', el: () => <Market tab="bieu-do" />, menu: 'bang-dien' } };
 const ADM = [
@@ -122,7 +124,7 @@ function Frame({ collapsed, setCollapsed }) {
             </Layout.Header>
             <Layout.Content style={{ padding: 20 }}>
               <Alert type="info" showIcon closable style={{ marginBottom: 16 }}
-                title="Bản demo dùng dữ liệu mẫu giả lập, không phải tỷ giá thật. Đổi vai trò ở góc trên để xem quyền khác nhau; khu Quản trị chỉ mở cho vai trò Quản trị." />
+                title="Bản demo dùng dữ liệu mẫu giả lập, không phải tỷ giá thật, trừ những chỗ ghi Số thật (bot thử đọc nguồn). Đổi vai trò ở góc trên để xem quyền khác nhau; khu Quản trị chỉ mở cho vai trò Quản trị." />
               {isAdm && role !== 'admin' ? (
                 <Result status="403" title="Không có quyền vào khu Quản trị"
                   subTitle={'Vai trò hiện tại là ' + RN[role] + '. Khu Quản trị (nguồn, lịch chạy, ngưỡng, người dùng, nhật ký) chỉ dành cho Quản trị P.KTCN.'}

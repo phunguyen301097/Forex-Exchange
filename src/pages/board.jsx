@@ -4,6 +4,7 @@ import { PauseCircleOutlined, PlayCircleOutlined, ThunderboltOutlined, HistoryOu
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, CartesianGrid, ReferenceLine } from 'recharts';
 import { M, MP, L, fmt, pct, buy, sell, rng, nowHMS, p2 } from '../data.js';
 import { PageHead, go } from '../ui.jsx';
+import { useLive, byId, hasNum, ST } from '../live.js';
 
 // Giờ về dự kiến của nguồn chính thức, tính bằng phút trong ngày theo GMT+7
 const ARR = { vn: 960, la: 990, pe: 1270, bi: 1200, tz: 1140, ht: 1242, mz: 1200, mm: 870, do: 1680 };
@@ -51,6 +52,9 @@ export default function Board() {
   const [speed, setSpeed] = useState(2);
   const [sel, setSel] = useState('la');
   const [sim, setSim] = useState(T0);
+  const [dataSrc, setDataSrc] = useState('real');
+  const lv = useLive(), LR = byId(lv);
+  const realOn = mode === 'live' && dataSrc === 'real';
   const [live, setLive] = useState(() => Object.fromEntries(FREE.map(id => { const v = MP[id].fr[L]; return [id, { v, hi: v, lo: v, t: '10:00:00', pts: [{ t: '10:00:00', v }] }]; })));
   const [lfeed, setLfeed] = useState([{ t: nowHMS().slice(0, 5), lv: 'info', x: 'Đang theo dõi trực tiếp: niêm yết đổi một lần mỗi ngày, giá tự do P2P cập nhật liên tục (demo 2,2 giây một lần)' }]);
   const up = conv === 'fx' ? 'r' : 'g';
@@ -93,23 +97,28 @@ export default function Board() {
   };
 
   const rows = M.map(m => {
+    const lr = realOn ? LR[m.id] : null, real = hasNum(lr);
     const arrived = mode === 'live' || sim >= ARR[m.id];
-    const err = m.flag[L] === 'Lỗi nguồn' && arrived, manual = m.flag[L] === 'Thủ công';
+    const err = !real && m.flag[L] === 'Lỗi nguồn' && arrived, manual = m.flag[L] === 'Thủ công';
     const i = arrived && !err ? L : L - 1;
     const ref = m.mid[L - 1];
-    const mid = m.mid[i], ch = arrived && !err ? mid - ref : 0;
+    const mid = real ? lr.mid : m.mid[i], ch = real ? null : arrived && !err ? mid - ref : 0;
     const f = m.fr ? freeNow(m.id) : null;
     let st;
-    if (!arrived) st = <Tag>Chờ {hm(ARR[m.id])}</Tag>;
+    if (realOn) st = lv.loading && !lr ? <Tag>Đang đọc nguồn…</Tag>
+      : <Tooltip title={lr ? (lr.reason || lr.note || ST[lr.status]?.[1]) : 'Chưa gọi được bot'}><Flex gap={4} wrap>{real ? <Tag color="green">Số thật</Tag> : <Tag>Số mẫu</Tag>}{lr && <Tag color={ST[lr.status]?.[0]}>{ST[lr.status]?.[1]}</Tag>}</Flex></Tooltip>;
+    else if (!arrived) st = <Tag>Chờ {hm(ARR[m.id])}</Tag>;
     else if (err) st = <Tag color="error">Lỗi nguồn</Tag>;
     else if (manual) st = <Tag color="processing">Nhập tay</Tag>;
     else st = <Tag color="success">Đã về</Tag>;
+    const rt = real ? (lr.srcTime || (lr.srcDate ? lr.srcDate.slice(8, 10) + '/' + lr.srcDate.slice(5, 7) : 'đọc ' + new Date(lr.readAt).toTimeString().slice(0, 5))) : null;
     return {
-      key: m.id, m, ref, b: buy(m, i), s: sell(m, i), mid, ch, chp: ch / ref * 100, arrived, err,
+      key: m.id, m, ref, real, b: real ? lr.buy : buy(m, i), s: real ? lr.sell : sell(m, i), mid, ch, chp: ch == null ? null : ch / ref * 100, arrived, err,
       f, fch: f ? f.v - m.fr[L - 1] : null, fchp: f ? (f.v / m.fr[L - 1] - 1) * 100 : null, fdev: f ? (f.v / mid - 1) * 100 : null,
-      upd: arrived ? hm(ARR[m.id]) + (f ? ' · ' + f.t.slice(0, 5) : '') : (f ? 'tự do ' + f.t.slice(0, 5) : '–'), st,
+      upd: real ? 'nguồn ' + rt + (f ? ' · ' + f.t.slice(0, 5) : '') : arrived ? hm(ARR[m.id]) + (f ? ' · ' + f.t.slice(0, 5) : '') : (f ? 'tự do ' + f.t.slice(0, 5) : '–'), st,
     };
   });
+  const realN = rows.filter(r => r.real).length;
   const got = rows.filter(r => r.arrived && !r.err).length;
   const feed = mode === 'live' ? lfeed : EV.filter(e => e.t <= sim).map(e => ({ ...e, t: hm(e.t) })).reverse();
   const warns = feed.filter(e => e.lv === 'warn' || e.lv === 'err').length;
@@ -119,12 +128,12 @@ export default function Board() {
   const columns = [
     { title: 'Thị trường', dataIndex: 'm', fixed: 'left', width: 130, render: m => <a onClick={e => { e.stopPropagation(); go('thi-truong/' + m.id); }} style={{ color: 'inherit' }}><b style={{ textDecoration: 'underline dotted' }}>{m.name}</b><div style={{ fontSize: 11, color: '#9aa4b5' }}>USD/{m.cur} ›</div></a> },
     { title: 'Niêm yết', children: [
-      { title: 'Tham chiếu', dataIndex: 'ref', align: 'right', render: (v, r) => <span className="num" style={{ color: '#d28e05' }}>{n(v, r.m.dec)}</span> },
-      { title: 'Mua', dataIndex: 'b', align: 'right', render: (v, r) => <Flash v={r.arrived ? v : null} up={up}><span style={{ color: col(r.ch) }}>{n(v, r.m.dec)}</span></Flash> },
-      { title: 'Bán', dataIndex: 's', align: 'right', render: (v, r) => <Flash v={r.arrived ? v : null} up={up}><span style={{ color: col(r.ch) }}>{n(v, r.m.dec)}</span></Flash> },
-      { title: 'Trung bình', dataIndex: 'mid', align: 'right', render: (v, r) => <Flash v={r.arrived ? v : null} up={up}><b style={{ color: col(r.ch) }}>{n(v, r.m.dec)}</b></Flash> },
-      { title: '+/−', dataIndex: 'ch', align: 'right', render: (v, r) => <span className="num" style={{ color: col(v) }}>{r.arrived && !r.err ? (v > 0 ? '+' : '') + n(v, r.m.dec) : '–'}</span> },
-      { title: '%', dataIndex: 'chp', align: 'right', render: (v, r) => <span className="num" style={{ color: col(v) }}>{r.arrived && !r.err ? pct(v) : '–'}</span> },
+      { title: 'Tham chiếu', dataIndex: 'ref', align: 'right', render: (v, r) => <span className="num" style={{ color: '#d28e05', opacity: r.real ? .45 : 1 }}>{n(v, r.m.dec)}</span> },
+      { title: 'Mua', dataIndex: 'b', align: 'right', render: (v, r) => <Flash v={r.arrived ? v : null} up={up}><span className={r.real ? 'real' : ''} style={{ color: r.real ? undefined : col(r.ch) }}>{n(v, r.m.dec)}</span></Flash> },
+      { title: 'Bán', dataIndex: 's', align: 'right', render: (v, r) => <Flash v={r.arrived ? v : null} up={up}><span className={r.real ? 'real' : ''} style={{ color: r.real ? undefined : col(r.ch) }}>{n(v, r.m.dec)}</span></Flash> },
+      { title: 'Trung bình', dataIndex: 'mid', align: 'right', render: (v, r) => <Flash v={r.arrived ? v : null} up={up}><b className={r.real ? 'real' : ''} style={{ color: r.real ? undefined : col(r.ch) }}>{n(v, r.m.dec)}</b></Flash> },
+      { title: '+/−', dataIndex: 'ch', align: 'right', render: (v, r) => <span className="num" style={{ color: col(v) }}>{r.arrived && !r.err && v != null ? (v > 0 ? '+' : '') + n(v, r.m.dec) : '–'}</span> },
+      { title: '%', dataIndex: 'chp', align: 'right', render: (v, r) => <span className="num" style={{ color: col(v) }}>{r.arrived && !r.err && v != null ? pct(v) : '–'}</span> },
     ] },
     { title: 'Tự do', children: [
       { title: 'Giá', dataIndex: 'f', align: 'right', render: (f, r) => (!r.m.fr ? <span style={{ color: '#5b6474' }}>–</span> : !f ? <Tag color="warning">Chờ nhập tay</Tag> : <Flash v={f.v} up={up}><b style={{ color: col(r.fch) }}>{n(f.v, r.m.dec)}</b></Flash>) },
@@ -146,6 +155,7 @@ export default function Board() {
             <Flex gap={10} wrap align="center">
               <Segmented value={mode} onChange={switchMode} options={[{ value: 'live', label: 'Trực tiếp', icon: <ThunderboltOutlined /> }, { value: 'replay', label: 'Phát lại 11/12', icon: <HistoryOutlined /> }]} />
               <Button icon={paused ? <PlayCircleOutlined /> : <PauseCircleOutlined />} onClick={() => { if (mode === 'replay' && sim >= T1) setSim(T0); setPaused(!paused); }}>{paused ? 'Chạy tiếp' : 'Tạm dừng'}</Button>
+              {mode === 'live' && <Segmented value={dataSrc} onChange={setDataSrc} options={[{ value: 'real', label: 'Số thật từ nguồn (thử)' }, { value: 'sample', label: 'Dữ liệu mẫu' }]} />}
               {mode === 'replay' && <Segmented value={speed} onChange={setSpeed} options={[{ value: 2, label: 'Chậm' }, { value: 10, label: 'Nhanh' }]} />}
             </Flex>
             <Flex gap={10} align="center" wrap>
@@ -155,7 +165,9 @@ export default function Board() {
           </Flex>
           <Flex gap={10} wrap style={{ marginBottom: 14 }}>
             <div className="tile"><div className="tlab">{mode === 'live' ? 'Giờ hiện tại' : 'Giờ phát lại (GMT+7)'}</div><div className="tval mono">{mode === 'live' ? nowHMS() : hm(sim)}</div></div>
-            <div className="tile"><div className="tlab">Nguồn niêm yết đã về</div><div className="tval">{got} / 9</div></div>
+            {realOn
+              ? <div className="tile" style={{ cursor: 'pointer' }} onClick={() => go('nguon-that')}><div className="tlab">Nguồn thật đọc được ›</div><div className="tval">{lv.data ? realN + ' / 9' : '…'}</div></div>
+              : <div className="tile"><div className="tlab">Nguồn niêm yết đã về</div><div className="tval">{got} / 9</div></div>}
             <div className="tile"><div className="tlab">Cảnh báo trong phiên</div><div className="tval" style={{ color: warns ? '#eb6263' : undefined }}>{warns}</div></div>
             {FREE.map(id => { const f = freeNow(id), m = MP[id], c = f ? (f.v / m.fr[L - 1] - 1) * 100 : null; return (
               <div key={id} className={'tile' + (sel === id ? ' sel' : '')} style={{ cursor: 'pointer' }} onClick={() => setSel(id)}>
@@ -166,7 +178,8 @@ export default function Board() {
           <Flex gap={16} wrap style={{ fontSize: 12, color: '#9aa4b5', marginBottom: 10 }}>
             <span><span style={{ color: upC }}>■</span> Tỷ giá tăng{conv === 'fx' ? ' (nội tệ yếu đi)' : ''}</span>
             <span><span style={{ color: dnC }}>■</span> Tỷ giá giảm</span>
-            <span><span style={{ color: '#d28e05' }}>■</span> Tham chiếu là trung bình ngày 10/12</span>
+            <span><span style={{ color: '#d28e05' }}>■</span> Tham chiếu là trung bình ngày 10/12 (số mẫu)</span>
+            {realOn && <span><span className="real">Số gạch chân xanh</span> là số thật bot vừa đọc từ nguồn; ô Số mẫu là dữ liệu giả lập</span>}
             <span>Ô nháy màu khi số vừa đổi</span>
             <span style={{ color: '#5aa7f5' }}>Bấm vào một thị trường để mở trang chi tiết</span>
           </Flex>
