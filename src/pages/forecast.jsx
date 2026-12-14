@@ -3,7 +3,7 @@ import { Card, Row, Col, Flex, Tag, Typography, Select, Segmented, Checkbox, Tab
 import { PlayCircleOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, ComposedChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ReferenceLine } from 'recharts';
 import { M, MP, L, D, fmt, pct, S, ME, isWk } from '../data.js';
-import { PageHead, useStore, useSer, EditBtn, logAct } from '../ui.jsx';
+import { useStore, useSer, EditBtn, logAct, go } from '../ui.jsx';
 import { useForecast } from '../fcStore.js';
 import { MODELS, HORIZONS, US } from '../forecast.js';
 
@@ -12,16 +12,16 @@ const p2 = n => String(n).padStart(2, '0');
 const lab = t => { const d = new Date(t); return p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + String(d.getFullYear()).slice(2); };
 const MC = { light: { rw: '#666666', drift: '#f47230', holt: '#00b894', ar1: '#a35dd6', ppp: '#f2a600', uip: '#e0457b' }, dark: { rw: '#9c9c9c', drift: '#e76624', holt: '#00a888', ar1: '#b37be6', ppp: '#d28e05', uip: '#e8608e' } };
 
-export function Forecast() {
-  const { role, dark, param, bump } = useStore();
+// Tab Dự báo trong màn chi tiết thị trường. Thị trường do màn chi tiết chọn.
+export function ForecastTab({ m }) {
+  const { role, dark, bump } = useStore();
   const { message } = AntApp.useApp();
   const c = useSer(), mc = MC[dark ? 'dark' : 'light'];
-  const [mid, setMid] = useState(MP[param] ? param : 'vn');
   const [hk, setHk] = useState('m6');
   const [months, setMonths] = useState(12);
   const [show, setShow] = useState(['rw', 'ppp']);
   const { fc, busy, run } = useForecast();
-  const m = MP[mid], f = fc[mid], H = f && f.hz.find(z => z.k === hk);
+  const mid = m.id, f = fc[mid], H = f && f.hz.find(z => z.k === hk);
 
   const data = useMemo(() => {
     if (!f) return [];
@@ -54,17 +54,17 @@ export function Forecast() {
 
   return (
     <>
-      <PageHead title="Dự báo tỷ giá" tn="TN10 · TN11 · TN12"
-        desc="Sáu mô hình chạy song song ngay trong trình duyệt; con số chính là Ensemble, trộn theo sai số kiểm định ngược."
-        extra={[<EditBtn key="r" role={role} type="primary" icon={<PlayCircleOutlined />} loading={busy} onClick={doRun}>Chạy lại dự báo</EditBtn>]} />
       <Alert type="info" showIcon style={{ marginBottom: 16 }}
         title="Dự báo chỉ để tham khảo. Ở kỳ ngắn, tỷ giá rất khó đoán hơn cách giữ nguyên số hôm nay, nên giá trị chính nằm ở dải tin cậy. Số trong demo tính trên dữ liệu mẫu." />
       <Card style={{ marginBottom: 16 }}>
         <Flex gap={12} wrap align="center">
-          <Select value={mid} onChange={setMid} options={mOpts} style={{ width: 220 }} />
           <Segmented value={hk} onChange={setHk} options={HORIZONS.map(z => ({ value: z.k, label: z.label }))} />
           <Flex align="center" gap={6}><Typography.Text type="secondary">Đường dự báo</Typography.Text>
             <Segmented value={months} onChange={setMonths} options={[{ value: 6, label: '6 tháng' }, { value: 12, label: '1 năm' }, { value: 24, label: '2 năm' }]} /></Flex>
+          <div style={{ flex: 1 }} />
+          <Tooltip title="Sáu mô hình chạy song song ngay trong trình duyệt cho cả 9 thị trường; con số chính là Ensemble, trộn theo sai số kiểm định ngược (TN10, TN11, TN12).">
+            <span><EditBtn role={role} type="primary" icon={<PlayCircleOutlined />} loading={busy} onClick={doRun}>Chạy lại dự báo</EditBtn></span>
+          </Tooltip>
         </Flex>
         <Flex gap={8} wrap align="center" style={{ marginTop: 12 }}>
           <Typography.Text type="secondary">Hiện thêm mô hình:</Typography.Text>
@@ -133,7 +133,7 @@ export function Forecast() {
         <Col xs={24} xl={15}>
           <Card title="Kiểm định ngược Ensemble, cả 9 thị trường (TN11)" extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>MAPE · Theil U</Typography.Text>}>
             <Table size="small" pagination={false} rowKey="id" scroll={{ x: 640 }} dataSource={M.map(x => ({ id: x.id, x, f: fc[x.id] }))}
-              onRow={r => ({ onClick: () => setMid(r.id), style: { cursor: 'pointer' } })}
+              onRow={r => ({ onClick: () => go('du-bao/' + r.id), style: { cursor: 'pointer' } })}
               columns={[
                 { title: 'Thị trường', dataIndex: 'x', render: x => <b style={{ color: x.id === mid ? c.buy : undefined }}>{x.name}</b> },
                 ...HORIZONS.map(z => ({ title: z.label, key: z.k, align: 'right', render: (_, r) => { const s = r.f && r.f.hz.find(q => q.k === z.k).stat.ens; return s ? <span className="num" style={{ color: s.mape > S.thr.mape ? '#d28e05' : undefined }}>{fmt(s.mape, 1)}% · {fmt(s.theil, 2)}</span> : '…'; } })),

@@ -1,15 +1,26 @@
 import React from 'react';
-import { Card, Row, Col, Flex, Tag, Typography, Button, Table, Descriptions, Breadcrumb, Statistic, Alert } from 'antd';
-import { ArrowLeftOutlined, RiseOutlined } from '@ant-design/icons';
+import { Card, Row, Col, Flex, Tag, Typography, Button, Table, Descriptions, Breadcrumb, Alert, Tabs, Select } from 'antd';
+import { ArrowLeftOutlined, LineChartOutlined, FileTextOutlined, RiseOutlined } from '@ant-design/icons';
 import { M, MP, L, D, fmt, pct, dstr, buy, sell, planAt, isWk, srcAt } from '../data.js';
 import { useStore, go, FlagTag, DevTag } from '../ui.jsx';
 import { useForecast } from '../fcStore.js';
 import { dailyBars, hasDayCandle } from '../ta.js';
 import TechChart, { UPC, DNC } from './techchart.jsx';
+import { ReportTab } from './biz.jsx';
+import { ForecastTab } from './forecast.jsx';
+
+// Một màn chi tiết cho mỗi thị trường, ba tab. Mỗi tab có đường dẫn riêng để menu sáng đúng mục:
+// #thi-truong/<id> (Biểu đồ, mở từ bảng điện), #bieu-do/<id> (Báo cáo, từ menu), #du-bao/<id> (Dự báo, từ menu).
+const TABS = [
+  { key: 'bieu-do', route: 'thi-truong', label: 'Biểu đồ', icon: <LineChartOutlined />, crumb: 'Bảng điện tỷ giá', home: 'bang-dien' },
+  { key: 'bao-cao', route: 'bieu-do', label: 'Báo cáo', icon: <FileTextOutlined />, crumb: 'Biểu đồ và báo cáo' },
+  { key: 'du-bao', route: 'du-bao', label: 'Dự báo', icon: <RiseOutlined />, crumb: 'Dự báo' },
+];
+const mOpts = M.map(x => ({ value: x.id, label: `USD/${x.cur} · ${x.name}` }));
 
 const back = (bars, n) => bars[Math.max(0, bars.length - 1 - n)];
 
-export default function Market() {
+export default function Market({ tab = 'bieu-do' }) {
   const { param, dark } = useStore();
   const m = MP[param] || MP.vn;
   const { fc } = useForecast();
@@ -25,15 +36,16 @@ export default function Market() {
   const fdev = m.fr && !m.frMissing ? (m.fr[L] / m.mid[L] - 1) * 100 : null;
   const recent = bars.slice(-15).reverse().map((b, k, a) => ({ ...b, key: b.t, chg: a[k + 1] ? (b.c / a[k + 1].c - 1) * 100 : (b.c / bars[bars.length - 16].c - 1) * 100 }));
   const n = (v, d = m.dec) => fmt(v, d);
+  const T = TABS.find(t => t.key === tab) || TABS[0], to = id => go(T.route + '/' + id);
   const stat = (t, v, c) => <div style={{ minWidth: 120 }}><div style={{ fontSize: 12, opacity: .65 }}>{t}</div><div className="num" style={{ fontWeight: 600, color: c }}>{v}</div></div>;
 
   return (
     <>
-      <Breadcrumb style={{ marginBottom: 10 }} items={[{ title: <a onClick={() => go('bang-dien')}>Bảng điện tỷ giá</a> }, { title: 'USD/' + m.cur + ' · ' + m.name }]} />
+      <Breadcrumb style={{ marginBottom: 10 }} items={[{ title: T.home ? <a onClick={() => go(T.home)}>{T.crumb}</a> : T.crumb }, { title: 'USD/' + m.cur + ' · ' + m.name }]} />
       {/* dải giá các thị trường, bấm để chuyển */}
       <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 6, marginBottom: 12 }}>
         {M.map(x => { const b = dailyBars(x), a = b[b.length - 1], p = b[b.length - 2], cp = (a.c / p.c - 1) * 100; return (
-          <Card key={x.id} size="small" hoverable onClick={() => go('thi-truong/' + x.id)} style={{ flex: '0 0 auto', minWidth: 132, borderColor: x.id === m.id ? '#1677ff' : undefined }} styles={{ body: { padding: '6px 10px' } }}>
+          <Card key={x.id} size="small" hoverable onClick={() => to(x.id)} style={{ flex: '0 0 auto', minWidth: 132, borderColor: x.id === m.id ? '#1677ff' : undefined }} styles={{ body: { padding: '6px 10px' } }}>
             <div style={{ fontSize: 12, opacity: .7 }}>USD/{x.cur}</div>
             <div className="num" style={{ fontWeight: 600 }}>{fmt(a.c, x.dec)} <span style={{ fontSize: 12, color: col(cp) }}>{pct(cp)}</span></div>
           </Card>); })}
@@ -55,8 +67,8 @@ export default function Market() {
             <Typography.Text type="secondary">Tỷ giá trung bình niêm yết ngày {dstr(D[L])} · giờ chạy {m.run} ({m.tz})</Typography.Text>
           </div>
           <Flex gap={8} wrap>
+            <Select value={m.id} onChange={to} options={mOpts} style={{ width: 230 }} showSearch optionFilterProp="label" aria-label="Chọn thị trường" />
             <Button icon={<ArrowLeftOutlined />} onClick={() => go('bang-dien')}>Bảng điện</Button>
-            <Button type="primary" icon={<RiseOutlined />} onClick={() => go('du-bao/' + m.id)}>Xem dự báo</Button>
           </Flex>
         </Flex>
         <Flex gap={24} wrap style={{ marginTop: 16 }}>
@@ -79,6 +91,12 @@ export default function Market() {
         </Flex>
       </Card>
 
+      <Tabs activeKey={T.key} onChange={k => go(TABS.find(t => t.key === k).route + '/' + m.id)} size="large"
+        items={TABS.map(t => ({ key: t.key, label: t.label, icon: t.icon }))} style={{ marginBottom: 4 }} />
+
+      {T.key === 'bao-cao' && <ReportTab m={m} />}
+      {T.key === 'du-bao' && <ForecastTab m={m} />}
+      {T.key === 'bieu-do' && <>
       <Card title="Biểu đồ kỹ thuật" style={{ marginBottom: 16 }} extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>Dữ liệu mẫu 2016 – {dstr(D[L])}</Typography.Text>}>
         <TechChart m={m} fc={f} />
       </Card>
@@ -120,6 +138,7 @@ export default function Market() {
         </Col>
       </Row>
       {m.id === 'mm' && <Alert style={{ marginTop: 16 }} type="info" showIcon title="Myanmar đang neo tỷ giá chính thức nên biểu đồ gần như đi ngang; giá tự do chênh rất xa." />}
+      </>}
     </>
   );
 }

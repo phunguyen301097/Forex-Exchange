@@ -8,8 +8,7 @@ import {
 } from '@ant-design/icons';
 import { Ctx, go } from './ui.jsx';
 import { RN, ME, S } from './data.js';
-import { Overview, Charts, Compare, Plan, Alerts, Recon } from './pages/biz.jsx';
-import { Forecast } from './pages/forecast.jsx';
+import { Overview, Compare, Plan, Alerts, Recon } from './pages/biz.jsx';
 import Market from './pages/market.jsx';
 import Board from './pages/board.jsx';
 import { AdminDash, Sources, Schedule, Thresholds, Users, Audit, History } from './pages/admin.jsx';
@@ -17,14 +16,14 @@ import { AdminDash, Sources, Schedule, Thresholds, Users, Audit, History } from 
 const BIZ = [
   { key: 'tong-quan', icon: <DashboardOutlined />, label: 'Tổng quan', el: Overview },
   { key: 'bang-dien', icon: <FundOutlined />, label: 'Bảng điện tỷ giá', el: Board },
-  { key: 'bieu-do', icon: <LineChartOutlined />, label: 'Biểu đồ và báo cáo', el: Charts },
+  { key: 'bieu-do', icon: <LineChartOutlined />, label: 'Biểu đồ và báo cáo', el: () => <Market tab="bao-cao" /> },
   { key: 'so-sanh', icon: <BarChartOutlined />, label: 'So sánh kế hoạch', el: Compare },
   { key: 'ke-hoach', icon: <CalendarOutlined />, label: 'Tỷ giá kế hoạch', el: Plan },
-  { key: 'du-bao', icon: <RiseOutlined />, label: 'Dự báo', el: Forecast },
+  { key: 'du-bao', icon: <RiseOutlined />, label: 'Dự báo', el: () => <Market tab="du-bao" /> },
   { key: 'canh-bao', icon: <BellOutlined />, label: 'Cảnh báo và nhập tay', el: Alerts, badge: true },
   { key: 'doi-chieu', icon: <DiffOutlined />, label: 'Đối chiếu chạy song song', el: Recon },
 ];
-const HIDDEN = { 'thi-truong': { key: 'thi-truong', el: Market, menu: 'bang-dien' } };
+const HIDDEN = { 'thi-truong': { key: 'thi-truong', el: () => <Market tab="bieu-do" />, menu: 'bang-dien' } };
 const ADM = [
   { key: 'qt-tong-quan', icon: <AppstoreOutlined />, label: 'Bảng điều khiển', el: AdminDash },
   { key: 'qt-nguon', icon: <ApiOutlined />, label: 'Nguồn và bot', el: Sources },

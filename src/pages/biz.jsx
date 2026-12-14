@@ -14,15 +14,16 @@ const axisFmt = v => v.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
 
 function series(m, from, to, step = 1) {
   const out = [];
-  for (let i = from; i <= to; i += step) out.push({ d: shortD(D[i]), i, buy: buy(m, i), sell: sell(m, i), mid: m.mid[i], fr: m.fr ? m.fr[i] : null, plan: planAt(m, i) });
-  if (out.length && out[out.length - 1].i !== to) out.push({ d: shortD(D[to]), i: to, buy: buy(m, to), sell: sell(m, to), mid: m.mid[to], fr: m.fr ? m.fr[to] : null, plan: planAt(m, to) });
+  const pt = i => ({ d: shortD(D[i]), i, buy: buy(m, i), sell: sell(m, i), mid: m.mid[i], fr: m.fr ? m.fr[i] : null, plan: planAt(m, i), ly: i >= 365 ? m.mid[i - 365] : null });
+  for (let i = from; i <= to; i += step) out.push(pt(i));
+  if (out.length && out[out.length - 1].i !== to) out.push(pt(to));
   return out;
 }
 
 function RateChart({ m, data, keys, height = 300 }) {
   const c = useSer();
-  const names = { buy: 'Mua', sell: 'Bán', mid: 'Trung bình', fr: 'Tự do', plan: 'Kế hoạch' };
-  const col = { buy: c.buy, sell: c.sell, mid: c.mid, fr: c.free, plan: c.plan };
+  const names = { buy: 'Mua', sell: 'Bán', mid: 'Trung bình', fr: 'Tự do', plan: 'Kế hoạch', ly: 'Cùng kỳ năm trước' };
+  const col = { buy: c.buy, sell: c.sell, mid: c.mid, fr: c.free, plan: c.plan, ly: c.axis };
   return (
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
@@ -31,7 +32,7 @@ function RateChart({ m, data, keys, height = 300 }) {
         <YAxis tick={{ fontSize: 11, fill: c.axis }} domain={['auto', 'auto']} tickFormatter={axisFmt} width={70} stroke={c.grid} />
         <RTooltip formatter={tipFmt(m.dec)} />
         {keys.length > 1 && <Legend />}
-        {keys.map(k => <Line key={k} type="monotone" dataKey={k} name={names[k]} stroke={col[k]} strokeWidth={2} dot={false} strokeDasharray={k === 'plan' ? '6 4' : undefined} isAnimationActive={false} connectNulls />)}
+        {keys.map(k => <Line key={k} type="monotone" dataKey={k} name={names[k]} stroke={col[k]} strokeWidth={2} dot={false} strokeDasharray={k === 'plan' ? '6 4' : k === 'ly' ? '2 3' : undefined} isAnimationActive={false} connectNulls />)}
       </LineChart>
     </ResponsiveContainer>
   );
@@ -100,29 +101,31 @@ export function Overview() {
 
 /* ---------------- Biểu đồ và báo cáo (TN07–09 gộp, ĐX4) ---------------- */
 const RANGES = { '1T': 30, '3T': 91, '1N': 365, '5N': 1826, 'Từ 2016': N };
-export function Charts() {
+// Tab Báo cáo trong màn chi tiết thị trường: thực tế so kế hoạch và cùng kỳ năm trước, bảng số liệu, xuất file.
+export function ReportTab({ m }) {
   const { message } = AntApp.useApp();
-  const [mid, setMid] = useState('vn');
+  const mid = m.id;
   const [rg, setRg] = useState('3T');
-  const [keys, setKeys] = useState(['buy', 'sell', 'plan']);
-  const m = MP[mid];
+  const [keys, setKeys] = useState(['mid', 'plan', 'ly']);
   const from = Math.max(0, L - RANGES[rg] + 1);
   const span = L - from + 1, step = span > 1900 ? 21 : span > 400 ? 5 : 1;
   const data = useMemo(() => series(m, from, L, step), [mid, rg]);
   const vals = []; for (let i = from; i <= L; i++) if (!isWk(i)) vals.push(m.mid[i]);
   const hi = Math.max(...vals), lo = Math.min(...vals), avg = vals.reduce((a, b) => a + b, 0) / vals.length, chg = (m.mid[L] / m.mid[from] - 1) * 100;
-  const rows = []; for (let i = L; i >= from && rows.length < 400; i--) rows.push({ key: i, i, d: dstr(D[i]), b: buy(m, i), s: sell(m, i), mid: m.mid[i], fr: m.fr ? m.fr[i] : null, pl: planAt(m, i), flag: m.flag[i], src: srcAt(m, i) });
+  const planDev = (m.mid[L] / planAt(m, L) - 1) * 100, yoy = (m.mid[L] / m.mid[L - 365] - 1) * 100;
+  const rows = []; for (let i = L; i >= from && rows.length < 400; i--) rows.push({ key: i, i, d: dstr(D[i]), b: buy(m, i), s: sell(m, i), mid: m.mid[i], fr: m.fr ? m.fr[i] : null, pl: planAt(m, i), ly: i >= 365 ? m.mid[i - 365] : null, flag: m.flag[i], src: srcAt(m, i) });
   const exp = k => message.info(`Bản demo không tải file. Hệ thống thật sẽ xuất ${k} theo đúng bộ lọc đang chọn.`);
-  const opts = [{ label: 'Mua', value: 'buy' }, { label: 'Bán', value: 'sell' }, { label: 'Trung bình', value: 'mid' }, { label: 'Kế hoạch', value: 'plan' }, ...(m.fr ? [{ label: 'Tự do', value: 'fr' }] : [])];
+  const opts = [{ label: 'Mua', value: 'buy' }, { label: 'Bán', value: 'sell' }, { label: 'Trung bình', value: 'mid' }, { label: 'Kế hoạch', value: 'plan' }, { label: 'Cùng kỳ năm trước', value: 'ly' }, ...(m.fr ? [{ label: 'Tự do', value: 'fr' }] : [])];
+  const shown = keys.filter(k => k !== 'fr' || m.fr);
   return (
     <>
-      <PageHead title="Biểu đồ và báo cáo" tn="TN07–TN09 · ĐX4" desc="Gộp xem biểu đồ, bảng số liệu và xuất báo cáo vào một màn hình."
-        extra={[<Button key="x" icon={<DownloadOutlined />} onClick={() => exp('Excel')}>Xuất Excel</Button>, <Button key="p" icon={<DownloadOutlined />} onClick={() => exp('PDF')}>Xuất PDF</Button>]} />
       <Card style={{ marginBottom: 16 }}>
         <Flex gap={12} wrap align="center">
-          <Select value={mid} onChange={v => { setMid(v); setKeys(k => k.filter(x => x !== 'fr' || MP[v].fr)); }} options={mOpts} style={{ width: 220 }} />
           <Segmented value={rg} onChange={setRg} options={Object.keys(RANGES)} />
-          <Checkbox.Group value={keys} onChange={setKeys} options={opts} />
+          <Checkbox.Group value={shown} onChange={setKeys} options={opts} />
+          <div style={{ flex: 1 }} />
+          <Button icon={<DownloadOutlined />} onClick={() => exp('Excel')}>Xuất Excel</Button>
+          <Button icon={<DownloadOutlined />} onClick={() => exp('PDF')}>Xuất PDF</Button>
         </Flex>
       </Card>
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
@@ -130,18 +133,24 @@ export function Charts() {
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Thấp nhất kỳ" value={fmt(lo, m.dec)} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Trung bình kỳ" value={fmt(avg, m.dec)} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Thay đổi trong kỳ" value={pct(chg)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="Hôm nay so kế hoạch tháng" value={pct(planDev)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="So cùng kỳ năm trước" value={pct(yoy)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="Cùng kỳ năm trước" value={fmt(m.mid[L - 365], m.dec)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="Kế hoạch tháng 12" value={fmt(planAt(m, L), m.dec)} /></Card></Col>
       </Row>
       <Card title={`USD/${m.cur} · ${m.name}`} extra={step > 1 && <Typography.Text type="secondary">Hiển thị mỗi {step} ngày một điểm</Typography.Text>} style={{ marginBottom: 16 }}>
-        {keys.length ? <RateChart m={m} data={data} keys={keys} height={340} /> : <Empty description="Chọn ít nhất một chuỗi" />}
+        {shown.length ? <RateChart m={m} data={data} keys={shown} height={340} /> : <Empty description="Chọn ít nhất một chuỗi" />}
       </Card>
       <Card title="Bảng số liệu theo ngày" extra={<Typography.Text type="secondary">{m.id === 'vn' ? 'Trước 06/12/2026 là số lịch sử của MB Bank' : 'Cuối tuần giữ số của thứ Sáu'}</Typography.Text>}>
-        <Table size="small" dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 800 }} columns={[
+        <Table size="small" dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 1100 }} columns={[
           { title: 'Ngày', dataIndex: 'd' },
           { title: 'Mua', dataIndex: 'b', align: 'right', render: v => <span className="num">{fmt(v, m.dec)}</span> },
           { title: 'Bán', dataIndex: 's', align: 'right', render: v => <span className="num">{fmt(v, m.dec)}</span> },
           { title: 'Trung bình', dataIndex: 'mid', align: 'right', render: v => <span className="num">{fmt(v, m.dec)}</span> },
           ...(m.fr ? [{ title: 'Tự do', dataIndex: 'fr', align: 'right', render: v => <span className="num">{fmt(v, m.dec)}</span> }] : []),
           { title: 'Kế hoạch', dataIndex: 'pl', align: 'right', render: v => <span className="num">{fmt(v, m.dec)}</span> },
+          { title: 'Lệch kế hoạch', key: 'pd', align: 'right', render: (_, r) => <DevTag v={(r.mid / r.pl - 1) * 100} /> },
+          { title: 'Cùng kỳ năm trước', dataIndex: 'ly', align: 'right', render: v => <span className="num">{fmt(v, m.dec)}</span> },
           { title: 'Nguồn', dataIndex: 'src' },
           { title: 'Trạng thái', dataIndex: 'flag', render: f => <FlagTag f={f} /> },
         ]} />
@@ -298,7 +307,7 @@ export function Alerts() {
     logAct(who, 'Sửa số liệu', `Nhập tay ${free ? 'giá tự do' : 'tỷ giá niêm yết'} ${m.name} ngày 11/12/2026`);
     message.success('Đã lưu và đóng cảnh báo liên quan'); setEntry(null); bump();
   });
-  const act = a => (a.act === 'Nhập bù' ? openEntry(MP[a.m], false) : a.act === 'Nhập tay' ? openEntry(MP[a.m], true) : go('bieu-do'));
+  const act = a => (a.act === 'Nhập bù' ? openEntry(MP[a.m], false) : a.act === 'Nhập tay' ? openEntry(MP[a.m], true) : go('bieu-do/' + a.m));
   const daily = [
     ...M.map(m => ({ key: m.id, m, free: false, ok: m.flag[L] !== 'Lỗi nguồn', st: m.flag[L] })),
     ...M.filter(m => m.fr).map(m => ({ key: m.id + 'f', m, free: true, ok: !m.frMissing, st: m.frMissing ? 'Chờ nhập tay' : m.freeManual ? 'Thủ công' : 'Tự động' })),
