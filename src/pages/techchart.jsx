@@ -3,7 +3,7 @@ import { Flex, Segmented, Select, Checkbox, Typography, Tag, Tooltip } from 'ant
 import { ResponsiveContainer, ComposedChart, LineChart, Line, Bar, Area, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ReferenceLine, Cell } from 'recharts';
 import { fmt, pct } from '../data.js';
 import { useStore, useSer } from '../ui.jsx';
-import { dailyBars, resample, heikin, sma, ema, boll, rsi, macd } from '../ta.js';
+import { dailyBars, hasDayCandle, resample, heikin, sma, ema, boll, rsi, macd } from '../ta.js';
 import { addSessions } from '../forecast.js';
 
 const RANGE = [
@@ -47,7 +47,8 @@ function TipBox({ active, payload, dec, iv }) {
   return (
     <div style={{ background: 'var(--tip-bg, rgba(20,24,33,.92))', color: '#e6e9ef', padding: '8px 10px', borderRadius: 8, fontSize: 12, minWidth: 180, boxShadow: '0 4px 14px rgba(0,0,0,.25)' }}>
       <div style={{ fontWeight: 600, marginBottom: 4 }}>{r.fut ? 'Dự báo · ' : ''}{iv === 'W' && !r.fut ? 'Tuần từ ' : ''}{lab(r.t, iv)}</div>
-      {r.o != null && [row('Mở', n(r.o)), row('Cao', n(r.h)), row('Thấp', n(r.l)), row('Đóng', n(r.c)), row('Thay đổi', pct(r.chg), r.chg >= 0 ? '#2fbf4a' : '#e5534b')]}
+      {r.o != null && r.o === r.h && r.h === r.l && [row('Giá', n(r.c)), row('Thay đổi', pct(r.chg), r.chg >= 0 ? '#2fbf4a' : '#e5534b')]}
+      {r.o != null && !(r.o === r.h && r.h === r.l) && [row('Mở', n(r.o)), row('Cao', n(r.h)), row('Thấp', n(r.l)), row('Đóng', n(r.c)), row('Thay đổi', pct(r.chg), r.chg >= 0 ? '#2fbf4a' : '#e5534b')]}
       {row('MA 20', r.ma20 != null ? n(r.ma20) : null)}{row('MA 50', r.ma50 != null ? n(r.ma50) : null)}{row('EMA 20', r.ema20 != null ? n(r.ema20) : null)}
       {r.bbU != null && row('Bollinger', n(r.bbL) + ' – ' + n(r.bbU))}
       {r.rsi != null && row('RSI', fmt(r.rsi, 1))}
@@ -60,11 +61,19 @@ export default function TechChart({ m, fc, height = 380 }) {
   const { dark } = useStore();
   const c = useSer(), mode = dark ? 'dark' : 'light', up = UPC[mode], dn = DNC[mode], ovc = OVC[mode];
   const [range, setRange] = useState(126);
-  const [iv, setIv] = useState('D');
+  const [ivSel, setIv] = useState('D');
   const [type, setType] = useState('candle');
   const [ov, setOv] = useState(['ma20', 'ma50']);
   const [panes, setPanes] = useState(['rsi']);
   const [fcH, setFcH] = useState(3);
+
+  // Nến cần giá mở, cao, thấp, đóng. Nguồn chỉ công bố 1 giá mỗi ngày thì không có nến ngày, chỉ có nến tuần, tháng.
+  const isBar = type === 'candle' || type === 'heikin' || type === 'ohlc';
+  const dayOk = hasDayCandle(m) || !isBar;
+  const iv = !dayOk && ivSel === 'D' ? 'W' : ivSel;
+  const ivOpts = IV.map(o => o.value === 'D' && !dayOk
+    ? { ...o, disabled: true, label: <Tooltip title="Nguồn chỉ công bố 1 giá mỗi ngày nên không dựng được nến ngày. Chọn Đường hoặc Vùng để xem theo ngày.">Ngày</Tooltip> }
+    : o);
 
   const rows = useMemo(() => {
     let all = resample(dailyBars(m), iv);
@@ -119,7 +128,7 @@ export default function TechChart({ m, fc, height = 380 }) {
     <div>
       <Flex gap={10} wrap align="center" style={{ marginBottom: 10 }}>
         <Segmented size="small" value={range} onChange={setRange} options={RANGE} />
-        <Segmented size="small" value={iv} onChange={setIv} options={IV} />
+        <Segmented size="small" value={iv} onChange={setIv} options={ivOpts} />
         <Select size="small" value={type} onChange={setType} options={TYPES} style={{ width: 130 }} />
         <Select size="small" mode="multiple" value={ov} onChange={setOv} options={OVS} placeholder="Chỉ báo trên giá" style={{ minWidth: 220 }} maxTagCount="responsive" />
         <Checkbox.Group value={panes} onChange={setPanes} options={PANES} />
@@ -127,7 +136,9 @@ export default function TechChart({ m, fc, height = 380 }) {
           <Select size="small" value={fcH} onChange={setFcH} options={FCH} style={{ width: 100 }} disabled={!fc} /></Flex>
       </Flex>
       <Flex gap={14} wrap style={{ fontSize: 12, marginBottom: 6 }}>
-        {last && <span className="num">Mở <b>{fmt(last.o, m.dec + 1)}</b> · Cao <b>{fmt(last.h, m.dec + 1)}</b> · Thấp <b>{fmt(last.l, m.dec + 1)}</b> · Đóng <b>{fmt(last.c, m.dec + 1)}</b> <span style={{ color: last.chg >= 0 ? up : dn }}>{pct(last.chg)}</span></span>}
+        {!dayOk && <Tag color="gold" style={{ marginInlineEnd: 0 }}>Nguồn chỉ công bố 1 giá mỗi ngày · nến tuần, tháng gom từ giá ngày</Tag>}
+        {last && last.o === last.h && last.h === last.l && <span className="num">Giá <b>{fmt(last.c, m.dec + 1)}</b> <span style={{ color: last.chg >= 0 ? up : dn }}>{pct(last.chg)}</span></span>}
+        {last && !(last.o === last.h && last.h === last.l) && <span className="num">Mở <b>{fmt(last.o, m.dec + 1)}</b> · Cao <b>{fmt(last.h, m.dec + 1)}</b> · Thấp <b>{fmt(last.l, m.dec + 1)}</b> · Đóng <b>{fmt(last.c, m.dec + 1)}</b> <span style={{ color: last.chg >= 0 ? up : dn }}>{pct(last.chg)}</span></span>}
         {ov.map(k => <span key={k} style={{ color: ovc[k === 'bb' ? 'bb' : k] }}>— {OVS.find(o => o.value === k).label}</span>)}
         {fc && fcH > 0 && <span style={{ color: c.buy }}>- - Ensemble, dải 80% và 95%</span>}
       </Flex>
@@ -186,7 +197,9 @@ export default function TechChart({ m, fc, height = 380 }) {
         </>
       )}
       <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: '8px 0 0' }}>
-        Nguồn chính thức chỉ công bố một số mỗi ngày, nên giá mở, cao, thấp trong demo là số mô phỏng quanh giá đóng cửa. Khi chạy thật, nến có thể dựng từ giá tự do cập nhật trong ngày.
+        {hasDayCandle(m)
+          ? <>{m.intra}, nên có nến ngày: giá đầu ngày là mở, giá chốt là đóng, cao, thấp lấy từ các lần cập nhật. Trong demo, mở, cao, thấp là số mô phỏng quanh giá đóng.</>
+          : <>{m.src} chỉ công bố 1 giá mỗi ngày nên không có nến ngày. Nến tuần lấy giá ngày đầu tuần làm mở, ngày cuối tuần làm đóng, giá ngày cao nhất và thấp nhất trong tuần làm cao, thấp; nến tháng làm tương tự.{m.intraTest ? ' Nguồn này đang chờ đọc thử xem có cập nhật trong ngày không; nếu có sẽ bật nến ngày.' : ''}</>}
         {' '}<Tooltip title="Tỷ giá tăng nghĩa là nội tệ yếu đi so với USD"><Tag>Nến xanh: tỷ giá tăng</Tag></Tooltip>
       </Typography.Paragraph>
     </div>

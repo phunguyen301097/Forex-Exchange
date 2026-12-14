@@ -1,10 +1,18 @@
 // Chỉ báo kỹ thuật và dựng nến từ dữ liệu mẫu.
 import { D, N, isWk, rng } from './data.js';
 
-// Nến ngày mô phỏng: đóng cửa là tỷ giá trung bình của phiên; mở, cao, thấp sinh từ độ dao động của thị trường.
+// Nến ngày. Nguồn cập nhật nhiều lần trong ngày (m.intra): mở, cao, thấp mô phỏng quanh giá đóng.
+// Nguồn chỉ công bố 1 giá mỗi ngày: mỗi ngày chỉ có một số, nên mở = cao = thấp = đóng;
+// nến tuần, tháng gom từ các giá ngày đó (mở là giá ngày đầu, đóng là giá ngày cuối, cao, thấp là giá ngày cao, thấp nhất).
 const CACHE = {};
+export const hasDayCandle = m => !!m.intra;
 export function dailyBars(m) {
   if (CACHE[m.id]) return CACHE[m.id];
+  if (!m.intra) {
+    const out = [];
+    for (let i = 0; i < N; i++) { if (isWk(i)) continue; const c = m.mid[i]; out.push({ i, t: D[i].getTime(), o: c, h: c, l: c, c, one: true }); }
+    return (CACHE[m.id] = out);
+  }
   const r = rng(4242 + m.id.charCodeAt(0) * 31 + m.id.charCodeAt(1));
   const g = () => { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); };
   const out = []; let prev = null;

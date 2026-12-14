@@ -1,10 +1,10 @@
 import React from 'react';
 import { Card, Row, Col, Flex, Tag, Typography, Button, Table, Descriptions, Breadcrumb, Statistic, Alert } from 'antd';
-import { ArrowLeftOutlined, SwapOutlined, RiseOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, RiseOutlined } from '@ant-design/icons';
 import { M, MP, L, D, fmt, pct, dstr, buy, sell, planAt, isWk, srcAt } from '../data.js';
 import { useStore, go, FlagTag, DevTag } from '../ui.jsx';
 import { useForecast } from '../fcStore.js';
-import { dailyBars } from '../ta.js';
+import { dailyBars, hasDayCandle } from '../ta.js';
 import TechChart, { UPC, DNC } from './techchart.jsx';
 
 const back = (bars, n) => bars[Math.max(0, bars.length - 1 - n)];
@@ -56,14 +56,18 @@ export default function Market() {
           </div>
           <Flex gap={8} wrap>
             <Button icon={<ArrowLeftOutlined />} onClick={() => go('bang-dien')}>Bảng điện</Button>
-            <Button icon={<RiseOutlined />} onClick={() => go('du-bao/' + m.id)}>Xem dự báo</Button>
-            <Button type="primary" icon={<SwapOutlined />} onClick={() => go('giao-dich/' + m.id)}>Giao dịch mô phỏng</Button>
+            <Button type="primary" icon={<RiseOutlined />} onClick={() => go('du-bao/' + m.id)}>Xem dự báo</Button>
           </Flex>
         </Flex>
         <Flex gap={24} wrap style={{ marginTop: 16 }}>
           {stat('Mua / Bán', n(buy(m, L)) + ' / ' + n(sell(m, L)))}
-          {stat('Mở cửa', n(lastB.o, m.dec + 1))}
-          {stat('Cao / Thấp phiên', n(lastB.h, m.dec + 1) + ' / ' + n(lastB.l, m.dec + 1))}
+          {hasDayCandle(m) ? <>
+            {stat('Mở cửa', n(lastB.o, m.dec + 1))}
+            {stat('Cao / Thấp phiên', n(lastB.h, m.dec + 1) + ' / ' + n(lastB.l, m.dec + 1))}
+          </> : <>
+            {stat('Phiên trước', n(prevB.c))}
+            {stat('Cập nhật', '1 giá mỗi ngày')}
+          </>}
           {stat('Cao / Thấp 52 tuần', n(hi52) + ' / ' + n(lo52))}
           {stat('1 tuần', pct(ret(5)), col(ret(5)))}
           {stat('1 tháng', pct(ret(21)), col(ret(21)))}
@@ -101,7 +105,7 @@ export default function Market() {
               { title: 'Ngày', dataIndex: 't', render: t => dstr(new Date(t)) },
               { title: 'Đóng', dataIndex: 'c', align: 'right', render: v => <span className="num">{n(v)}</span> },
               { title: '%', dataIndex: 'chg', align: 'right', render: v => <span className="num" style={{ color: col(v) }}>{pct(v)}</span> },
-              { title: 'Cao – Thấp', key: 'hl', align: 'right', render: (_, r) => <span className="num" style={{ fontSize: 12 }}>{n(r.h)} – {n(r.l)}</span> },
+              ...(hasDayCandle(m) ? [{ title: 'Cao – Thấp', key: 'hl', align: 'right', render: (_, r) => <span className="num" style={{ fontSize: 12 }}>{n(r.h)} – {n(r.l)}</span> }] : []),
             ]} />
           </Card>
         </Col>

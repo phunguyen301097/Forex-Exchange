@@ -4,14 +4,13 @@ import viVN from 'antd/locale/vi_VN';
 import {
   DashboardOutlined, FundOutlined, LineChartOutlined, BarChartOutlined, CalendarOutlined, RiseOutlined, BellOutlined,
   DiffOutlined, ApiOutlined, ScheduleOutlined, AlertOutlined, TeamOutlined, FileSearchOutlined, DatabaseOutlined,
-  SunOutlined, MoonOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined, SwapOutlined,
+  SunOutlined, MoonOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined,
 } from '@ant-design/icons';
 import { Ctx, go } from './ui.jsx';
 import { RN, ME, S } from './data.js';
 import { Overview, Charts, Compare, Plan, Alerts, Recon } from './pages/biz.jsx';
 import { Forecast } from './pages/forecast.jsx';
 import Market from './pages/market.jsx';
-import Trade from './pages/trade.jsx';
 import Board from './pages/board.jsx';
 import { AdminDash, Sources, Schedule, Thresholds, Users, Audit, History } from './pages/admin.jsx';
 
@@ -24,7 +23,6 @@ const BIZ = [
   { key: 'du-bao', icon: <RiseOutlined />, label: 'Dự báo', el: Forecast },
   { key: 'canh-bao', icon: <BellOutlined />, label: 'Cảnh báo và nhập tay', el: Alerts, badge: true },
   { key: 'doi-chieu', icon: <DiffOutlined />, label: 'Đối chiếu chạy song song', el: Recon },
-  { key: 'giao-dich', icon: <SwapOutlined />, label: 'Giao dịch mô phỏng', el: Trade, tag: true },
 ];
 const HIDDEN = { 'thi-truong': { key: 'thi-truong', el: Market, menu: 'bang-dien' } };
 const ADM = [
