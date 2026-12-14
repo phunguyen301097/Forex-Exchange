@@ -1,0 +1,156 @@
+// Bộ mô hình dự báo tỷ giá giai đoạn 1, chạy trong trình duyệt, không cần thư viện ngoài.
+// Tự viết theo công thức chuẩn. Mọi phép tính làm trên log tỷ giá theo phiên (ngày có niêm yết).
+// Dữ liệu trong demo là dữ liệu mẫu giả lập, nên kết quả chỉ minh hoạ cách hệ thống làm việc.
+
+export const SPY = 252; // số phiên một năm
+export const US = { i: 0.04, pi: 0.028 }; // giả định lãi suất và lạm phát USD (mẫu)
+export const HORIZONS = [
+  { k: 'w1', h: 5, label: '1 tuần' },
+  { k: 'm1', h: 21, label: '1 tháng' },
+  { k: 'm3', h: 63, label: '3 tháng' },
+  { k: 'm6', h: 126, label: '6 tháng' },
+  { k: 'y1', h: 252, label: '1 năm' },
+];
+export const MODELS = [
+  { k: 'rw', name: 'Random Walk', short: 'RW', desc: 'Giữ nguyên tỷ giá hôm nay. Là mốc so sánh cho mọi mô hình.' },
+  { k: 'drift', name: 'RW + xu hướng', short: 'RW+XH', desc: 'Tỷ giá hôm nay cộng tốc độ mất giá bình quân 504 phiên gần nhất.' },
+  { k: 'holt', name: 'Holt tắt dần', short: 'Holt', desc: 'Đi theo đà gần đây, đà yếu dần theo thời gian. Tham số chọn theo sai số một bước.' },
+  { k: 'ar1', name: 'AR(1)', short: 'AR(1)', desc: 'Mức thay đổi hôm nay phụ thuộc mức thay đổi hôm qua, ước lượng bằng bình phương nhỏ nhất.' },
+  { k: 'ppp', name: 'PPP', short: 'PPP', desc: 'Ngang giá sức mua: nội tệ mất giá theo chênh lệch lạm phát với Mỹ.' },
+  { k: 'uip', name: 'UIP', short: 'UIP', desc: 'Ngang giá lãi suất: nội tệ mất giá theo chênh lệch lãi suất với USD, tính tối đa 3 năm.' },
+];
+export const Z80 = 1.2816, Z95 = 1.96;
+const WIN = 504, ORIGINS = 12, STEP = 21;
+
+/* ---------- từng mô hình: nhận log tỷ giá y[0..T], trả hàm f(h) = log dự báo sau h phiên ---------- */
+function mRW(y, T) { const v = y[T]; return () => v; }
+
+function mDrift(y, T) {
+  const a = Math.max(0, T - WIN); const mu = (y[T] - y[a]) / Math.max(1, T - a);
+  return h => y[T] + mu * h;
+}
+
+const HOLT_GRID = [];
+for (const al of [0.05, 0.15, 0.3, 0.5, 0.8]) for (const be of [0.01, 0.05, 0.15]) for (const ph of [0.9, 0.95, 0.98]) HOLT_GRID.push([al, be, ph]);
+function mHolt(y, T) {
+  const a = Math.max(1, T - WIN);
+  let best = null;
+  for (const [al, be, ph] of HOLT_GRID) {
+    let l = y[a], b = y[a] - y[a - 1], sse = 0;
+    for (let t = a + 1; t <= T; t++) {
+      const f = l + ph * b, e = y[t] - f; sse += e * e;
+      const ln = al * y[t] + (1 - al) * (l + ph * b);
+      b = be * (ln - l) + (1 - be) * ph * b; l = ln;
+    }
+    if (!best || sse < best.sse) best = { sse, l, b, ph, p: [al, be, ph] };
+  }
+  const { l, b, ph } = best;
+  return h => { let s = 0, p = 1; for (let k = 1; k <= h; k++) { p *= ph; s += p; } return l + s * b; };
+}
+
+function mAR1(y, T) {
+  const a = Math.max(2, T - WIN);
+  let sx = 0, sy = 0, sxx = 0, sxy = 0, n = 0;
+  for (let t = a; t <= T; t++) { const x = y[t - 1] - y[t - 2], z = y[t] - y[t - 1]; sx += x; sy += z; sxx += x * x; sxy += x * z; n++; }
+  const den = n * sxx - sx * sx;
+  let phi = den > 1e-18 ? (n * sxy - sx * sy) / den : 0; phi = Math.max(-0.95, Math.min(0.95, phi));
+  const c = (sy - phi * sx) / n;
+  const last = y[T] - y[T - 1];
+  return h => { let r = last, s = y[T]; for (let k = 0; k < h; k++) { r = c + phi * r; s += r; } return s; };
+}
+
+function mPPP(y, T, m) { const g = Math.log((1 + m.pi) / (1 + US.pi)); return h => y[T] + g * h / SPY; }
+function mUIP(y, T, m) { const g = Math.log((1 + m.i) / (1 + US.i)); return h => y[T] + g * Math.min(h, 3 * SPY) / SPY; }
+
+const FIT = { rw: mRW, drift: mDrift, holt: mHolt, ar1: mAR1, ppp: mPPP, uip: mUIP };
+
+// độ dao động mỗi phiên: trung bình EWMA (λ = 0,94) và độ lệch chuẩn 252 phiên, để dải không quá hẹp khi vừa êm
+function sigmaAt(y, T) {
+  const a = Math.max(1, T - SPY); let s = 0, s2 = 0, n = 0, ew = null;
+  for (let t = a; t <= T; t++) { const r = y[t] - y[t - 1]; s += r; s2 += r * r; n++; ew = ew == null ? r * r : 0.94 * ew + 0.06 * r * r; }
+  const sd = Math.sqrt(Math.max(0, s2 / n - (s / n) ** 2));
+  return Math.max(1e-5, (sd + Math.sqrt(ew)) / 2);
+}
+
+function weightsFor(rmse, h) {
+  if (h >= SPY) return { ppp: 0.6, uip: 0.2, rw: 0.2 }; // dài hạn: tỷ trọng cố định theo lý thuyết
+  const w = {}; let s = 0;
+  for (const md of MODELS) { const e = rmse[md.k]; if (e == null || !isFinite(e)) continue; w[md.k] = 1 / Math.max(e, 1e-9); s += w[md.k]; }
+  if (!s) { MODELS.forEach(md => { w[md.k] = 1 / MODELS.length; }); return w; }
+  for (const k in w) w[k] /= s; return w;
+}
+
+function mix(fs, w, h) { let s = 0, ws = 0; for (const k in w) { s += w[k] * fs[k](h); ws += w[k]; } return s / ws; }
+function spread(fs, h) { const v = MODELS.map(md => fs[md.k](h)); const mu = v.reduce((a, b) => a + b, 0) / v.length; return Math.sqrt(v.reduce((a, b) => a + (b - mu) ** 2, 0) / v.length); }
+function bandAt(fs, y, T, h, center) {
+  const sd = Math.sqrt(sigmaAt(y, T) ** 2 * h + spread(fs, h) ** 2);
+  return { lo80: Math.exp(center - Z80 * sd), hi80: Math.exp(center + Z80 * sd), lo95: Math.exp(center - Z95 * sd), hi95: Math.exp(center + Z95 * sd) };
+}
+
+/* ---------- kiểm định ngược: 12 thời điểm, mỗi tháng một điểm, chỉ dùng dữ liệu đến thời điểm đó ---------- */
+function backtest(y, m, h) {
+  const T = y.length - 1, rows = [];
+  for (let k = ORIGINS - 1; k >= 0; k--) {
+    const o = T - h - k * STEP; if (o < WIN + 2) continue;
+    const fs = {}; MODELS.forEach(md => { fs[md.k] = FIT[md.k](y, o, m); });
+    rows.push({ o, fs, act: y[o + h] });
+  }
+  const err = {}; MODELS.forEach(md => { err[md.k] = []; }); err.ens = [];
+  let c80 = 0, c95 = 0;
+  rows.forEach((r, j) => {
+    MODELS.forEach(md => err[md.k].push(r.fs[md.k](h) - r.act));
+    // Ensemble trong kiểm định ngược chỉ dùng sai số của các thời điểm trước đó, không nhìn trước
+    const prev = {}; MODELS.forEach(md => { const e = err[md.k].slice(0, j); prev[md.k] = e.length ? Math.sqrt(e.reduce((a, b) => a + b * b, 0) / e.length) : 1; });
+    const w = weightsFor(prev, h), c = mix(r.fs, w, h);
+    err.ens.push(c - r.act);
+    const b = bandAt(r.fs, y, r.o, h, c), A = Math.exp(r.act);
+    if (A >= b.lo80 && A <= b.hi80) c80++; if (A >= b.lo95 && A <= b.hi95) c95++;
+  });
+  const stat = {};
+  for (const k in err) {
+    const e = err[k]; if (!e.length) { stat[k] = null; continue; }
+    const rmse = Math.sqrt(e.reduce((a, b) => a + b * b, 0) / e.length);
+    const mape = e.reduce((a, b) => a + Math.abs(Math.exp(b) - 1), 0) / e.length * 100; // |F/A − 1|
+    stat[k] = { rmse, mape };
+  }
+  const rwR = stat.rw ? stat.rw.rmse : null;
+  for (const k in stat) if (stat[k]) stat[k].theil = rwR > 1e-12 ? stat[k].rmse / rwR : 1;
+  return { n: rows.length, stat, cov80: rows.length ? c80 / rows.length * 100 : null, cov95: rows.length ? c95 / rows.length * 100 : null };
+}
+
+/* ---------- chạy đủ cho một thị trường ----------
+   input: { id, name, cur, dec, i, pi, dates: [ms...], vals: [tỷ giá...] } theo phiên, cũ đến mới
+   pathMonths: số tháng vẽ đường dự báo trên biểu đồ */
+export function runForecast(input, pathMonths = 12) {
+  const t0 = (typeof performance !== 'undefined' ? performance : Date).now();
+  const y = input.vals.map(Math.log), T = y.length - 1, m = { i: input.i, pi: input.pi };
+  const fs = {}; MODELS.forEach(md => { fs[md.k] = FIT[md.k](y, T, m); });
+  const bt = {}; HORIZONS.forEach(H => { bt[H.k] = backtest(y, m, H.h); });
+  const hz = HORIZONS.map(H => {
+    const st = bt[H.k].stat, rm = {}; MODELS.forEach(md => { rm[md.k] = st[md.k] ? st[md.k].rmse : null; });
+    const w = weightsFor(rm, H.h), c = mix(fs, w, H.h), b = bandAt(fs, y, T, H.h, c);
+    return {
+      ...H, w, ens: Math.exp(c), ...b,
+      models: Object.fromEntries(MODELS.map(md => [md.k, Math.exp(fs[md.k](H.h))])),
+      stat: st, cov80: bt[H.k].cov80, cov95: bt[H.k].cov95, n: bt[H.k].n,
+    };
+  });
+  // đường dự báo theo phiên, lấy mỗi 5 phiên một điểm để vẽ
+  const wOf = h => { let best = hz[0]; for (const z of hz) if (Math.abs(z.h - h) < Math.abs(best.h - h)) best = z; return best.w; };
+  const last = input.dates[T], path = [];
+  const maxH = Math.round(pathMonths * SPY / 12);
+  for (let h = 0; h <= maxH; h += 5) {
+    const c = h ? mix(fs, wOf(h), h) : y[T], b = h ? bandAt(fs, y, T, h, c) : { lo80: Math.exp(y[T]), hi80: Math.exp(y[T]), lo95: Math.exp(y[T]), hi95: Math.exp(y[T]) };
+    path.push({ h, t: addSessions(last, h), ens: Math.exp(c), ...b, ...Object.fromEntries(MODELS.map(md => [md.k, Math.exp(fs[md.k](h))])) });
+  }
+  const sig = sigmaAt(y, T);
+  const ms = (typeof performance !== 'undefined' ? performance : Date).now() - t0;
+  return { id: input.id, last: Math.exp(y[T]), lastT: last, n: y.length, volYear: sig * Math.sqrt(SPY) * 100, hz, path, ms, assume: { i: input.i, pi: input.pi, usI: US.i, usPi: US.pi } };
+}
+
+// cộng h phiên (bỏ thứ Bảy, Chủ nhật) vào một ngày, trả mốc thời gian ms
+export function addSessions(ms, h) {
+  const d = new Date(ms); let k = 0;
+  while (k < h) { d.setDate(d.getDate() + 1); const w = d.getDay(); if (w !== 0 && w !== 6) k++; }
+  return d.getTime();
+}

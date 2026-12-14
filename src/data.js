@@ -30,7 +30,6 @@ export const M = [
   { id: 'do', name: 'CH Dominica', cur: 'DOP', src: 'Banco Central', url: 'bancentral.gov.do', rate: 63.55, sp: .6, g: .045, vol: .002, dec: 2, plan: 62.8, lvl: 'Đọc trang web', rule: 'Chờ P.ĐTTC chốt', lag: 0, run: '17:00', tz: 'GMT−4', i: .06, pi: .04 },
 ];
 export const MP = Object.fromEntries(M.map(m => [m.id, m]));
-export const MAPE = { vn: [1.2, 2.4, 3.1], la: [4.8, 6.5, 5.2], pe: [1.9, 2.8, 3.4], bi: [3.6, 8.9, 7.4], tz: [2.2, 3.0, 3.9], ht: [4.1, 7.8, 6.0], mz: [1.5, 2.7, 3.3], mm: [5.4, 9.6, 8.1], do: [1.8, 2.6, 2.9] };
 
 M.forEach(m => {
   const mid = new Array(N), fr = m.free ? new Array(N) : null; let n = 0, nf = 0;
@@ -67,15 +66,6 @@ export const freeDev = (m, i) => (m.fr ? (m.fr[i] / m.mid[i] - 1) * 100 : null);
 export const monthAvg = (m, ser, mo) => { const a = dayIdx(2026, mo, 1), b = Math.min(L, dayIdx(2026, mo + 1, 1) - 1); let s = 0, c = 0; for (let i = a; i <= b; i++) if (!isWk(i)) { s += ser[i]; c++; } return { avg: s / c, a, b }; };
 export const flagColor = f => ({ 'Tự động': 'success', 'Lịch sử': 'default', 'Không niêm yết': 'default', 'Thủ công': 'processing', 'Lỗi nguồn': 'error', 'Chờ nhập tay': 'warning' }[f] || 'default');
 
-export function fcVal(m, mod, h) {
-  const S = m.mid[L];
-  if (mod === 'B') return S * Math.pow((1 + m.i) / 1.04, h / 12);
-  if (mod === 'C') return S * Math.pow((1 + m.pi) / 1.028, h / 12);
-  let sx = 0, sy = 0, sxx = 0, sxy = 0, n = 0;
-  for (let i = L - 364; i <= L; i++) { if (isWk(i)) continue; const x = i - L, y = Math.log(m.mid[i]); sx += x; sy += y; sxx += x * x; sxy += x * y; n++; }
-  const b = (n * sxy - sx * sy) / (n * sxx - sx * sx); return S * Math.exp(b * h * 30.4);
-}
-
 export const RN = { viewer: 'Người xem', cv: 'Chuyên viên P.ĐTTC', admin: 'Quản trị P.KTCN' };
 export const ME = { viewer: 'Vũ Minh Đức', cv: 'Lê Thu Trang', admin: 'Nguyễn Hải Nam' };
 export const S = {
@@ -100,7 +90,7 @@ export const S = {
     { id: 4, lvl: 'success', m: 'pe', t: '09:10', ti: 'SUNAT trả số chậm, đã lấy được ở lần thử thứ 2', de: 'Tự đóng, không cần xử lý.', open: false, tn: 'TN13.1' },
   ],
   log: [{ k: 0, t: '09/12/2026 15:20', u: 'Lê Thu Trang', m: 'Tanzania · niêm yết', o: '2.448 / 2.498', n: '2.430 / 2.480', w: 'NMB cập nhật lại bảng giá lúc 15:00' }],
-  runs: [{ k: 1, t: '10/12/2026 10:15', m: 'vn', mod: 'A', h: 6, u: 'Phạm Quốc Huy' }, { k: 2, t: '08/12/2026 14:30', m: 'la', mod: 'C', h: 12, u: 'Lê Thu Trang' }],
+  runs: [{ k: 1, t: '10/12/2026 18:00', m: 'Cả 9 thị trường', mod: 'Ensemble và 6 mô hình', h: '1 tuần – 1 năm', ms: 412, u: 'Lịch chạy tự động' }, { k: 2, t: '09/12/2026 18:00', m: 'Cả 9 thị trường', mod: 'Ensemble và 6 mô hình', h: '1 tuần – 1 năm', ms: 398, u: 'Lịch chạy tự động' }],
   thr: { planWarn: 2, planBad: 5, day: 2, mape: 5, match: 0.01, retry: 3, gap: 10, alertMin: 30, remind: '16:00', ch: ['email', 'sms'], to: ['Lê Thu Trang', 'Phạm Quốc Huy'] },
   holidays: [
     { d: '2026-12-25', m: ['pe', 'bi', 'tz', 'ht', 'mz', 'do'], n: 'Giáng sinh' },

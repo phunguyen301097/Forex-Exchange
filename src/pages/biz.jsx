@@ -3,7 +3,8 @@ import { Card, Table, Statistic, Row, Col, Flex, Tag, Button, Drawer, Descriptio
 import { ExclamationCircleOutlined, WarningOutlined, CheckCircleOutlined, DownloadOutlined, EditOutlined, PlusOutlined, PlayCircleOutlined, ThunderboltOutlined, CloseCircleOutlined, MinusOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, Legend, CartesianGrid, BarChart, Bar, Cell, ComposedChart, Area, ReferenceLine } from 'recharts';
 import dayjs from 'dayjs';
-import { M, MP, L, D, N, fmt, pct, dstr, buy, sell, planAt, freeDev, srcAt, verAt, monthAvg, firstOf, fcVal, MAPE, S, RD, RC, dayIdx, isWk, ME, RN } from '../data.js';
+import { M, MP, L, D, N, fmt, pct, dstr, buy, sell, planAt, freeDev, srcAt, verAt, monthAvg, firstOf, S, RD, RC, dayIdx, isWk, ME, RN } from '../data.js';
+import { fcNow } from '../fcStore.js';
 import { PageHead, DevTag, FlagTag, useStore, useSer, EditBtn, canEdit, go, logAct, ItemList } from '../ui.jsx';
 
 const mOpts = M.map(m => ({ value: m.id, label: `${m.name} (${m.cur})` }));
@@ -87,7 +88,7 @@ export function Overview() {
           <Descriptions column={2} size="small" bordered items={[
             { label: 'Nguồn', children: srcAt(open, L) }, { label: 'Mức tự động', children: open.lvl },
             { label: 'Giờ chạy', children: `${open.run} (${open.tz})` }, { label: 'Quy tắc lấy số', children: open.rule },
-            { label: 'Phiên bản kế hoạch đang áp dụng', children: 'v' + verAt(open, D[L]).v }, { label: 'MAPE dự báo 3 tháng (A/B/C)', children: MAPE[open.id].map(x => fmt(x, 1) + '%').join(' / ') },
+            { label: 'Phiên bản kế hoạch đang áp dụng', children: 'v' + verAt(open, D[L]).v }, { label: 'Dự báo Ensemble 3 tháng', children: (() => { const z = fcNow(open.id).hz.find(q => q.k === 'm3'); return fmt(z.ens, open.dec) + ' · MAPE ' + fmt(z.stat.ens.mape, 1) + '% · Theil U ' + fmt(z.stat.ens.theil, 2); })() },
           ]} />
           <Typography.Title level={5} style={{ marginTop: 20 }}>120 ngày gần nhất</Typography.Title>
           <RateChart m={open} data={series(open, L - 119, L)} keys={['mid', 'plan', ...(open.fr ? ['fr'] : [])]} />
@@ -214,7 +215,7 @@ export function Plan() {
   const m = MP[mid];
   const cur = verAt(m, D[L]);
   const data = [...Array(12)].map((_, mo) => ({ key: mo, mo, ...Object.fromEntries(m.ver.map(v => ['v' + v.v, v.vals[mo]])), eff: verAt(m, new Date(2026, mo, 1)).v }));
-  const sug = fcVal(m, 'A', 1);
+  const fz = fcNow(mid).hz, sug1 = fz.find(q => q.k === 'm1'), sugY = fz.find(q => q.k === 'y1');
   const save = draft => form.validateFields().then(v => {
     const eff = v.eff.toDate(), fromMo = eff.getFullYear() > 2026 ? 12 : eff.getMonth();
     const vals = cur.vals.map((x, mo) => (mo >= fromMo ? x * (1 + v.adj / 100) : x));
@@ -244,8 +245,10 @@ export function Plan() {
             }))} />
           </Card>
           <Card title="Gợi ý từ dự báo" style={{ marginTop: 16 }}>
-            <Statistic title="Mô hình A (xu hướng), tháng 01/2027" value={fmt(sug, m.dec)} />
-            <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>Chỉ để tham khảo khi lập kế hoạch năm sau (TN12). Chuyên viên quyết định số chính thức.</Typography.Paragraph>
+            <Statistic title="Ensemble 1 tháng tới" value={fmt(sug1.ens, m.dec)} />
+            <Statistic style={{ marginTop: 8 }} title="Ensemble 1 năm tới, gợi ý nháp kế hoạch 2027" value={fmt(sugY.ens, m.dec)} />
+            <Typography.Text type="secondary">Dải 80%: {fmt(sugY.lo80, m.dec)} – {fmt(sugY.hi80, m.dec)}</Typography.Text>
+            <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>Chỉ để tham khảo khi lập kế hoạch năm sau (TN12). Chuyên viên quyết định số chính thức, hệ thống không tự áp dụng. <a onClick={() => go('du-bao/' + m.id)}>Xem các mô hình</a></Typography.Paragraph>
           </Card>
         </Col>
         <Col xs={24} lg={16}>
@@ -271,74 +274,6 @@ export function Plan() {
 }
 
 /* ---------------- Dự báo (TN10, TN11) ---------------- */
-const MODELS = { A: 'Xu hướng', B: 'Chênh lệch lãi suất', C: 'Chênh lệch lạm phát' };
-export function Forecast() {
-  const { role, bump } = useStore();
-  const { message } = AntApp.useApp();
-  const c = useSer();
-  const [mid, setMid] = useState('vn');
-  const [mod, setMod] = useState('A');
-  const [h, setH] = useState(6);
-  const [busy, setBusy] = useState(false);
-  const m = MP[mid];
-  const mape = MAPE[mid][{ A: 0, B: 1, C: 2 }[mod]];
-  const data = [];
-  for (let k = 24; k >= 1; k--) { const i = L - Math.round(k * 30.4); data.push({ d: shortD(D[i]).slice(3), hist: m.mid[i] }); }
-  data.push({ d: '12/26', hist: m.mid[L], fc: m.mid[L], band: [m.mid[L], m.mid[L]] });
-  for (let k = 1; k <= h; k++) { const v = fcVal(m, mod, k), w = mape / 100 * Math.sqrt(k / 3); const mo = (11 + k) % 12 + 1, y = 26 + Math.floor((11 + k) / 12); data.push({ d: String(mo).padStart(2, '0') + '/' + y, fc: v, band: [v * (1 - w), v * (1 + w)] }); }
-  const best = MAPE[mid].indexOf(Math.min(...MAPE[mid]));
-  const run = () => { setBusy(true); setTimeout(() => { setBusy(false); S.runs.unshift({ k: Date.now(), t: '11/12/2026 ' + new Date().toTimeString().slice(0, 5), m: mid, mod, h, u: ME[role] }); logAct(ME[role], 'Dự báo', `Chạy dự báo ${m.name}, mô hình ${mod}, ${h} tháng`); message.success('Đã chạy dự báo và lưu kết quả'); bump(); }, 900); };
-  const last = data[data.length - 1];
-  return (
-    <>
-      <PageHead title="Dự báo tỷ giá" tn="TN10 · TN11" desc="Ba mô hình chạy song song; sai số MAPE được tính lại mỗi tháng khi có số thực tế."
-        extra={[<EditBtn key="r" role={role} type="primary" icon={<PlayCircleOutlined />} loading={busy} onClick={run}>Chạy dự báo</EditBtn>]} />
-      <Card style={{ marginBottom: 16 }}>
-        <Flex gap={12} wrap align="center">
-          <Select value={mid} onChange={setMid} options={mOpts} style={{ width: 220 }} />
-          <Segmented value={mod} onChange={setMod} options={Object.entries(MODELS).map(([value, l]) => ({ value, label: value + ' · ' + l }))} />
-          <Segmented value={h} onChange={setH} options={[{ value: 3, label: '3 tháng' }, { value: 6, label: '6 tháng' }, { value: 12, label: '12 tháng' }]} />
-        </Flex>
-      </Card>
-      <Row gutter={[16, 16]}>
-        <Col xs={24} xl={16}>
-          <Card title={`USD/${m.cur} · 24 tháng gần nhất và dự báo ${h} tháng`}>
-            <ResponsiveContainer width="100%" height={360}>
-              <ComposedChart data={data} margin={{ top: 8, right: 16, left: 8 }}>
-                <CartesianGrid stroke={c.grid} vertical={false} />
-                <XAxis dataKey="d" tick={{ fontSize: 11, fill: c.axis }} stroke={c.grid} minTickGap={20} />
-                <YAxis tick={{ fontSize: 11, fill: c.axis }} domain={['auto', 'auto']} tickFormatter={axisFmt} width={70} stroke={c.grid} />
-                <RTooltip formatter={tipFmt(m.dec)} />
-                <Legend />
-                <Area dataKey="band" name={`Khoảng sai số ±MAPE`} stroke="none" fill={c.buy} fillOpacity={0.15} isAnimationActive={false} />
-                <Line dataKey="hist" name="Thực tế" stroke={c.mid} strokeWidth={2} dot={false} isAnimationActive={false} />
-                <Line dataKey="fc" name={'Dự báo mô hình ' + mod} stroke={c.buy} strokeWidth={2} strokeDasharray="6 4" dot={{ r: 3 }} isAnimationActive={false} />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </Card>
-        </Col>
-        <Col xs={24} xl={8}>
-          <Card title="Kết quả">
-            <Statistic title={`Dự báo sau ${h} tháng`} value={fmt(last.fc, m.dec)} />
-            <Typography.Text type="secondary">Khoảng {fmt(last.band[0], m.dec)} – {fmt(last.band[1], m.dec)}</Typography.Text>
-            <Table style={{ marginTop: 16 }} size="small" pagination={false} rowKey="k" dataSource={['A', 'B', 'C'].map((k, j) => ({ k, mape: MAPE[mid][j], best: j === best }))} columns={[
-              { title: 'Mô hình', dataIndex: 'k', render: k => k + ' · ' + MODELS[k] },
-              { title: 'MAPE 3 tháng', dataIndex: 'mape', align: 'right', render: (v, r) => <span className="num">{fmt(v, 1)}% {r.best && <Tag color="success">Tốt nhất</Tag>}</span> },
-            ]} />
-            {mape > S.thr.mape && <Alert style={{ marginTop: 12 }} type="warning" showIcon title={`MAPE vượt ngưỡng ${S.thr.mape}%, nên dùng thận trọng.`} />}
-          </Card>
-        </Col>
-      </Row>
-      <Card title="Lịch sử chạy dự báo" style={{ marginTop: 16 }}>
-        <Table size="small" rowKey="k" pagination={false} dataSource={S.runs} columns={[
-          { title: 'Thời điểm', dataIndex: 't' }, { title: 'Thị trường', dataIndex: 'm', render: v => MP[v].name },
-          { title: 'Mô hình', dataIndex: 'mod', render: v => v + ' · ' + MODELS[v] }, { title: 'Kỳ', dataIndex: 'h', render: v => v + ' tháng' }, { title: 'Người chạy', dataIndex: 'u' },
-        ]} />
-      </Card>
-    </>
-  );
-}
-
 /* ---------------- Cảnh báo và nhập tay (TN13, ĐX1) ---------------- */
 export function Alerts() {
   const { role, bump } = useStore();

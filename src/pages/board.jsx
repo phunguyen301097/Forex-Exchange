@@ -3,7 +3,7 @@ import { ConfigProvider, theme, Card, Table, Segmented, Button, Select, Flex, Ta
 import { PauseCircleOutlined, PlayCircleOutlined, ThunderboltOutlined, HistoryOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, CartesianGrid, ReferenceLine } from 'recharts';
 import { M, MP, L, fmt, pct, buy, sell, rng, nowHMS, p2 } from '../data.js';
-import { PageHead } from '../ui.jsx';
+import { PageHead, go } from '../ui.jsx';
 
 // Giờ về dự kiến của nguồn chính thức, tính bằng phút trong ngày theo GMT+7
 const ARR = { vn: 960, la: 990, pe: 1270, bi: 1200, tz: 1140, ht: 1242, mz: 1200, mm: 870, do: 1680 };
@@ -117,7 +117,7 @@ export default function Board() {
   const n = (v, d) => fmt(v, d);
 
   const columns = [
-    { title: 'Thị trường', dataIndex: 'm', fixed: 'left', width: 130, render: m => <div><b>{m.name}</b><div style={{ fontSize: 11, color: '#9aa4b5' }}>USD/{m.cur}</div></div> },
+    { title: 'Thị trường', dataIndex: 'm', fixed: 'left', width: 130, render: m => <a onClick={e => { e.stopPropagation(); go('thi-truong/' + m.id); }} style={{ color: 'inherit' }}><b style={{ textDecoration: 'underline dotted' }}>{m.name}</b><div style={{ fontSize: 11, color: '#9aa4b5' }}>USD/{m.cur} ›</div></a> },
     { title: 'Niêm yết', children: [
       { title: 'Tham chiếu', dataIndex: 'ref', align: 'right', render: (v, r) => <span className="num" style={{ color: '#d28e05' }}>{n(v, r.m.dec)}</span> },
       { title: 'Mua', dataIndex: 'b', align: 'right', render: (v, r) => <Flash v={r.arrived ? v : null} up={up}><span style={{ color: col(r.ch) }}>{n(v, r.m.dec)}</span></Flash> },
@@ -168,8 +168,9 @@ export default function Board() {
             <span><span style={{ color: dnC }}>■</span> Tỷ giá giảm</span>
             <span><span style={{ color: '#d28e05' }}>■</span> Tham chiếu là trung bình ngày 10/12</span>
             <span>Ô nháy màu khi số vừa đổi</span>
+            <span style={{ color: '#5aa7f5' }}>Bấm vào một thị trường để mở trang chi tiết</span>
           </Flex>
-          <Table size="small" bordered columns={columns} dataSource={rows} pagination={false} scroll={{ x: 1250 }} />
+          <Table size="small" bordered columns={columns} dataSource={rows} pagination={false} scroll={{ x: 1250 }} onRow={r => ({ onClick: () => go('thi-truong/' + r.key), style: { cursor: 'pointer' } })} />
           <Flex gap={16} wrap style={{ marginTop: 16 }}>
             <Card size="small" style={{ flex: '2 1 460px', background: '#121826' }} title={`Giá tự do ${MP[sel].name} trong phiên`} extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>Đường vàng là giá đóng 10/12</Typography.Text>}>
               {sf && sf.pts.length ? (

@@ -4,11 +4,14 @@ import viVN from 'antd/locale/vi_VN';
 import {
   DashboardOutlined, FundOutlined, LineChartOutlined, BarChartOutlined, CalendarOutlined, RiseOutlined, BellOutlined,
   DiffOutlined, ApiOutlined, ScheduleOutlined, AlertOutlined, TeamOutlined, FileSearchOutlined, DatabaseOutlined,
-  SunOutlined, MoonOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined,
+  SunOutlined, MoonOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined, SwapOutlined,
 } from '@ant-design/icons';
 import { Ctx, go } from './ui.jsx';
 import { RN, ME, S } from './data.js';
-import { Overview, Charts, Compare, Plan, Forecast, Alerts, Recon } from './pages/biz.jsx';
+import { Overview, Charts, Compare, Plan, Alerts, Recon } from './pages/biz.jsx';
+import { Forecast } from './pages/forecast.jsx';
+import Market from './pages/market.jsx';
+import Trade from './pages/trade.jsx';
 import Board from './pages/board.jsx';
 import { AdminDash, Sources, Schedule, Thresholds, Users, Audit, History } from './pages/admin.jsx';
 
@@ -21,7 +24,9 @@ const BIZ = [
   { key: 'du-bao', icon: <RiseOutlined />, label: 'Dự báo', el: Forecast },
   { key: 'canh-bao', icon: <BellOutlined />, label: 'Cảnh báo và nhập tay', el: Alerts, badge: true },
   { key: 'doi-chieu', icon: <DiffOutlined />, label: 'Đối chiếu chạy song song', el: Recon },
+  { key: 'giao-dich', icon: <SwapOutlined />, label: 'Giao dịch mô phỏng', el: Trade, tag: true },
 ];
+const HIDDEN = { 'thi-truong': { key: 'thi-truong', el: Market, menu: 'bang-dien' } };
 const ADM = [
   { key: 'qt-tong-quan', icon: <AppstoreOutlined />, label: 'Bảng điều khiển', el: AdminDash },
   { key: 'qt-nguon', icon: <ApiOutlined />, label: 'Nguồn và bot', el: Sources },
@@ -31,10 +36,11 @@ const ADM = [
   { key: 'qt-nhat-ky', icon: <FileSearchOutlined />, label: 'Nhật ký thao tác', el: Audit },
   { key: 'qt-du-lieu', icon: <DatabaseOutlined />, label: 'Dữ liệu lịch sử', el: History },
 ];
-const ALL = Object.fromEntries([...BIZ, ...ADM].map(r => [r.key, r]));
+const ALL = { ...Object.fromEntries([...BIZ, ...ADM].map(r => [r.key, r])), ...HIDDEN };
 
+// đường dẫn dạng #trang hoặc #trang/tham-so, ví dụ #thi-truong/vn
 function useHash() {
-  const get = () => { const h = window.location.hash.slice(1); return ALL[h] ? h : 'tong-quan'; };
+  const get = () => { const [h, p] = window.location.hash.slice(1).split('/'); return ALL[h] ? [h, p || null] : ['tong-quan', null]; };
   const [h, setH] = useState(get);
   useEffect(() => { const f = () => setH(get()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   return h;
@@ -46,16 +52,16 @@ function initDark() {
 }
 
 function Shell() {
-  const route = useHash();
+  const [route, param] = useHash();
   const [role, setRole] = useState('cv');
   const [dark, setDark] = useState(initDark);
   const [collapsed, setCollapsed] = useState(false);
   const [, setTick] = useState(0);
   const bump = useCallback(() => setTick(t => t + 1), []);
   const isAdm = route.startsWith('qt-');
-  const ctx = useMemo(() => ({ role, dark, bump, route }), [role, dark, bump, route]);
+  const ctx = useMemo(() => ({ role, dark, bump, route, param }), [role, dark, bump, route, param]);
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; }, [dark]);
-  useEffect(() => { window.scrollTo(0, 0); }, [route]);
+  useEffect(() => { window.scrollTo(0, 0); }, [route, param]);
   return (
     <Ctx.Provider value={{ ...ctx, setDark, setRole }}>
       <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { colorPrimary: isAdm ? '#722ed1' : '#1677ff', borderRadius: 8 } }}>
@@ -66,7 +72,7 @@ function Shell() {
 }
 
 function Frame({ collapsed, setCollapsed }) {
-  const { role, dark, route, setDark, setRole } = React.useContext(Ctx);
+  const { role, dark, route, param, setDark, setRole } = React.useContext(Ctx);
   const { token } = theme.useToken();
   const isAdm = route.startsWith('qt-');
   const items = isAdm ? ADM : BIZ;
@@ -75,7 +81,8 @@ function Frame({ collapsed, setCollapsed }) {
 
   const menuItems = items.map(r => ({
     key: r.key, icon: r.icon,
-    label: r.badge && openAlerts ? <Flex justify="space-between" align="center">{r.label}<Badge count={openAlerts} size="small" /></Flex> : r.label,
+    label: r.badge && openAlerts ? <Flex justify="space-between" align="center">{r.label}<Badge count={openAlerts} size="small" /></Flex>
+      : r.tag ? <Flex justify="space-between" align="center">{r.label}<Tag color="purple" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>Thử</Tag></Flex> : r.label,
   }));
 
   return (
@@ -86,7 +93,7 @@ function Frame({ collapsed, setCollapsed }) {
               <div style={{ fontWeight: 700, fontSize: collapsed ? 13 : 17 }}>{collapsed ? 'TG' : 'Hệ thống tỷ giá'}</div>
               {!collapsed && <div style={{ fontSize: 12, opacity: .65 }}>{isAdm ? 'Khu Quản trị · P.KTCN' : 'Khu nghiệp vụ · P.ĐTTC'}</div>}
             </div>
-            <Menu mode="inline" theme={dark || isAdm ? 'dark' : 'light'} selectedKeys={[route]} items={menuItems} onClick={e => go(e.key)}
+            <Menu mode="inline" theme={dark || isAdm ? 'dark' : 'light'} selectedKeys={[ALL[route].menu || route]} items={menuItems} onClick={e => go(e.key)}
               style={{ borderInlineEnd: 'none', background: isAdm ? '#1d1233' : undefined }} />
           </Layout.Sider>
           <Layout>
@@ -123,7 +130,7 @@ function Frame({ collapsed, setCollapsed }) {
                 <Result status="403" title="Không có quyền vào khu Quản trị"
                   subTitle={'Vai trò hiện tại là ' + RN[role] + '. Khu Quản trị (nguồn, lịch chạy, ngưỡng, người dùng, nhật ký) chỉ dành cho Quản trị P.KTCN.'}
                   extra={<Flex gap={8} justify="center"><Button type="primary" onClick={() => go('tong-quan')}>Về khu nghiệp vụ</Button><Button onClick={() => setRole('admin')}>Đổi sang vai trò Quản trị</Button></Flex>} />
-              ) : <Page key={route} />}
+              ) : <Page key={route + '/' + (param || '')} />}
             </Layout.Content>
           </Layout>
         </Layout>
