@@ -23,7 +23,7 @@ const BIZ = [
   { key: 'du-bao', icon: <RiseOutlined />, label: 'Dự báo', el: () => <Market tab="du-bao" /> },
   { key: 'canh-bao', icon: <BellOutlined />, label: 'Cảnh báo và nhập tay', el: Alerts, badge: true },
   { key: 'doi-chieu', icon: <DiffOutlined />, label: 'Đối chiếu chạy song song', el: Recon },
-  { key: 'nguon-that', icon: <ExperimentOutlined />, label: 'Kiểm tra nguồn trực tiếp', el: LiveSources, tag: true },
+  { key: 'nguon-that', icon: <ExperimentOutlined />, label: 'Kiểm tra nguồn', el: LiveSources, tag: true },
 ];
 const HIDDEN = { 'thi-truong': { key: 'thi-truong', el: () => <Market tab="bieu-do" />, menu: 'bang-dien' } };
 const ADM = [
