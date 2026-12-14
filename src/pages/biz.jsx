@@ -125,7 +125,7 @@ export function ReportTab({ m }) {
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Cùng kỳ năm trước" value={fmt(m.mid[L - 365], m.dec)} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Kế hoạch tháng 12" value={fmt(planAt(m, L), m.dec)} /></Card></Col>
       </Row>
-      <Card title={`USD/${m.cur} · ${m.name}`} extra={step > 1 && <Typography.Text type="secondary">Hiển thị mỗi {step} ngày một điểm</Typography.Text>} style={{ marginBottom: 16 }}>
+      <Card title="Thực tế, kế hoạch và cùng kỳ năm trước" extra={step > 1 && <Typography.Text type="secondary">Hiển thị mỗi {step} ngày một điểm</Typography.Text>} style={{ marginBottom: 16 }}>
         {shown.length ? <RateChart m={m} data={data} keys={shown} height={340} /> : <Empty description="Chọn ít nhất một chuỗi" />}
       </Card>
       <Card title="Bảng số liệu theo ngày" extra={<Typography.Text type="secondary">{m.id === 'vn' ? 'Trước 06/12/2026 là số lịch sử của MB Bank' : 'Cuối tuần giữ số của thứ Sáu'}</Typography.Text>}>

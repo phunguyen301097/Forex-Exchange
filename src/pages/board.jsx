@@ -181,7 +181,7 @@ export default function Board() {
             <span><span style={{ color: '#d28e05' }}>■</span> Tham chiếu là trung bình ngày 10/12 (số mẫu)</span>
             {realOn && <span><span className="real">Số gạch chân xanh</span> là số thật bot vừa đọc từ nguồn; ô Số mẫu là dữ liệu giả lập</span>}
             <span>Ô nháy màu khi số vừa đổi</span>
-            <span style={{ color: '#5aa7f5' }}>Bấm vào một thị trường để mở trang chi tiết</span>
+            <span style={{ color: '#5aa7f5' }}>Bấm vào một thị trường để mở trang Biểu đồ của thị trường đó</span>
           </Flex>
           <Table size="small" bordered columns={columns} dataSource={rows} pagination={false} scroll={{ x: 1250 }} onRow={r => ({ onClick: () => go('bieu-do/' + r.key), style: { cursor: 'pointer' } })} />
           <Flex gap={16} wrap style={{ marginTop: 16 }}>

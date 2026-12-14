@@ -72,7 +72,7 @@ export function ForecastTab({ m }) {
       </Card>
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={16}>
-          <Card title={`USD/${m.cur} · thực tế và dự báo ${months === 24 ? '2 năm' : months === 12 ? '1 năm' : '6 tháng'}`}>
+          <Card title={`Thực tế và dự báo ${months === 24 ? '2 năm' : months === 12 ? '1 năm' : '6 tháng'}`}>
             {f ? (
               <ResponsiveContainer width="100%" height={380}>
                 <ComposedChart data={data} margin={{ top: 8, right: 16, left: 8 }}>
@@ -115,7 +115,7 @@ export function ForecastTab({ m }) {
           </Card>
         </Col>
       </Row>
-      <Card title={`Từng mô hình · ${m.name} · kỳ ${H ? H.label : ''}`} style={{ marginTop: 16 }}>
+      <Card title={`Từng mô hình · kỳ ${H ? H.label : ''}`} style={{ marginTop: 16 }}>
         {H && <Table size="small" pagination={false} rowKey="k" scroll={{ x: 760 }}
           dataSource={[...MODELS.map(md => ({ ...md, v: H.models[md.k], st: H.stat[md.k], w: H.w[md.k] || 0 })), { k: 'ens', name: 'Ensemble', desc: 'Trung bình có trọng số của các mô hình trên.', v: H.ens, st: H.stat.ens, w: 1 }]}
           columns={[
