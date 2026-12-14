@@ -48,7 +48,12 @@ async function get(u, { binary = false } = {}) {
   if (!rb.ok) throw new Stop('blocked', 'robots.txt của trang không cho bot đọc địa chỉ này');
   let r;
   try { r = await fetch(u, { headers: { 'user-agent': UA, accept: binary ? 'application/pdf,*/*' : 'text/html,application/json,text/plain,*/*' }, signal: AbortSignal.timeout(T_OUT) }); }
-  catch (e) { throw new Stop('error', e.name === 'TimeoutError' ? 'Quá 9 giây không phản hồi' : 'Không kết nối được (' + (e.cause?.code || e.message) + ')'); }
+  catch (e) {
+    const c = e.cause?.code || '';
+    throw new Stop('error', e.name === 'TimeoutError' ? 'Quá 9 giây không phản hồi'
+      : /LEAF_SIGNATURE|ISSUER_CERT|SELF_SIGNED|CERT_/.test(c) ? 'Chứng chỉ bảo mật của trang thiếu mắt xích trung gian; trình duyệt tự bù được nhưng máy chủ thì không (' + c + ')'
+      : 'Không kết nối được (' + (c || e.message) + ')');
+  }
   if ([401, 403, 429, 451].includes(r.status)) throw new Stop('blocked', 'Trang từ chối bot (mã ' + r.status + ')', r.status);
   const buf = Buffer.from(await r.arrayBuffer());
   const txt = binary ? '' : buf.toString('utf8');
