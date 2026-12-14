@@ -123,9 +123,8 @@ export function ReportTab({ m }) {
         <Flex gap={12} wrap align="center">
           <Segmented value={rg} onChange={setRg} options={Object.keys(RANGES)} />
           <Checkbox.Group value={shown} onChange={setKeys} options={opts} />
-          <div style={{ flex: 1 }} />
-          <Button icon={<DownloadOutlined />} onClick={() => exp('Excel')}>Xuất Excel</Button>
-          <Button icon={<DownloadOutlined />} onClick={() => exp('PDF')}>Xuất PDF</Button>
+          <Flex gap={8} style={{ marginLeft: "auto" }}><Button icon={<DownloadOutlined />} onClick={() => exp('Excel')}>Xuất Excel</Button>
+          <Button icon={<DownloadOutlined />} onClick={() => exp('PDF')}>Xuất PDF</Button></Flex>
         </Flex>
       </Card>
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
