@@ -1,6 +1,6 @@
 // Dữ liệu khởi tạo: danh mục thị trường, nguồn, ngày nghỉ, tham số mặc định và tài khoản quản trị đầu tiên.
 // Chỉ chèn khi bảng còn trống; chạy lại nhiều lần không ghi đè chỉnh sửa của Quản trị.
-import { q, one } from './db.js';
+import { q, one, tx } from './db.js';
 import { hashPassword } from './auth.js';
 
 export const MARKETS = [
@@ -54,20 +54,24 @@ export const DEFAULT_PARAMS = {
 export const DEFAULT_THR = { planWarn: 2, planBad: 5, day: 2, mape: 5, match: 0.01, remind: '16:00', ch: ['app'], to: [] };
 
 export async function seed() {
-  if (!(await one('select 1 as x from market limit 1'))) {
-    for (const m of MARKETS) {
-      await q(`insert into market(id, ord, name, cur, dec, tz, i, pi, intra, intra_note, has_free, rule) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-        [m.id, m.ord, m.name, m.cur, m.dec, m.tz, m.i, m.pi, !!m.intra, m.intra_note || null, !!m.has_free, m.rule]);
+  // cả khối chạy trong một giao dịch có khoá, để hai hàm khởi động cùng lúc trên CSDL mới không chèn trùng danh mục
+  await tx(async t => {
+    await t.query('select pg_advisory_xact_lock(7270012)');
+    if (!(await t.query('select 1 as x from market limit 1')).length) {
+      for (const m of MARKETS) {
+        await t.query(`insert into market(id, ord, name, cur, dec, tz, i, pi, intra, intra_note, has_free, rule) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          [m.id, m.ord, m.name, m.cur, m.dec, m.tz, m.i, m.pi, !!m.intra, m.intra_note || null, !!m.has_free, m.rule]);
+      }
+      for (const s of SOURCES) {
+        await t.query(`insert into source(id, market_id, kind, name, url, lvl, reader, rule, run_at, lag, retry, gap, fallback) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+          [s.id, s.market_id, s.kind, s.name, s.url, s.lvl, s.reader, s.rule, s.run_at, s.lag, s.retry, s.gap, s.fallback]);
+      }
+      const all = MARKETS.map(m => m.id);
+      for (const h of HOLIDAYS) await t.query('insert into holiday(md, markets, note) values ($1,$2,$3)', [h.md, h.markets === '*' ? all : h.markets, h.note]);
     }
-    for (const s of SOURCES) {
-      await q(`insert into source(id, market_id, kind, name, url, lvl, reader, rule, run_at, lag, retry, gap, fallback) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-        [s.id, s.market_id, s.kind, s.name, s.url, s.lvl, s.reader, s.rule, s.run_at, s.lag, s.retry, s.gap, s.fallback]);
-    }
-    const all = MARKETS.map(m => m.id);
-    for (const h of HOLIDAYS) await q('insert into holiday(md, markets, note) values ($1,$2,$3)', [h.md, h.markets === '*' ? all : h.markets, h.note]);
-  }
-  await q(`insert into setting(key, value) values ('params', $1::text::jsonb) on conflict (key) do nothing`, [JSON.stringify(DEFAULT_PARAMS)]);
-  await q(`insert into setting(key, value) values ('thr', $1::text::jsonb) on conflict (key) do nothing`, [JSON.stringify(DEFAULT_THR)]);
+    await t.query(`insert into setting(key, value) values ('params', $1::text::jsonb) on conflict (key) do nothing`, [JSON.stringify(DEFAULT_PARAMS)]);
+    await t.query(`insert into setting(key, value) values ('thr', $1::text::jsonb) on conflict (key) do nothing`, [JSON.stringify(DEFAULT_THR)]);
+  });
   await ensureAdmin();
 }
 

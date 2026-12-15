@@ -58,13 +58,18 @@ let migrated = null;
 export function migrate() {
   if (!migrated) migrated = (async () => {
     const d = await db();
-    await d.exec(`create table if not exists schema_migration (name text primary key, at timestamptz not null default now())`);
+    await d.tx(async t => {
+      await t.query('select pg_advisory_xact_lock(7270011)');
+      await t.query(`create table if not exists schema_migration (name text primary key, at timestamptz not null default now())`);
+    });
     const done = new Set((await d.query('select name from schema_migration')).map(r => r.name));
     const files = readdirSync(MIG_DIR).filter(f => f.endsWith('.sql')).sort();
     for (const f of files) {
       if (done.has(f)) continue;
       const sqlText = readFileSync(path.join(MIG_DIR, f), 'utf8');
       await d.tx(async t => {
+        // khoá theo giao dịch: nhiều hàm Vercel khởi động cùng lúc thì chỉ một hàm chạy migration, hàm kia chờ rồi bỏ qua
+        await t.query('select pg_advisory_xact_lock(7270011)');
         const again = await t.query('select 1 from schema_migration where name = $1', [f]);
         if (again.length) return;
         // tách lệnh theo dấu ";" cuối dòng, giữ nguyên khối $$ … $$ của hàm
