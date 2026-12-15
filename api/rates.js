@@ -3,20 +3,50 @@
 // Đọc nhẹ: tôn trọng robots.txt, tên bot rõ ràng, kết quả giữ ở bộ nhớ đệm 10 phút.
 // Nguồn chặn bot hoặc đòi xác minh thì báo "bị chặn", không tìm cách vượt qua.
 import { inflateSync } from 'node:zlib';
+import https from 'node:https';
+import tls from 'node:tls';
+import { X509Certificate } from 'node:crypto';
 
 const UA = 'VTG-TyGia-Demo/0.1 (+https://forex-exchange-sable.vercel.app; bot doc thu ty gia, tan suat thap)';
 const BOT = 'vtg-tygia-demo';
 const T_OUT = 9000;
 
+// NMB chỉ gửi chứng chỉ lá, thiếu mắt xích trung gian. Bổ sung đúng chứng chỉ trung gian công khai của DigiCert
+// (tải từ địa chỉ do chính chứng chỉ ghi, khoá theo dấu vân tay), vẫn kiểm tra đầy đủ, không tắt xác minh TLS.
+const ICA = { url: 'http://cacerts.digicert.com/DigiCertGlobalG2TLSRSASHA2562020CA1-1.crt',
+  fp: 'C8:02:5F:9F:C6:5F:DF:C9:5B:3C:A8:CC:78:67:B9:A5:87:B5:27:79:73:95:79:17:46:3F:C8:13:D0:B6:25:A9' };
+let icaP = null;
+function extraCa() {
+  if (!icaP) icaP = (async () => {
+    const r = await fetch(ICA.url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(6000) });
+    const x = new X509Certificate(Buffer.from(await r.arrayBuffer()));
+    if (x.fingerprint256 !== ICA.fp) throw new Error('chứng chỉ trung gian không khớp dấu vân tay');
+    return [...tls.rootCertificates, x.toString()];
+  })().catch(e => { icaP = null; throw e; });
+  return icaP;
+}
+// gọi https với bộ CA bổ sung; trả về đối tượng giống fetch ở mức cần dùng
+function fetchCa(u, { headers, timeout, ca }) {
+  return new Promise((res, rej) => {
+    const rq = https.get(u, { headers, ca, timeout }, r => {
+      const ch = []; r.on('data', c => ch.push(c));
+      r.on('end', () => { const b = Buffer.concat(ch); res({ status: r.statusCode, ok: r.statusCode >= 200 && r.statusCode < 300, headers: { get: k => r.headers[k.toLowerCase()] || null }, text: async () => b.toString('utf8'), arrayBuffer: async () => b }); });
+    });
+    rq.on('error', e => rej(Object.assign(new Error(e.message), { cause: e })));
+    rq.on('timeout', () => { rq.destroy(); const e = new Error('timeout'); e.name = 'TimeoutError'; rej(e); });
+  });
+}
+const go = (u, { headers, timeout, ca, manual }) => (ca ? fetchCa(u, { headers, timeout, ca }) : fetch(u, { headers, redirect: manual ? 'manual' : 'follow', signal: AbortSignal.timeout(timeout) }));
+
 class Stop extends Error { constructor(status, reason, http) { super(reason); this.status = status; this.http = http; } }
 
 const robotsCache = new Map();
-async function robotsAllows(u) {
+async function robotsAllows(u, ca) {
   const { origin, pathname } = new URL(u);
   if (!robotsCache.has(origin)) {
     robotsCache.set(origin, (async () => {
       try {
-        const r = await fetch(origin + '/robots.txt', { headers: { 'user-agent': UA }, redirect: 'manual', signal: AbortSignal.timeout(5000) });
+        const r = await go(origin + '/robots.txt', { headers: { 'user-agent': UA }, manual: true, timeout: 5000, ca });
         if (r.status !== 200) return { rules: [], note: 'không có robots.txt' };
         const t = await r.text();
         if (/<html/i.test(t.slice(0, 500))) return { rules: [], note: 'không có robots.txt' };
@@ -43,11 +73,11 @@ function parseRobots(t) {
   return (mine.length ? mine : groups.filter(g => g.ua.includes('*'))).flatMap(g => g.rules);
 }
 
-async function get(u, { binary = false } = {}) {
-  const rb = await robotsAllows(u);
+async function get(u, { binary = false, ca } = {}) {
+  const rb = await robotsAllows(u, ca);
   if (!rb.ok) throw new Stop('blocked', 'robots.txt của trang không cho bot đọc địa chỉ này');
   let r;
-  try { r = await fetch(u, { headers: { 'user-agent': UA, accept: binary ? 'application/pdf,*/*' : 'text/html,application/json,text/plain,*/*' }, signal: AbortSignal.timeout(T_OUT) }); }
+  try { r = await go(u, { headers: { 'user-agent': UA, accept: binary ? 'application/pdf,*/*' : 'text/html,application/json,text/plain,*/*' }, timeout: T_OUT, ca }); }
   catch (e) {
     const c = e.cause?.code || '';
     throw new Stop('error', e.name === 'TimeoutError' ? 'Quá 9 giây không phản hồi'
@@ -57,6 +87,7 @@ async function get(u, { binary = false } = {}) {
   if ([401, 403, 429, 451].includes(r.status)) throw new Stop('blocked', 'Trang từ chối bot (mã ' + r.status + ')', r.status);
   const buf = Buffer.from(await r.arrayBuffer());
   const txt = binary ? '' : buf.toString('utf8');
+  if (!binary && /_Incapsula_Resource|Incapsula incident/i.test(txt)) throw new Stop('blocked', 'Trang có lớp chống bot (Imperva Incapsula); bot không vượt qua lớp này', r.status);
   if (!binary && /captcha|cf-challenge|challenge-platform|Attention Required|Access Denied|are you a robot/i.test(txt)) throw new Stop('blocked', 'Trang đòi xác minh người dùng (captcha)', r.status);
   if (!r.ok) throw new Stop('error', 'Trang trả mã ' + r.status, r.status);
   return { http: r.status, txt, buf, robots: rb.note, ct: r.headers.get('content-type') || '' };
@@ -98,19 +129,6 @@ export function pdfText(buf) {
   }
   return out.replace(/[ \t]+/g, ' ');
 }
-async function pdfFrom(home, re) {
-  const h = await get(home);
-  const links = [...h.txt.matchAll(/href="([^"]+\.pdf[^"]*)"/gi)].map(m => new URL(m[1].replace(/&amp;/g, '&'), home).href).filter(u => re.test(decodeURIComponent(u)));
-  if (!links.length) throw new Stop('format', 'Trang chủ không có liên kết tới file PDF tỷ giá; bản thử chưa tìm được file của ngày', h.http);
-  const f = await get(links[0], { binary: true });
-  const t = pdfText(f.buf);
-  const k = t.search(/\bUSD\b|DOLLAR\s+US|D[ÓO]LAR\s+(?:DOS\s+)?(?:EUA|AMERICANO)/i);
-  const ns = k < 0 ? [] : (t.slice(k, k + 160).match(/\d{1,3}(?:[ \u00a0.]\d{3})+(?:,\d+)?|\d+[.,]\d+|\d{3,}/g) || []).map(num).filter(v => v > 1);
-  if (ns.length < 1) throw new Stop('format', 'Đã tải được file PDF nhưng không tách được dòng USD (PDF dùng phông mã hoá riêng)', f.http);
-  const m = [null, ns[0], ns[1] ?? ns[0], ns[2]];
-  return { m, url: links[0], robots: f.robots, http: f.http };
-}
-
 // mỗi nguồn: địa chỉ cố định và cách đọc
 const SRC = [
   { id: 'vn', name: 'Vietcombank', kind: 'Ngân hàng thương mại', tz: 'Asia/Ho_Chi_Minh', method: 'File máy đọc (JSON)',
@@ -146,18 +164,24 @@ const SRC = [
       if (!m) throw new Stop(/<html/i.test(r.txt) ? 'blocked' : 'format', /<html/i.test(r.txt) ? 'Trang trả về trang HTML thay vì số (có thể là chặn bot)' : 'Định dạng tệp đã đổi', r.http);
       return { ...r, buy: +m[4], sell: +m[5], date: `${m[3]}-${m[2]}-${m[1]}` };
     } },
-  { id: 'bi', name: 'BRB', kind: 'Ngân hàng trung ương', tz: 'Africa/Bujumbura', method: 'File PDF hằng ngày',
+  { id: 'bi', name: 'BRB', kind: 'Ngân hàng trung ương', tz: 'Africa/Bujumbura', method: 'Đọc trang web',
     url: () => 'https://www.brb.bi/',
     async read(u) {
-      const { m, url, robots, http } = await pdfFrom(u, /cours|change|taux|exchange/i);
-      return { http, robots, buy: m[1], sell: m[3] ?? m[2], url, note: 'Đọc từ file PDF' };
+      // trang chủ có bảng "Taux de change du jour" (HTML tĩnh): USD mua, trung bình, bán; ngày lấy từ mục "Cours de change du dd-mm-yyyy" mới nhất
+      const r = await get(u), t = text(r.txt), k = t.search(/Taux de change du jour/i);
+      const m = k < 0 ? null : t.slice(k, k + 600).match(/\bUSD\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)/);
+      if (!m) throw new Stop('format', 'Không tìm thấy bảng tỷ giá trong ngày trên trang chủ', r.http);
+      const d = t.match(/Cours de change du (\d{2})-(\d{2})-(\d{4})/i);
+      return { ...r, buy: num(m[1]), sell: num(m[3]), date: d ? `${d[3]}-${d[2]}-${d[1]}` : null, note: 'Taux moyen ' + m[2] };
     } },
   { id: 'tz', name: 'NMB', kind: 'Ngân hàng thương mại', tz: 'Africa/Dar_es_Salaam', method: 'Đọc trang web',
-    url: () => 'https://www.nmbbank.co.tz/',
+    url: () => 'https://www.nmbbank.co.tz/treasury/foreign-exchange/nmb-daily-exchange-rates',
     async read(u) {
-      const r = await get(u), t = text(r.txt), m = t.match(/USD\s*:?\s*Buy\s*([\d,.]+)\s*-?\s*Sell\s*([\d,.]+)/i);
-      if (!m) throw new Stop(t.length < 1500 ? 'browser' : 'format', t.length < 1500 ? 'Trang chỉ hiện số sau khi chạy JavaScript' : 'Không tìm thấy dòng USD trên trang', r.http);
-      return { ...r, buy: num(m[1]), sell: num(m[2]), date: null, note: 'Trang không ghi ngày, coi là giá đang niêm yết' };
+      let ca; try { ca = await extraCa(); } catch (e) { throw new Stop('error', 'Không tải được chứng chỉ trung gian để kiểm tra trang NMB (' + e.message + ')'); }
+      const r = await get(u, { ca }), t = text(r.txt), k = t.search(/NON CASH EXCHANGE RATES/i);
+      const m = (k < 0 ? t : t.slice(k, k + 800)).match(/\bUSD\s+([\d,.]+)\s+([\d,.]+)/);
+      if (!m) throw new Stop('format', 'Không tìm thấy dòng USD trong bảng tỷ giá chuyển khoản', r.http);
+      return { ...r, buy: num(m[1]), sell: num(m[2]), date: null, note: 'Giá chuyển khoản (non cash). Trang không ghi ngày, coi là giá đang niêm yết' };
     } },
   { id: 'ht', name: 'Unibank', kind: 'Ngân hàng thương mại', tz: 'America/Port-au-Prince', method: 'Đọc trang web',
     url: () => 'https://www.unibankhaiti.com/',
@@ -168,11 +192,14 @@ const SRC = [
       const ref = t.match(/BRH reference rate\s*:?\s*([\d.,]+)/i);
       return { ...r, buy: num(b[1]), sell: num(s[1]), date: null, note: ref ? 'Tỷ giá tham chiếu BRH ' + ref[1] : '' };
     } },
-  { id: 'mz', name: 'Banco de Moçambique', kind: 'Ngân hàng trung ương', tz: 'Africa/Maputo', method: 'File PDF (3 lần/ngày)',
-    url: () => 'https://www.bancomoc.mz/pt/',
+  { id: 'mz', name: 'Banco de Moçambique', kind: 'Ngân hàng trung ương', tz: 'Africa/Maputo', method: 'File máy đọc (JSON)',
+    // bảng "Taxa de Câmbio" trên trang chủ lấy số từ địa chỉ JSON công khai này (cập nhật nhiều lần trong ngày)
+    url: () => 'https://www.bancomoc.mz/bmapi/exchangerates',
     async read(u) {
-      const { m, url, robots, http } = await pdfFrom(u, /c[aâ]mbio|cambial|mercado|taxa|referencia/i);
-      return { http, robots, buy: m[1], sell: m[3] ?? m[2], url, note: 'Đọc từ file PDF' };
+      const r = await get(u); let j; try { j = JSON.parse(r.txt); } catch { throw new Stop('format', 'Không phải JSON', r.http); }
+      const x = (j.rates || []).find(z => z.currency === 'USD'); if (!x) throw new Stop('format', 'Không có dòng USD', r.http);
+      const d = String(j.date || '').match(/^(\d{4})(\d{2})(\d{2})/), tm = String(j.lastUpdate || '').match(/\s(\d{2}:\d{2})/);
+      return { ...r, buy: num(x.buy), sell: num(x.sell), date: d ? `${d[1]}-${d[2]}-${d[3]}` : null, time: tm ? tm[1] : null, note: 'Cập nhật nhiều lần trong ngày' };
     } },
   { id: 'mm', name: 'NH Trung ương Myanmar', kind: 'Ngân hàng trung ương', tz: 'Asia/Yangon', method: 'File máy đọc (JSON)',
     url: () => 'https://forex.cbm.gov.mm/api/latest',
