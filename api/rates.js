@@ -9,7 +9,7 @@ import { X509Certificate } from 'node:crypto';
 
 const UA = 'VTG-TyGia-Demo/0.1 (+https://forex-exchange-sable.vercel.app; bot doc thu ty gia, tan suat thap)';
 const BOT = 'vtg-tygia-demo';
-const T_OUT = 9000;
+const T_OUT = 12000; // BCEL đôi khi mất hơn 10 giây
 
 // NMB chỉ gửi chứng chỉ lá, thiếu mắt xích trung gian. Bổ sung đúng chứng chỉ trung gian công khai của DigiCert
 // (tải từ địa chỉ do chính chứng chỉ ghi, khoá theo dấu vân tay), vẫn kiểm tra đầy đủ, không tắt xác minh TLS.
@@ -80,7 +80,7 @@ async function get(u, { binary = false, ca } = {}) {
   try { r = await go(u, { headers: { 'user-agent': UA, accept: binary ? 'application/pdf,*/*' : 'text/html,application/json,text/plain,*/*' }, timeout: T_OUT, ca }); }
   catch (e) {
     const c = e.cause?.code || '';
-    throw new Stop('error', e.name === 'TimeoutError' ? 'Quá 9 giây không phản hồi'
+    throw new Stop('error', e.name === 'TimeoutError' ? 'Quá 12 giây không phản hồi'
       : /LEAF_SIGNATURE|ISSUER_CERT|SELF_SIGNED|CERT_/.test(c) ? 'Chứng chỉ bảo mật của trang thiếu mắt xích trung gian; trình duyệt tự bù được nhưng máy chủ thì không (' + c + ')'
       : 'Không kết nối được (' + (c || e.message) + ')');
   }
