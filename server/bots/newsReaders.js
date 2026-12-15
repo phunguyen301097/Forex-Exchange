@@ -1,10 +1,10 @@
-// Bot thử đọc tin tức tác động tỷ giá cho 9 thị trường. Chỉ đọc và trả kết quả, không lưu gì.
+// Bộ đọc tin tức tác động tỷ giá cho 9 thị trường. Kết quả được bot tin tức (server/bots/newsBot.js) lưu vào cơ sở dữ liệu.
 // Nguồn theo mục G5.5: GDELT DOC 2.0 (miễn phí, không cần tài khoản) và thông cáo của NHTW.
 // Chỉ gọi các địa chỉ cố định bên dưới; người gọi chỉ chọn được số giờ nhìn lại (giới hạn 6–168).
 // Tôn trọng robots.txt, tên bot rõ ràng; trang chặn bot hoặc đòi xác minh thì báo "bị chặn", không vượt.
 
-const UA = 'VTG-TyGia-Demo/0.1 (+https://forex-exchange-sable.vercel.app; bot doc thu tin tuc, tan suat thap)';
-const BOT = 'vtg-tygia-demo';
+const UA = `VTG-TyGia-Bot/1.0 (+${process.env.BOT_CONTACT_URL || 'https://forex-exchange-sable.vercel.app'}; bot doc tin tuc, tan suat thap)`;
+const BOT = 'vtg-tygia-bot';
 const GDELT = 'https://api.gdeltproject.org/api/v2/doc/doc';
 
 // Tên nước để lọc tin, nhiều thứ tiếng (tiêu đề giữ nguyên tiếng gốc). sc: tên nước nguồn mà GDELT trả về.
@@ -149,11 +149,10 @@ async function probeCB(c) {
   }
 }
 
-export default async function handler(req, res) {
-  const q = new URL(req.url, 'http://x').searchParams;
-  const hours = Math.min(168, Math.max(6, parseInt(q.get('h'), 10) || 72));
-  const [gdelt, cb] = await Promise.all([readGdelt(hours), Promise.all(CB.map(probeCB))]);
-  res.setHeader('Cache-Control', 'public, s-maxage=900, stale-while-revalidate=300');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.status(200).json({ readAt: new Date().toISOString(), hours, cacheSeconds: 900, bot: UA, stored: false, gdelt, cb });
+// Đọc tin GDELT và trang NHTW của các thị trường. hours: số giờ nhìn lại (6–168).
+export async function readNews(hours) {
+  const h = Math.min(168, Math.max(6, parseInt(hours, 10) || 72));
+  const [gdelt, cb] = await Promise.all([readGdelt(h), Promise.all(CB.map(probeCB))]);
+  return { readAt: new Date().toISOString(), hours: h, bot: UA, gdelt, cb };
 }
+export const NEWS_SOURCES = [{ id: 'gdelt', name: 'GDELT DOC 2.0' }, ...CB.map(c => ({ id: 'cb-' + c.id, name: c.name, url: c.url, m: c.id }))];

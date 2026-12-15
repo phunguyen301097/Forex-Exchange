@@ -1,14 +1,14 @@
-// Bot thử đọc tỷ giá USD từ 9 nguồn gốc. Chỉ đọc và trả kết quả, không lưu gì.
-// Chỉ đọc các địa chỉ cố định bên dưới; không nhận địa chỉ từ người gọi.
-// Đọc nhẹ: tôn trọng robots.txt, tên bot rõ ràng, kết quả giữ ở bộ nhớ đệm 10 phút.
+// Bộ đọc tỷ giá USD của từng nguồn. Chỉ đọc các địa chỉ cố định bên dưới; không nhận địa chỉ từ người gọi.
+// Đọc nhẹ: tôn trọng robots.txt, tên bot rõ ràng, tần suất thấp (lịch chạy và khoảng cách thử lại đặt ở Quản trị).
 // Nguồn chặn bot hoặc đòi xác minh thì báo "bị chặn", không tìm cách vượt qua.
+// Kết quả được bot (server/bots/ratesBot.js) ghi vào cơ sở dữ liệu.
 import { inflateSync } from 'node:zlib';
 import https from 'node:https';
 import tls from 'node:tls';
 import { X509Certificate } from 'node:crypto';
 
-const UA = 'VTG-TyGia-Demo/0.1 (+https://forex-exchange-sable.vercel.app; bot doc thu ty gia, tan suat thap)';
-const BOT = 'vtg-tygia-demo';
+export const UA = `VTG-TyGia-Bot/1.0 (+${process.env.BOT_CONTACT_URL || 'https://forex-exchange-sable.vercel.app'}; bot doc ty gia, tan suat thap)`;
+const BOT = 'vtg-tygia-bot';
 const T_OUT = 12000; // BCEL đôi khi mất hơn 10 giây
 
 // NMB chỉ gửi chứng chỉ lá, thiếu mắt xích trung gian. Bổ sung đúng chứng chỉ trung gian công khai của DigiCert
@@ -38,7 +38,7 @@ function fetchCa(u, { headers, timeout, ca }) {
 }
 const go = (u, { headers, timeout, ca, manual }) => (ca ? fetchCa(u, { headers, timeout, ca }) : fetch(u, { headers, redirect: manual ? 'manual' : 'follow', signal: AbortSignal.timeout(timeout) }));
 
-class Stop extends Error { constructor(status, reason, http) { super(reason); this.status = status; this.http = http; } }
+export class Stop extends Error { constructor(status, reason, http) { super(reason); this.status = status; this.http = http; } }
 
 const robotsCache = new Map();
 async function robotsAllows(u, ca) {
@@ -105,8 +105,6 @@ export const num = s => { // "22,392" "3.466" "2 978,50" "2.978,50"
   const v = parseFloat(s); return isFinite(v) ? v : null;
 };
 const isoLocal = (tz, d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
-// các ngày trước hôm nay (theo múi giờ của nguồn), mới nhất trước: dùng tìm giá chốt ngày trước làm tham chiếu
-const prevDays = (tz, n = 6) => [...Array(n)].map((_, k) => isoLocal(tz, new Date(Date.now() - (k + 1) * 864e5)));
 const MON = { enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };
 const p2 = n => String(n).padStart(2, '0');
 
@@ -130,26 +128,17 @@ export function pdfText(buf) {
   }
   return out.replace(/[ \t]+/g, ' ');
 }
-// mỗi nguồn: địa chỉ cố định và cách đọc
-const SRC = [
-  { id: 'vn', name: 'Vietcombank', kind: 'Ngân hàng thương mại', tz: 'Asia/Ho_Chi_Minh', method: 'File máy đọc (JSON)',
+// mỗi bộ đọc: địa chỉ cố định và cách đọc. Khoá (vcb, bcel…) khớp cột source.reader trong cơ sở dữ liệu.
+const LIST = [
+  { id: 'vcb', name: 'Vietcombank', kind: 'Ngân hàng thương mại', tz: 'Asia/Ho_Chi_Minh', method: 'File máy đọc (JSON)',
     url: () => 'https://www.vietcombank.com.vn/api/exchangerates?date=' + isoLocal('Asia/Ho_Chi_Minh'),
     async read(u) {
       const r = await get(u); let j; try { j = JSON.parse(r.txt); } catch { throw new Stop('format', 'Không phải JSON', r.http); }
       const x = (j.Data || []).find(d => d.currencyCode === 'USD'); if (!x) throw new Stop('format', 'Không có dòng USD', r.http);
       const date = String(j.UpdatedDate || j.Date || '').slice(0, 10);
-      // tham chiếu cùng nguồn: giá chốt của ngày có số gần nhất trước ngày này (Vietcombank cho đọc theo ngày)
-      let ref = null, refDate = null;
-      for (const d of prevDays('Asia/Ho_Chi_Minh').filter(d => !date || d < date)) {
-        try {
-          const p = await get('https://www.vietcombank.com.vn/api/exchangerates?date=' + d); const pj = JSON.parse(p.txt);
-          const px = (pj.Data || []).find(z => z.currencyCode === 'USD'); const pd = String(pj.UpdatedDate || pj.Date || '').slice(0, 10);
-          if (px && (!date || pd < date)) { ref = (num(px.transfer) + num(px.sell)) / 2; refDate = pd || d; break; }
-        } catch { break; }
-      }
-      return { ...r, buy: num(x.transfer), sell: num(x.sell), date, time: String(j.UpdatedDate || '').slice(11, 16), ref, refDate, note: 'Mua = mua chuyển khoản ' + x.transfer + ', tiền mặt ' + x.cash };
+      return { ...r, buy: num(x.transfer), sell: num(x.sell), date, time: String(j.UpdatedDate || '').slice(11, 16), note: 'Mua = mua chuyển khoản ' + x.transfer + ', tiền mặt ' + x.cash };
     } },
-  { id: 'la', name: 'BCEL', kind: 'Ngân hàng thương mại', tz: 'Asia/Vientiane', method: 'Đọc trang web',
+  { id: 'bcel', name: 'BCEL', kind: 'Ngân hàng thương mại', tz: 'Asia/Vientiane', method: 'Đọc trang web',
     url: () => 'https://www.bcel.com.la/bcel/home.html',
     async read(u) {
       const r = await get(u), t = text(r.txt);
@@ -158,14 +147,14 @@ const SRC = [
       const d = t.match(/(20\d\d-\d\d-\d\d)/);
       return { ...r, buy: num(m[1]), sell: num(m[2]), date: d ? d[1] : null };
     } },
-  { id: 'pe', name: 'SUNAT', kind: 'Cơ quan thuế', tz: 'America/Lima', method: 'Tệp văn bản công khai',
+  { id: 'sunat', name: 'SUNAT', kind: 'Cơ quan thuế', tz: 'America/Lima', method: 'Tệp văn bản công khai',
     url: () => 'https://www.sunat.gob.pe/a/txt/tipoCambio.txt',
     async read(u) {
       const r = await get(u), m = r.txt.match(/(\d{2})\/(\d{2})\/(\d{4})\|([\d.]+)\|([\d.]+)/);
       if (!m) throw new Stop(/<html/i.test(r.txt) ? 'blocked' : 'format', /<html/i.test(r.txt) ? 'Trang trả về trang HTML thay vì số (có thể là chặn bot)' : 'Định dạng tệp đã đổi', r.http);
       return { ...r, buy: +m[4], sell: +m[5], date: `${m[3]}-${m[2]}-${m[1]}` };
     } },
-  { id: 'bi', name: 'BRB', kind: 'Ngân hàng trung ương', tz: 'Africa/Bujumbura', method: 'Đọc trang web',
+  { id: 'brb', name: 'BRB', kind: 'Ngân hàng trung ương', tz: 'Africa/Bujumbura', method: 'Đọc trang web',
     url: () => 'https://www.brb.bi/',
     async read(u) {
       // trang chủ có bảng "Taux de change du jour" (HTML tĩnh): USD mua, trung bình, bán; ngày lấy từ mục "Cours de change du dd-mm-yyyy" mới nhất
@@ -175,7 +164,7 @@ const SRC = [
       const d = t.match(/Cours de change du (\d{2})-(\d{2})-(\d{4})/i);
       return { ...r, buy: num(m[1]), sell: num(m[3]), date: d ? `${d[3]}-${d[2]}-${d[1]}` : null, note: 'Taux moyen ' + m[2] };
     } },
-  { id: 'tz', name: 'NMB', kind: 'Ngân hàng thương mại', tz: 'Africa/Dar_es_Salaam', method: 'Đọc trang web',
+  { id: 'nmb', name: 'NMB', kind: 'Ngân hàng thương mại', tz: 'Africa/Dar_es_Salaam', method: 'Đọc trang web',
     url: () => 'https://www.nmbbank.co.tz/treasury/foreign-exchange/nmb-daily-exchange-rates',
     async read(u) {
       let ca; try { ca = await extraCa(); } catch (e) { throw new Stop('error', 'Không tải được chứng chỉ trung gian để kiểm tra trang NMB (' + e.message + ')'); }
@@ -184,7 +173,7 @@ const SRC = [
       if (!m) throw new Stop('format', 'Không tìm thấy dòng USD trong bảng tỷ giá chuyển khoản', r.http);
       return { ...r, buy: num(m[1]), sell: num(m[2]), date: null, note: 'Giá chuyển khoản (non cash). Trang không ghi ngày, coi là giá đang niêm yết' };
     } },
-  { id: 'ht', name: 'Unibank', kind: 'Ngân hàng thương mại', tz: 'America/Port-au-Prince', method: 'Đọc trang web',
+  { id: 'unibank', name: 'Unibank', kind: 'Ngân hàng thương mại', tz: 'America/Port-au-Prince', method: 'Đọc trang web',
     url: () => 'https://www.unibankhaiti.com/',
     async read(u) {
       const r = await get(u), t = text(r.txt);
@@ -193,7 +182,7 @@ const SRC = [
       const ref = t.match(/BRH reference rate\s*:?\s*([\d.,]+)/i);
       return { ...r, buy: num(b[1]), sell: num(s[1]), date: null, note: ref ? 'Tỷ giá tham chiếu BRH ' + ref[1] : '' };
     } },
-  { id: 'mz', name: 'Banco de Moçambique', kind: 'Ngân hàng trung ương', tz: 'Africa/Maputo', method: 'File máy đọc (JSON)',
+  { id: 'bancomoc', name: 'Banco de Moçambique', kind: 'Ngân hàng trung ương', tz: 'Africa/Maputo', method: 'File máy đọc (JSON)',
     // bảng "Taxa de Câmbio" trên trang chủ lấy số từ địa chỉ JSON công khai này (cập nhật nhiều lần trong ngày)
     url: () => 'https://www.bancomoc.mz/bmapi/exchangerates',
     async read(u) {
@@ -202,23 +191,16 @@ const SRC = [
       const d = String(j.date || '').match(/^(\d{4})(\d{2})(\d{2})/), tm = String(j.lastUpdate || '').match(/\s(\d{2}:\d{2})/);
       return { ...r, buy: num(x.buy), sell: num(x.sell), date: d ? `${d[1]}-${d[2]}-${d[3]}` : null, time: tm ? tm[1] : null, note: 'Cập nhật nhiều lần trong ngày' };
     } },
-  { id: 'mm', name: 'NH Trung ương Myanmar', kind: 'Ngân hàng trung ương', tz: 'Asia/Yangon', method: 'File máy đọc (JSON)',
+  { id: 'cbm', name: 'NH Trung ương Myanmar', kind: 'Ngân hàng trung ương', tz: 'Asia/Yangon', method: 'File máy đọc (JSON)',
     url: () => 'https://forex.cbm.gov.mm/api/latest',
     async read(u) {
       const r = await get(u); let j; try { j = JSON.parse(r.txt); } catch { throw new Stop('format', 'Không phải JSON', r.http); }
       const v = num(j.rates?.USD); if (v == null) throw new Stop('format', 'Không có giá USD', r.http);
       const d = j.timestamp ? new Date(+j.timestamp * 1000) : null;
       const date = d ? isoLocal('Asia/Yangon', d) : null;
-      let ref = null, refDate = null;
-      for (const pd of prevDays('Asia/Yangon').filter(x => !date || x < date)) {
-        try {
-          const p = await get('https://forex.cbm.gov.mm/api/history/' + pd.split('-').reverse().join('-')); const pv = num(JSON.parse(p.txt).rates?.USD);
-          if (pv != null) { ref = pv; refDate = pd; break; }
-        } catch (e) { if (!(e instanceof SyntaxError)) break; }
-      }
-      return { ...r, buy: v, sell: v, date, ref, refDate, note: 'Một giá tham chiếu' };
+      return { ...r, buy: v, sell: v, date, note: 'Một giá tham chiếu' };
     } },
-  { id: 'do', name: 'Banco Central RD', kind: 'Ngân hàng trung ương', tz: 'America/Santo_Domingo', method: 'Đọc trang web',
+  { id: 'bcrd', name: 'Banco Central RD', kind: 'Ngân hàng trung ương', tz: 'America/Santo_Domingo', method: 'Đọc trang web',
     url: () => 'https://www.bancentral.gov.do/',
     async read(u) {
       const r = await get(u), t = text(r.txt), m = t.match(/Compra\s*\$?\s*([\d.,]+)\s*Venta\s*\$?\s*([\d.,]+)/i);
@@ -229,24 +211,50 @@ const SRC = [
     } },
 ];
 
-async function readOne(s) {
-  const t0 = Date.now(), u = s.url();
-  const base = { id: s.id, name: s.name, kind: s.kind, method: s.method, url: u, readAt: new Date().toISOString() };
+// Binance P2P: giá tự do quy đổi qua USDT. Trung vị giá của 10 quảng cáo đầu mỗi chiều.
+// Mua = chiều người dùng bán USDT (giá thấp), Bán = chiều người dùng mua USDT (giá cao).
+const P2P = 'https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search';
+const median = a => { const b = [...a].sort((x, y) => x - y), n = b.length; return n ? (n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2) : null; };
+async function p2pSide(fiat, tradeType) {
+  const rb = await robotsAllows(P2P);
+  if (!rb.ok) throw new Stop('blocked', 'robots.txt của trang không cho bot đọc địa chỉ này');
+  let r;
   try {
-    const r = await s.read(u);
-    if (r.buy == null || r.sell == null || !(r.buy > 0)) throw new Stop('format', 'Số đọc được không hợp lệ', r.http);
-    const today = isoLocal(s.tz);
+    r = await fetch(P2P, { method: 'POST', headers: { 'user-agent': UA, 'content-type': 'application/json', accept: 'application/json' }, signal: AbortSignal.timeout(T_OUT),
+      body: JSON.stringify({ asset: 'USDT', fiat, tradeType, page: 1, rows: 10, payTypes: [], publisherType: null }) });
+  } catch (e) { throw new Stop('error', e.name === 'TimeoutError' ? 'Quá 12 giây không phản hồi' : 'Không kết nối được (' + (e.cause?.code || e.message) + ')'); }
+  if ([401, 403, 429, 451].includes(r.status)) throw new Stop('blocked', 'Trang từ chối bot (mã ' + r.status + ')', r.status);
+  if (!r.ok) throw new Stop('error', 'Trang trả mã ' + r.status, r.status);
+  let j; try { j = await r.json(); } catch { throw new Stop('format', 'Không phải JSON', r.status); }
+  const prices = (j.data || []).map(x => num(x?.adv?.price)).filter(v => v > 0);
+  return { http: r.status, n: prices.length, med: median(prices), robots: rb.note };
+}
+LIST.push({ id: 'binance', name: 'Binance P2P', kind: 'Sàn P2P', method: 'File máy đọc (JSON)', url: () => P2P,
+  async read(u, src) {
+    const fiat = src.cur;
+    const [b, s] = await Promise.all([p2pSide(fiat, 'SELL'), p2pSide(fiat, 'BUY')]);
+    if (b.med == null && s.med == null) throw new Stop('format', 'Không có quảng cáo USDT/' + fiat, b.http);
+    const buy = b.med ?? s.med, sell = s.med ?? b.med;
+    return { http: b.http, robots: b.robots, buy, sell, date: null, note: `Trung vị ${b.n} quảng cáo mua, ${s.n} quảng cáo bán USDT/${fiat}` };
+  } });
+
+export const READERS = Object.fromEntries(LIST.map(x => [x.id, x]));
+
+// Đọc một nguồn. src: { reader, tz (múi giờ thị trường), cur }. Trả kết quả thống nhất, không ném lỗi.
+export async function readSource(src) {
+  const R = READERS[src.reader];
+  const t0 = Date.now();
+  if (!R) return { status: 'error', reason: 'Nguồn này không có bot đọc (nhập tay)', ms: 0, readAt: new Date().toISOString() };
+  const u = R.url();
+  const base = { url: u, readAt: new Date().toISOString() };
+  try {
+    const r = await R.read(u, src);
+    if (r.buy == null || r.sell == null || !(r.buy > 0) || !(r.sell > 0)) throw new Stop('format', 'Số đọc được không hợp lệ', r.http);
+    const today = isoLocal(src.tz);
     const stale = r.date && r.date < today;
     return { ...base, url: r.url || u, status: stale ? 'stale' : 'ok', reason: stale ? 'Nguồn chưa có số ngày ' + today.split('-').reverse().join('/') + ', đang hiện số ngày ' + r.date.split('-').reverse().join('/') : '',
       buy: r.buy, sell: r.sell, mid: (r.buy + r.sell) / 2, ref: r.ref ?? null, refDate: r.refDate ?? null, srcDate: r.date || null, srcTime: r.time || null, note: r.note || '', robots: r.robots, http: r.http, ms: Date.now() - t0 };
   } catch (e) {
     return { ...base, status: e instanceof Stop ? e.status : 'error', reason: e instanceof Stop ? e.message : 'Lỗi khi đọc: ' + e.message, http: e.http || null, ms: Date.now() - t0 };
   }
-}
-
-export default async function handler(req, res) {
-  const results = await Promise.all(SRC.map(readOne));
-  res.setHeader('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=300');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.status(200).json({ readAt: new Date().toISOString(), cacheSeconds: 600, bot: UA, stored: false, results });
 }

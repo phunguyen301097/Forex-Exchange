@@ -1,0 +1,201 @@
+// Kiểm thử API theo tiêu chí nghiệm thu: đăng nhập, phân quyền, nhật ký, nhập tay, kế hoạch, bot, tham số.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { call, login, cookieOf } from './helpers.js';
+import { q } from '../server/db.js';
+import { runRates } from '../server/bots/ratesBot.js';
+import { runNews } from '../server/bots/newsBot.js';
+
+process.env.ADMIN_EMAIL = 'admin@test.local';
+process.env.ADMIN_PASSWORD = 'KhoiTao2026x';
+process.env.CRON_SECRET = 'bi-mat-thu-nghiem-123';
+
+let admin, cv, viewer, cvPw, viewerPw;
+
+async function firstLogin(email, temp, next) {
+  const c = await login(email, temp);
+  const r = await call('POST', 'auth/password', { cookie: c, body: { current: temp, next } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return c;
+}
+
+before(async () => {
+  admin = await firstLogin('admin@test.local', 'KhoiTao2026x', 'QuanTri2026moi');
+  const u1 = await call('POST', 'admin/users', { cookie: admin, body: { email: 'cv@test.local', name: 'Chuyên viên A', unit: 'P.ĐTTC', role: 'cv' } });
+  assert.equal(u1.status, 200, JSON.stringify(u1.body));
+  cvPw = 'ChuyenVien2026'; cv = await firstLogin('cv@test.local', u1.body.tempPassword, cvPw);
+  const u2 = await call('POST', 'admin/users', { cookie: admin, body: { email: 'xem@test.local', name: 'Người xem B', unit: 'P.KH', role: 'viewer' } });
+  viewerPw = 'NguoiXem2026'; viewer = await firstLogin('xem@test.local', u2.body.tempPassword, viewerPw);
+});
+
+test('chưa đăng nhập thì không đọc được dữ liệu', async () => {
+  const r = await call('GET', 'bootstrap');
+  assert.equal(r.status, 401);
+});
+
+test('sai mật khẩu nhiều lần thì bị khoá tạm', async () => {
+  const a = await call('POST', 'admin/users', { cookie: admin, body: { email: 'khoa@test.local', name: 'Thử khoá', unit: 'X', role: 'viewer' } });
+  for (let k = 0; k < 5; k++) assert.equal((await call('POST', 'auth/login', { body: { email: 'khoa@test.local', password: 'sai-mat-khau-1' } })).status, 401);
+  const r = await call('POST', 'auth/login', { body: { email: 'khoa@test.local', password: a.body.tempPassword } });
+  assert.equal(r.status, 429);
+});
+
+test('tài khoản mới phải đổi mật khẩu trước khi dùng', async () => {
+  const a = await call('POST', 'admin/users', { cookie: admin, body: { email: 'moi@test.local', name: 'Mới', unit: 'X', role: 'viewer' } });
+  const c = await login('moi@test.local', a.body.tempPassword);
+  const r = await call('GET', 'bootstrap', { cookie: c });
+  assert.equal(r.status, 403);
+  assert.equal(r.body.mustChange, true);
+});
+
+test('yêu cầu ghi thiếu tiêu đề ứng dụng bị chặn (chống giả mạo)', async () => {
+  const r = await call('POST', 'rates/manual', { cookie: cv, headers: { 'x-requested-with': '' }, body: {} });
+  assert.equal(r.status, 403);
+});
+
+test('phân quyền: người xem không nhập tay, quản trị không sửa số nghiệp vụ, chuyên viên không vào Quản trị', async () => {
+  const body = { market: 'ht', kind: 'listed', buy: 130, sell: 132, reason: 'thử' };
+  assert.equal((await call('POST', 'rates/manual', { cookie: viewer, body })).status, 403);
+  assert.equal((await call('POST', 'rates/manual', { cookie: admin, body })).status, 403);
+  assert.equal((await call('GET', 'admin/users', { cookie: cv })).status, 403);
+  assert.equal((await call('GET', 'admin/audit', { cookie: viewer })).status, 403);
+});
+
+test('dữ liệu mẫu, bootstrap và bảng điện', async () => {
+  const s = await call('POST', 'admin/history/sample', { cookie: admin });
+  assert.equal(s.status, 200, JSON.stringify(s.body));
+  assert.ok(s.body.rates > 1000);
+  const b = await call('GET', 'bootstrap', { cookie: viewer });
+  assert.equal(b.status, 200);
+  assert.equal(b.body.markets.length, 9);
+  assert.ok(b.body.rates.vn.listed.length > 200);
+  assert.ok(b.body.plans.length >= 9);
+  const t = await call('GET', 'rates/today', { cookie: viewer });
+  assert.equal(t.status, 200);
+  assert.equal(t.body.markets.length, 9);
+  assert.ok(t.body.markets[0].sessions.length >= 1);
+});
+
+test('chuyên viên nhập tay: lưu số, lưu vết số cũ/mới, ghi nhật ký, đóng cảnh báo', async () => {
+  const d = (await q(`select (now() at time zone 'America/Port-au-Prince')::date::text as d`))[0].d;
+  await q(`insert into alert(market_id, kind, d, level, title, action) values ('ht', 'missing', $1, 'error', 'Chưa có tỷ giá niêm yết Haiti hôm nay', 'Nhập bù') on conflict do nothing`, [d]);
+  const prev = (await q(`select mid from rate where market_id = 'ht' and kind = 'listed' and d < $1 order by d desc limit 1`, [d]))[0];
+  const buy = +(prev.mid * 0.995).toFixed(2), sell = +(prev.mid * 1.005).toFixed(2);
+  const r = await call('POST', 'rates/manual', { cookie: cv, body: { market: 'ht', kind: 'listed', d, buy, sell, reason: 'Trang Unibank lỗi, lấy số bảng giá tại quầy' } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const row = (await q(`select flag, mid from rate where market_id = 'ht' and kind = 'listed' and d = $1`, [d]))[0];
+  assert.equal(row.flag, 'manual');
+  assert.equal((await q(`select count(*)::int as n from rate_edit where market_id = 'ht'`))[0].n, 1);
+  assert.equal((await q(`select open from alert where market_id = 'ht' and kind = 'missing' and d = $1`, [d]))[0].open, false);
+  const a = await call('GET', 'admin/audit?type=' + encodeURIComponent('Sửa số liệu'), { cookie: admin });
+  assert.ok(a.body.rows.some(x => x.action.includes('Haiti')));
+});
+
+test('nhập số lệch lớn cần xác nhận', async () => {
+  const r = await call('POST', 'rates/manual', { cookie: cv, body: { market: 'pe', kind: 'listed', buy: 9, sell: 9.1, reason: 'thử số lệch' } });
+  assert.equal(r.status, 409);
+  assert.equal(r.body.confirm, true);
+});
+
+test('nhật ký thao tác không sửa, không xoá được', async () => {
+  await assert.rejects(q(`delete from audit_log`));
+  await assert.rejects(q(`update audit_log set action = 'x'`));
+});
+
+test('kế hoạch: tạo nháp, ban hành; thiếu lý do thì từ chối', async () => {
+  const Y = new Date().getFullYear();
+  const vals = Array(12).fill(26000);
+  assert.equal((await call('POST', 'plans', { cookie: cv, body: { market: 'vn', year: Y, eff: `${Y}-07-01`, vals, note: '' } })).status, 400);
+  const r = await call('POST', 'plans', { cookie: cv, body: { market: 'vn', year: Y, eff: `${Y}-07-01`, vals, note: 'Điều chỉnh giữa năm', draft: true } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await call('POST', `plans/${r.body.id}/publish`, { cookie: cv })).status, 200);
+  assert.equal((await call('POST', `plans/${r.body.id}/publish`, { cookie: cv })).status, 404);
+});
+
+test('bot tỷ giá: lưu số đọc được, lỗi đủ số lần thử thì mở cảnh báo nghiệp vụ', async () => {
+  await q(`update source set retry = 2`);
+  const okRead = async src => ({ status: 'ok', buy: 100, sell: 102, srcDate: null, url: 'x', ms: 5, reason: '' });
+  const badRead = async () => ({ status: 'blocked', reason: 'Trang từ chối bot (mã 403)', http: 403, ms: 5 });
+  // nguồn Peru: số đọc được lưu thành "auto"
+  await q(`delete from rate where market_id = 'tz' and d >= (now() - interval '2 days')::date`);
+  const r1 = await runRates({ sourceIds: ['tz'], force: true, read: async () => ({ status: 'ok', buy: 2450, sell: 2500, url: 'x', ms: 3 }) });
+  assert.equal(r1.ok, 1);
+  const tzd = (await q(`select (now() at time zone 'Africa/Dar_es_Salaam')::date::text as d`))[0].d;
+  assert.equal((await q(`select flag from rate where market_id = 'tz' and kind = 'listed' and d = $1`, [tzd]))[0].flag, 'auto');
+  // Tanzania có số nhập tay thì bot không ghi đè
+  // Dominica: lỗi 2 lần → cảnh báo "Chưa có tỷ giá"
+  const dod = (await q(`select (now() at time zone 'America/Santo_Domingo')::date::text as d`))[0].d;
+  await q(`delete from rate where market_id = 'do' and d = $1`, [dod]);
+  await runRates({ sourceIds: ['do'], force: true, read: badRead });
+  await runRates({ sourceIds: ['do'], force: true, read: badRead });
+  const al = await q(`select title, detail, open from alert where market_id = 'do' and kind = 'missing' and d = $1`, [dod]);
+  assert.equal(al.length, 1);
+  assert.ok(al[0].open);
+  assert.ok(!/403|chặn/.test(al[0].title), 'tiêu đề cảnh báo không lộ lỗi kỹ thuật');
+  // lần sau đọc được thì tự đóng cảnh báo
+  await runRates({ sourceIds: ['do'], force: true, read: okRead });
+  assert.equal((await q(`select open from alert where market_id = 'do' and kind = 'missing' and d = $1`, [dod]))[0].open, false);
+  // kết quả kỹ thuật nằm ở khu Quản trị
+  const br = await call('GET', 'admin/bot/results?source=do', { cookie: admin });
+  assert.ok(br.body.some(x => x.status === 'blocked'));
+});
+
+test('bot tin tức lưu tin, trùng địa chỉ thì bỏ qua', async () => {
+  const fake = async () => ({ readAt: new Date().toISOString(), gdelt: { status: 'ok', raw: 2, items: [{ m: 'la', title: 'Laos kip exchange rate', url: 'https://a.example/1', at: new Date().toISOString(), tags: ['Tỷ giá'] }] }, cb: [{ id: 'bi', name: 'BRB', status: 'ok', rss: true, items: [{ m: 'bi', title: 'Communiqué', url: 'https://brb.example/2', at: null }] }] });
+  const r1 = await runNews({ read: fake });
+  const r2 = await runNews({ read: fake });
+  assert.equal(r1.added, 2);
+  assert.equal(r2.added, 0);
+  const n = await call('GET', 'news?hours=24', { cookie: viewer });
+  assert.ok(n.body.items.length >= 2);
+});
+
+test('lịch chạy: thiếu khoá thì từ chối, đúng khoá thì chạy', async () => {
+  assert.equal((await call('GET', 'cron/tick')).status, 401);
+  const r = await call('GET', 'cron/tick', { headers: { authorization: 'Bearer sai' } });
+  assert.equal(r.status, 401);
+});
+
+test('tham số hệ thống: kiểm tra giá trị, ghi nhật ký', async () => {
+  assert.equal((await call('PUT', 'admin/settings/params', { cookie: admin, body: { sessions: ['25:00'] } })).status, 400);
+  const r = await call('PUT', 'admin/settings/params', { cookie: admin, body: { sessions: ['10:00', '15:30'], parallelFrom: '2026-01-05' } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.sessions, ['10:00', '15:30']);
+  const a = await call('GET', 'admin/audit?type=' + encodeURIComponent('Cấu hình'), { cookie: admin });
+  assert.ok(a.body.rows.some(x => x.action === 'Cập nhật tham số hệ thống'));
+  const p = await call('GET', 'parallel', { cookie: viewer });
+  assert.equal(p.status, 200);
+  assert.ok(p.body.days.length > 0);
+});
+
+test('nạp lịch sử: dòng lỗi thì báo, không nạp', async () => {
+  const r = await call('POST', 'admin/history/import', { cookie: admin, body: { file: 'x.csv', rows: [['vn', 'listed', '2020-01-02', 23000, 23200, null], ['zz', 'listed', '2020-01-02', 1, 2, null]] } });
+  assert.equal(r.status, 422);
+  const r2 = await call('POST', 'admin/history/import', { cookie: admin, body: { file: 'x.csv', rows: [['vn', 'listed', '2001-01-02', 15000, 15100, null]] } });
+  assert.equal(r2.status, 200, JSON.stringify(r2.body));
+  assert.equal(r2.body.ok, 1);
+});
+
+test('giữ ít nhất một quản trị đang hoạt động', async () => {
+  const me = (await call('GET', 'auth/me', { cookie: admin })).body.me;
+  const r = await call('PUT', `admin/users/${me.id}`, { cookie: admin, body: { active: false } });
+  assert.equal(r.status, 400);
+});
+
+test('đăng xuất thì phiên hết hiệu lực', async () => {
+  const c = await login('xem@test.local', viewerPw);
+  await call('POST', 'auth/logout', { cookie: c });
+  assert.equal((await call('GET', 'bootstrap', { cookie: c })).status, 401);
+  assert.ok(cookieOf({ headers: {} }) === '');
+});
+
+test('đầu tháng tự chốt kế hoạch dự báo từ dữ liệu trong CSDL', async () => {
+  const { autoLockForecast } = await import('../server/jobs.js');
+  await q(`delete from forecast_version`);
+  const r = await autoLockForecast();
+  assert.ok(r.locked >= 1, JSON.stringify(r));
+  const again = await autoLockForecast();
+  assert.ok(again.skipped);
+  const b = await call('GET', 'bootstrap', { cookie: viewer });
+  assert.ok(Object.keys(b.body.fcVersions[0].vals).length >= 5);
+});

@@ -2,3 +2,7 @@ node_modules
 dist
 dist-test
 .DS_Store
+.data
+.env
+.env.*
+test-results
