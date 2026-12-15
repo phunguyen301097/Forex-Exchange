@@ -1,0 +1,36 @@
+# Lịch chạy bot tỷ giá cho dev và uat. GitHub chỉ chạy lịch của workflow nằm trên nhánh mặc định (main),
+# nên file này đặt trên main; nó chỉ gọi địa chỉ của dev và uat, không đụng mã mockup trên main.
+# Mỗi 30 phút gọi /api/cron/tick; bot tự xét nguồn nào đến giờ (giờ chạy lần 1, lần 2 trong Quản trị › Nguồn và bot).
+# Cần 2 secret ở GitHub (Settings › Secrets and variables › Actions): CRON_SECRET_DEV, CRON_SECRET_UAT,
+# trùng giá trị biến CRON_SECRET đặt trên Vercel cho nhánh dev và uat. Chưa đặt secret thì bước đó bỏ qua.
+name: Bot cron
+on:
+  schedule:
+    - cron: '*/30 * * * *' # mỗi 30 phút (giờ UTC); GitHub có thể trễ vài phút lúc cao điểm
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: bot-cron
+  cancel-in-progress: false
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - env: dev
+            url: https://forex-exchange-dev.vercel.app/api/cron/tick
+            secret: CRON_SECRET_DEV
+          - env: uat
+            url: https://forex-exchange-uat.vercel.app/api/cron/tick
+            secret: CRON_SECRET_UAT
+    steps:
+      - name: Gọi bot ${{ matrix.env }}
+        env:
+          TOKEN: ${{ secrets[matrix.secret] }}
+          URL: ${{ matrix.url }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "Chưa đặt secret ${{ matrix.secret }}, bỏ qua"; exit 0; fi
+          curl -fsS --retry 2 --retry-delay 20 --max-time 90 -H "Authorization: Bearer $TOKEN" "$URL"
