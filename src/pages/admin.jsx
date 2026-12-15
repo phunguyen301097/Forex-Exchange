@@ -367,6 +367,7 @@ export function Params() {
                 { label: 'Bot bắt đầu tự động', children: AUTO_FROM_S },
               ]} />
               <div style={{ marginTop: 16 }}>{num('historyYears', 'Số năm dữ liệu lịch sử tải lên màn hình', 1, 30, 'năm')}</div>
+              <div>{num('bootYears', 'Số năm gần nhất tải ngay khi mở (phần cũ hơn tải khi mở Biểu đồ, Báo cáo, Dự báo)', 1, 30, 'năm')}</div>
               <Form.Item name="parallelFrom" label="Ngày bắt đầu chạy song song (ĐX2)" extra="Để trống khi chưa chạy song song."><DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} allowClear /></Form.Item>
             </Card>
             <Card title="Bảng điện" style={{ marginTop: 16 }}>

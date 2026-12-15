@@ -24,6 +24,15 @@
 - Quản trị › Bảng điều khiển: nguồn lỗi, lượt bot gần nhất, dung lượng CSDL, cảnh báo đang mở.
 - Log máy chủ: Vercel › Deployments › Functions › Logs.
 
+### Đo tốc độ
+
+- Mỗi câu trả lời API có tiêu đề `Server-Timing` (xem ở DevTools › Network › chọn yêu cầu › Timing):
+  `ready` (kiểm tra CSDL khi hàm khởi động mới), `auth` (đọc phiên đăng nhập), `app` (xử lý), `db` (tổng thời gian chờ CSDL; `n` số câu, `min` câu nhanh nhất ≈ độ trễ mạng hàm ↔ CSDL), `total`, và `cold` khi hàm vừa khởi động.
+- Log hàm Vercel có một dòng `[timing] GET rates/today 200 total=… db=… n=… min=…` cho mỗi yêu cầu.
+- Câu có tham số tốn 2 lượt đi về CSDL, câu không tham số 1 lượt (thư viện postgres.js khi tắt câu lệnh chuẩn bị sẵn để chạy qua pgbouncer). Viết API mới thì gộp câu, chạy song song các câu độc lập.
+- Số kết nối CSDL mỗi phiên bản hàm: biến `DB_POOL_MAX` (mặc định 5).
+- Mở ứng dụng chỉ tải tỷ giá `bootYears` năm gần nhất (Quản trị › Tham số hệ thống); phần cũ hơn tải khi mở Biểu đồ, Báo cáo, Dự báo hoặc khi trình duyệt rảnh.
+
 ## Sự cố thường gặp
 
 | Hiện tượng | Kiểm tra | Xử lý |

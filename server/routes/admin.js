@@ -123,6 +123,7 @@ async function putParams({ user, body, ip }) {
     p2pSnapshot: b.p2pSnapshot == null ? cur.p2pSnapshot : HM.test(b.p2pSnapshot) ? b.p2pSnapshot : (() => { throw bad('Giờ chụp giá tự do dạng HH:MM'); })(),
     liveRefreshMinutes: b.liveRefreshMinutes == null ? cur.liveRefreshMinutes : intIn(b.liveRefreshMinutes, 1, 120, 'Chu kỳ đọc lại Bảng điện'),
     historyYears: b.historyYears == null ? cur.historyYears : intIn(b.historyYears, 1, 30, 'Số năm lịch sử'),
+    bootYears: b.bootYears == null ? cur.bootYears : intIn(b.bootYears, 1, 30, 'Số năm tải ngay khi mở'),
     parallelFrom: b.parallelFrom === undefined ? cur.parallelFrom : (b.parallelFrom || null),
     forecast: {
       ...cur.forecast,

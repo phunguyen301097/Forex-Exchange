@@ -1,7 +1,7 @@
 // Kho kết quả dự báo dùng chung cho các màn. Chạy trong Web Worker khi trình duyệt hỗ trợ.
 // Mỗi thị trường có chuỗi dự báo giá niêm yết trung bình (khóa "vn") và, nếu có, giá tự do (khóa "la:fr").
 import { useEffect, useState } from 'react';
-import { M, MP, D, N, isWk } from './data.js';
+import { M, MP, D, N, isWk, historyReady, loadHistory } from './data.js';
 import { runForecast } from './forecast.js';
 import { CFG } from './config.js';
 
@@ -28,6 +28,12 @@ function makeWorker() {
 // chạy lại dự báo cho các thị trường; trả Promise khi xong
 export function runAll(ids = M.map(m => m.id)) {
   if (pending) return pending;
+  // dự báo cần đủ chuỗi lịch sử: chờ tải xong phần lịch sử cũ rồi mới chạy
+  if (!historyReady()) {
+    pending = loadHistory().then(() => { pending = null; return runAll(ids); }, () => { pending = null; emit(); return []; });
+    emit();
+    return pending;
+  }
   const inputs = inputsFor(ids);
   const w = makeWorker();
   pending = new Promise(resolve => {
@@ -45,7 +51,7 @@ export function runAll(ids = M.map(m => m.id)) {
 
 export const getFc = id => FC[id] || null;
 // đọc đồng bộ (tính ngay nếu chưa có), dùng cho chỗ cần một con số như gợi ý kế hoạch
-export const fcNow = (id, kind = 'mid') => { const k = kind === 'fr' ? id + ':fr' : id; if (FC[k]) return FC[k]; if (!enough(MP[id], kind)) return null; return (FC[k] = runForecast(inputFor(MP[id], kind))); };
+export const fcNow = (id, kind = 'mid') => { if (!historyReady()) { loadHistory().catch(() => {}); return null; } const k = kind === 'fr' ? id + ':fr' : id; if (FC[k]) return FC[k]; if (!enough(MP[id], kind)) return null; return (FC[k] = runForecast(inputFor(MP[id], kind))); };
 // sau khi tải lại dữ liệu từ máy chủ: bỏ kết quả cũ để tính lại
 export const resetFc = () => { for (const k in FC) delete FC[k]; at = null; };
 

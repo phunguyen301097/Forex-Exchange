@@ -64,8 +64,33 @@ function buildSeries(rows, idx) {
   } };
 }
 
+// Lịch sử tỷ giá cũ hơn khoảng tải ban đầu (tham số bootYears): tải sau, qua /api/rates/history, khi trang cần
+// (Biểu đồ, Báo cáo, Dự báo, các số dự báo) hoặc khi trình duyệt rảnh. Tải xong thì dựng lại chuỗi và báo các màn vẽ lại.
+let LAST_BOOT = null, HIST = null, histP = null;
+const histSubs = new Set();
+export const historyReady = () => !LAST_BOOT?.loaded?.hasOlder || !!HIST;
+export const onHistory = f => { histSubs.add(f); return () => histSubs.delete(f); };
+export function loadHistory() {
+  if (historyReady()) return Promise.resolve();
+  if (!histP) histP = get('rates/history')
+    .then(h => { HIST = h; initData(LAST_BOOT); histSubs.forEach(f => f()); })
+    .catch(e => { histP = null; throw e; });
+  return histP;
+}
+const withHistory = boot => {
+  if (!HIST || HIST.to !== boot.loaded?.from) { HIST = null; histP = null; return boot.rates; }
+  const out = {};
+  for (const id of new Set([...Object.keys(HIST.rates), ...Object.keys(boot.rates)])) {
+    const a = HIST.rates[id] || { listed: [], free: [] }, b = boot.rates[id] || { listed: [], free: [] };
+    out[id] = { listed: [...a.listed, ...b.listed], free: [...a.free, ...b.free] };
+  }
+  return out;
+};
+
 // Nạp dữ liệu ban đầu. Gọi lại được (sau mỗi thao tác ghi) để màn hình dùng số mới nhất.
 export function initData(boot) {
+  LAST_BOOT = boot;
+  boot = { ...boot, rates: withHistory(boot) };
   applyConfig(boot);
   US.i = boot.params.forecast.usI ?? US.i; US.pi = boot.params.forecast.usPi ?? US.pi;
   const allRows = Object.values(boot.rates).flatMap(x => [...x.listed, ...x.free]);

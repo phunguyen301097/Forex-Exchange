@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
-import { ConfigProvider, theme, Layout, Menu, Segmented, Button, Result, Flex, Typography, Avatar, Tooltip, Tag, App as AntApp, Badge, Dropdown, Modal } from 'antd';
+import { ConfigProvider, theme, Layout, Menu, Segmented, Button, Result, Flex, Typography, Avatar, Tooltip, Tag, App as AntApp, Badge, Dropdown, Modal, Spin } from 'antd';
 import viVN from 'antd/locale/vi_VN';
 import {
   DashboardOutlined, FundOutlined, LineChartOutlined, BarChartOutlined, CalendarOutlined, RiseOutlined, BellOutlined,
@@ -7,7 +7,7 @@ import {
   SunOutlined, MoonOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined, ControlOutlined, ReadOutlined, LogoutOutlined, KeyOutlined,
 } from '@ant-design/icons';
 import { Ctx, go } from './ui.jsx';
-import { RN, S, WD, refresh } from './data.js';
+import { RN, S, WD, refresh, historyReady, loadHistory, onHistory } from './data.js';
 import { CFG, TODAY, dmy } from './config.js';
 import { post } from './api.js';
 import { resetFc } from './fcStore.js';
@@ -23,9 +23,9 @@ import { AdminDash, Sources, Schedule, Thresholds, Params, Users, Audit, History
 const BIZ = [
   { key: 'tong-quan', icon: <DashboardOutlined />, label: 'Tổng quan', el: Overview },
   { key: 'bang-dien', icon: <FundOutlined />, label: 'Bảng điện tỷ giá', el: Board },
-  { key: 'bieu-do', icon: <LineChartOutlined />, label: 'Biểu đồ', el: ChartPage },
-  { key: 'bao-cao', icon: <FileTextOutlined />, label: 'Báo cáo', el: ReportPage },
-  { key: 'du-bao', icon: <RiseOutlined />, label: 'Dự báo', el: ForecastPage },
+  { key: 'bieu-do', icon: <LineChartOutlined />, label: 'Biểu đồ', el: ChartPage, hist: true },
+  { key: 'bao-cao', icon: <FileTextOutlined />, label: 'Báo cáo', el: ReportPage, hist: true },
+  { key: 'du-bao', icon: <RiseOutlined />, label: 'Dự báo', el: ForecastPage, hist: true },
   { key: 'tin-tuc', icon: <ReadOutlined />, label: 'Tin tức', el: NewsPage },
   { key: 'so-sanh', icon: <BarChartOutlined />, label: 'So sánh kế hoạch', el: Compare },
   { key: 'ke-hoach', icon: <CalendarOutlined />, label: 'Tỷ giá kế hoạch', el: Plan },
@@ -66,6 +66,15 @@ function initDark() {
   return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
 }
 
+// Trang cần cả chuỗi lịch sử (Biểu đồ, Báo cáo, Dự báo): chờ tải phần lịch sử cũ rồi mới vẽ
+function HistGate() {
+  const [err, setErr] = useState(null);
+  const load = useCallback(() => { setErr(null); loadHistory().catch(e => setErr(e.message)); }, []);
+  useEffect(load, [load]);
+  return err ? <Result status="warning" title="Chưa tải được dữ liệu lịch sử" subTitle={err} extra={<Button onClick={load}>Thử lại</Button>} />
+    : <Flex vertical align="center" justify="center" gap={12} style={{ minHeight: 320 }}><Spin size="large" /><Typography.Text type="secondary">Đang tải dữ liệu lịch sử…</Typography.Text></Flex>;
+}
+
 function Shell({ onLogout }) {
   const [route, param] = useHash();
   const role = S.me.role;
@@ -75,6 +84,8 @@ function Shell({ onLogout }) {
   const bump = useCallback(() => setTick(t => t + 1), []);
   // tải lại dữ liệu từ máy chủ sau thao tác ghi rồi vẽ lại
   const reload = useCallback(async () => { await refresh(); resetFc(); setTick(t => t + 1); }, []);
+  // lịch sử tỷ giá cũ tải xong: tính lại dự báo và vẽ lại
+  useEffect(() => onHistory(() => { resetFc(); setTick(t => t + 1); }), []);
   const isAdm = route.startsWith('qt-');
   const ctx = useMemo(() => ({ role, me: S.me, dark, bump, reload, route, param, onLogout }), [role, dark, bump, reload, route, param, onLogout]);
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; }, [dark]);
@@ -152,7 +163,7 @@ function Frame({ collapsed, setCollapsed }) {
                 <Result status="403" title="Không có quyền vào khu Quản trị"
                   subTitle={'Vai trò hiện tại là ' + RN[role] + '. Khu Quản trị (nguồn, lịch chạy, ngưỡng, người dùng, nhật ký) chỉ dành cho Quản trị P.KTCN.'}
                   extra={<Button type="primary" onClick={() => go('tong-quan')}>Về khu nghiệp vụ</Button>} />
-              ) : <Page key={route + '/' + (param || '')} />}
+              ) : ALL[route].hist && !historyReady() ? <HistGate key={route} /> : <Page key={route + '/' + (param || '')} />}
             </Layout.Content>
           </Layout>
         </Layout>

@@ -199,3 +199,33 @@ test('đầu tháng tự chốt kế hoạch dự báo từ dữ liệu trong CS
   const b = await call('GET', 'bootstrap', { cookie: viewer });
   assert.ok(Object.keys(b.body.fcVersions[0].vals).length >= 5);
 });
+
+test('bảng điện gộp truy vấn cho kết quả đúng như truy vấn từng ô; bootstrap + rates/history đủ, không trùng', async () => {
+  // thêm vài lần đổi số trong ngày và một cảnh báo thiếu số để có đủ các trường hợp
+  const t = await call('GET', 'rates/today', { cookie: viewer });
+  assert.equal(t.status, 200);
+  assert.match(t.headers['server-timing'], /db;dur=.*total;dur=/);
+  assert.match(t.headers['server-timing'], /^[\x20-\x7e]*$/, 'tiêu đề HTTP chỉ được có ký tự ASCII');
+  for (const row of t.body.markets) {
+    for (const kind of ['listed', 'free']) {
+      const cell = row[kind]; if (!cell) continue;
+      const cur = (await q(`select d::text as d, mid, flag from rate where market_id = $1 and kind = $2 and d = $3`, [row.id, kind, row.day]))[0] || null;
+      const ref = (await q(`select d::text as d, mid from rate where market_id = $1 and kind = $2 and d < $3 order by d desc limit 1`, [row.id, kind, row.day]))[0] || null;
+      const ticks = await q(`select at, mid from rate_tick where market_id = $1 and kind = $2 and d = $3 order by at`, [row.id, kind, row.day]);
+      assert.deepEqual(cell.cur && { d: cell.cur.d, mid: cell.cur.mid, flag: cell.cur.flag }, cur, row.id + kind + ' cur');
+      assert.deepEqual(cell.ref && { d: cell.ref.d, mid: cell.ref.mid }, ref, row.id + kind + ' ref');
+      assert.deepEqual(cell.ticks.map(x => [x.at, x.mid]), ticks.map(x => [new Date(x.at).toISOString(), x.mid]), row.id + kind + ' ticks');
+      if (cell.cur) assert.equal(typeof cell.cur.updated_at, 'string');
+    }
+  }
+  const b = (await call('GET', 'bootstrap', { cookie: viewer })).body;
+  const h = await call('GET', 'rates/history', { cookie: viewer });
+  assert.equal(h.status, 200);
+  assert.equal(h.body.to, b.loaded.from);
+  assert.ok(b.loaded.hasOlder);
+  const total = (await q(`select count(*)::int as n from rate where d >= $1`, [b.start]))[0].n;
+  const count = R => Object.values(R).reduce((s, x) => s + x.listed.length + x.free.length, 0);
+  assert.equal(count(b.rates) + count(h.body.rates), total);
+  assert.ok(Object.values(h.body.rates).every(x => [...x.listed, ...x.free].every(r => r[0] < b.loaded.from)));
+  assert.ok(b.alerts.every(a => typeof a.created_at === 'string' && a.created_at.endsWith('Z')));
+});

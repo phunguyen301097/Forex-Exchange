@@ -14,7 +14,7 @@ export const MKT_PAGES = [
   { key: 'du-bao', label: 'Dự báo', icon: <RiseOutlined /> },
 ];
 export const isMktPage = k => MKT_PAGES.some(p => p.key === k);
-const opts = M.map(x => ({ value: x.id, label: `USD/${x.cur} · ${x.name}` }));
+const opts = () => M.map(x => ({ value: x.id, label: `USD/${x.cur} · ${x.name}` }));
 
 // Thị trường lấy từ đường dẫn; thiếu hoặc sai mã thì đổi đường dẫn sang Việt Nam để URL luôn nói đúng thị trường.
 export function useMarket() {
@@ -47,7 +47,7 @@ export default function MarketHead({ page, children }) {
           </Flex>
         </div>
         <Flex gap={8} wrap>
-          <Select value={m.id} onChange={id => go(page + '/' + id)} options={opts} style={{ width: 230 }} showSearch optionFilterProp="label" aria-label="Chọn thị trường" />
+          <Select value={m.id} onChange={id => go(page + '/' + id)} options={opts()} style={{ width: 230 }} showSearch optionFilterProp="label" aria-label="Chọn thị trường" />
           {MKT_PAGES.filter(x => x.key !== page).map(x => <Button key={x.key} icon={x.icon} onClick={() => go(x.key + '/' + m.id)}>Xem {x.label.toLowerCase()}</Button>)}
         </Flex>
       </Flex>

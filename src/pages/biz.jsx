@@ -12,7 +12,8 @@ import { PageHead, DevTag, FlagTag, useStore, useSer, EditBtn, canEdit, go, logE
 import { post, get, ApiError } from '../api.js';
 import { makeXlsx, download } from '../xlsx.js';
 
-const mOpts = M.map(m => ({ value: m.id, label: `${m.name} (${m.cur})` }));
+// danh sách tính khi vẽ (không tính lúc nạp tệp) để tệp trang được tải song song với dữ liệu
+const mOpts = () => M.map(m => ({ value: m.id, label: `${m.name} (${m.cur})` }));
 const shortD = t => String(t.getDate()).padStart(2, '0') + '/' + String(t.getMonth() + 1).padStart(2, '0') + '/' + String(t.getFullYear()).slice(2);
 const tipFmt = dec => v => (Array.isArray(v) ? v.map(x => fmt(x, dec)).join(' – ') : fmt(v, dec));
 const axisFmt = v => v.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
@@ -104,7 +105,7 @@ export function Overview() {
           </Card>
         </Col>
         <Col xs={24} xl={9}>
-          <Card title="Biểu đồ biến động" extra={<Select size="small" value={cm} onChange={setCm} options={mOpts} style={{ width: 170 }} aria-label="Thị trường biểu đồ biến động" />}>
+          <Card title="Biểu đồ biến động" extra={<Select size="small" value={cm} onChange={setCm} options={mOpts()} style={{ width: 170 }} aria-label="Thị trường biểu đồ biến động" />}>
             <ResponsiveContainer width="100%" height={250}>
               <BarChart data={chartData} margin={{ top: 16, right: 12, left: 0 }}>
                 <CartesianGrid stroke={c.grid} vertical={false} />
@@ -223,7 +224,7 @@ export function ReportTab({ m }) {
 // Theo đề xuất P.ĐTTC: so tỷ giá trung bình thực tế cuối tháng (tháng đang chạy lấy số mới nhất) với tỷ giá kế hoạch cuối tháng,
 // cho cả kế hoạch VTG và kế hoạch phần mềm dự báo (số dự báo đã chốt thành phiên bản).
 // các tháng từ đầu năm đến tháng hiện tại; tháng đang chạy ghi đến ngày có số cuối
-const MONTHS = [...Array(MO + 1)].map((_, i) => ({ value: i, label: monthLabel(i) + (i === MO ? ` (đến ${dm(TODAY)})` : '') }));
+const months = () => [...Array(MO + 1)].map((_, i) => ({ value: i, label: monthLabel(i) + (i === MO ? ` (đến ${dm(TODAY)})` : '') }));
 const devOf = (a, p) => (p && a ? (a / p - 1) * 100 : null);
 export function Compare() {
   const c = useSer();
@@ -262,13 +263,13 @@ export function Compare() {
   return (
     <>
       <PageHead title="So sánh thực tế với kế hoạch" tn="TN09" desc={`Lệch dưới ${S.thr.planWarn}% là đạt, ${S.thr.planWarn}–${S.thr.planBad}% cần theo dõi, từ ${S.thr.planBad}% cần giải trình (ngưỡng giả định).`}
-        extra={[<Select key="m" value={mo} onChange={v => { setMo(v); setVno(null); }} options={MONTHS} style={{ width: 210 }} />,
+        extra={[<Select key="m" value={mo} onChange={v => { setMo(v); setVno(null); }} options={months()} style={{ width: 210 }} />,
           <EditBtn key="l" role={role} icon={<CheckCircleOutlined />} onClick={lock}>Chốt kế hoạch dự báo</EditBtn>]} />
       <Alert type="info" showIcon style={{ marginBottom: 16 }} title="Lệch kế hoạch = tỷ giá trung bình thực tế cuối tháng so với tỷ giá kế hoạch cuối tháng"
         description={`Tháng đang chạy lấy số mới nhất (${dstr(D[L])}). Kế hoạch phần mềm dự báo là số dự báo đã chốt thành phiên bản: hệ thống tự chốt mỗi đầu tháng, P.ĐTTC có thể bấm chốt thêm. Chạy lại dự báo không làm đổi phiên bản đã chốt.`} />
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={15}>
-          <Card title={'Thực tế cuối tháng so với kế hoạch · ' + MONTHS[mo].label}
+          <Card title={'Thực tế cuối tháng so với kế hoạch · ' + months()[mo].label}
             extra={<Flex align="center" gap={6}><Typography.Text type="secondary">Kế hoạch dự báo</Typography.Text>
               <Select size="small" value={vSel} onChange={setVno} style={{ width: 200 }} aria-label="Phiên bản kế hoạch dự báo" options={vers.map(v => ({ value: v.v, label: vLabel(v) + (defV && v.v === defV.v ? ' (mặc định)' : '') }))} /></Flex>}>
             <Table size="middle" pagination={false} dataSource={rows} scroll={{ x: 760 }} columns={[
@@ -351,7 +352,7 @@ export function Plan() {
   return (
     <>
       <PageHead title="Tỷ giá kế hoạch" tn="TN05 · TN06 · TN12" desc="Mỗi lần điều chỉnh là một phiên bản mới có ngày hiệu lực; số cũ được giữ để đối chiếu."
-        extra={[<Select key="m" value={mid} onChange={setMid} options={mOpts} style={{ width: 220 }} />,
+        extra={[<Select key="m" value={mid} onChange={setMid} options={mOpts()} style={{ width: 220 }} />,
           <Segmented key="y" value={year} onChange={setYear} options={[Y, Y + 1].map(y => ({ value: y, label: 'Năm ' + y }))} />,
           <EditBtn key="n" role={role} type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>Tạo phiên bản mới</EditBtn>]} />
       <Row gutter={[16, 16]}>
@@ -525,7 +526,7 @@ export function Recon() {
       <Modal open={entry} onCancel={() => setEntry(false)} onOk={save} okText="Lưu" cancelText="Huỷ" title="Nhập số đối chiếu" destroyOnHidden>
         <Form form={form} layout="vertical" initialValues={{ m: M[0].id, d: dayjs(ymd(TODAY)) }}>
           <Flex gap={12}>
-            <Form.Item name="m" label="Thị trường" style={{ flex: 1 }}><Select options={mOpts} /></Form.Item>
+            <Form.Item name="m" label="Thị trường" style={{ flex: 1 }}><Select options={mOpts()} /></Form.Item>
             <Form.Item name="d" label="Ngày" style={{ flex: 1 }}><DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} /></Form.Item>
           </Flex>
           <Flex gap={12}>
