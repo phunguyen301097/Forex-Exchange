@@ -1,24 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ConfigProvider, theme, Card, Table, Segmented, Flex, Tag, Typography, Tooltip, Alert } from 'antd';
-import { M, L, D, fmt, buy, sell, rng, p2, dstr } from '../data.js';
+import { M, L, D, fmt, buy, sell, rng, p2, dstr, pubVN, toVN } from '../data.js';
+import { CFG, dm } from '../config.js';
 import { PageHead, go, UP, DN, chCol, signed, signedPct } from '../ui.jsx';
 import { useLive, byId, hasNum, ST } from '../live.js';
 
-// Giả định D2 (chờ P.ĐTTC xác nhận): bảng điện chốt 2 phiên mỗi ngày, 11:30 và 16:30 giờ nước sở tại.
-export const PHIEN = [{ k: 'am', t: 690, label: 'Phiên sáng 11:30' }, { k: 'pm', t: 990, label: 'Phiên chiều 16:30' }];
-// Giờ nguồn chính thức công bố số trong ngày, tính bằng phút theo GMT+7 (có thể sang ngày hôm sau)
-const ARR = { vn: 960, la: 990, pe: 1270, bi: 1200, tz: 1140, ht: 1242, mz: 1200, mm: 870, do: 1680 };
-const off = m => { const x = m.tz.replace('−', '-').match(/GMT([+-]\d+)(?::(\d+))?/); const h = +x[1]; return h * 60 + Math.sign(h || 1) * (+x[2] || 0); };
+// Giả định D2 (chờ P.ĐTTC xác nhận): số phiên và giờ chốt lấy từ cấu hình (CFG.sessions), giờ nước sở tại.
+export const PHIEN = CFG.sessions.map(s => ({ k: s.k, time: s.time, label: s.label + ' ' + s.time }));
+const ARR = Object.fromEntries(M.map(m => [m.id, pubVN(m)])); // giờ nguồn công bố, phút theo giờ VN
 // giờ chốt phiên của một thị trường, đổi sang phút theo GMT+7
-const snapVN = (m, p) => p.t + 420 - off(m);
+const snapVN = (m, p) => toVN(m, p.time);
 const hm = x => { const v = ((x % 1440) + 1440) % 1440; return p2(Math.floor(v / 60)) + ':' + p2(v % 60) + (x >= 1440 ? ' hôm sau' : ''); };
 const REF = dstr(D[L - 1]).slice(0, 5), DAY = dstr(D[L]).slice(0, 5);
 
-// giá tự do mẫu ở hai phiên của ngày 11/12 (sáng nằm giữa giá chốt hôm trước và giá chiều)
+// giá tự do mẫu ở các phiên của ngày dữ liệu (phiên đầu nằm giữa giá chốt hôm trước và giá phiên cuối)
 const FREE_AT = {};
 M.filter(m => m.fr).forEach((m, k) => {
   const r = rng(700 + k), a = m.fr[L - 1], b = m.fr[L];
-  FREE_AT[m.id] = { am: a + (b - a) * (0.35 + r() * 0.3), pm: b };
+  FREE_AT[m.id] = Object.fromEntries(PHIEN.map((p, j) => [p.k, j === PHIEN.length - 1 ? b : a + (b - a) * ((j + 1) / PHIEN.length) * (0.7 + r() * 0.6)]));
 });
 
 function Flash({ v, children }) {
@@ -31,7 +30,7 @@ function Flash({ v, children }) {
 }
 
 export default function Board() {
-  const [ph, setPh] = useState('pm');
+  const [ph, setPh] = useState(PHIEN[PHIEN.length - 1].k);
   const [dataSrc, setDataSrc] = useState('real');
   const lv = useLive(), LR = byId(lv);
   const realOn = dataSrc === 'real';
@@ -98,7 +97,7 @@ export default function Board() {
     <>
       <PageHead title="Bảng điện tỷ giá" tn="TN01–TN03 · TN13" desc={`Tỷ giá niêm yết và giá tự do ngày ${DAY}, chốt 2 phiên mỗi ngày, so với giá chốt cuối ngày ${REF}.`} />
       <Alert type="info" showIcon style={{ marginBottom: 12 }} title="Giả định chờ P.ĐTTC xác nhận (câu D2)"
-        description="Bảng điện chốt 2 phiên: 11:30 và 16:30 giờ nước sở tại. Nguồn nào công bố sau giờ chốt thì phiên đó giữ số ngày hôm trước theo QT06." />
+        description={`Bảng điện chốt ${PHIEN.length} phiên: ${PHIEN.map(p => p.time).join(' và ')} giờ nước sở tại. Nguồn nào công bố sau giờ chốt thì phiên đó giữ số ngày hôm trước theo QT06. Giờ chốt chỉnh ở Quản trị › Tham số hệ thống.`} />
       <ConfigProvider theme={{ algorithm: theme.darkAlgorithm, token: { colorBgContainer: '#0f1420', colorBorderSecondary: '#1e2636' } }}>
         <div className="board">
           <Flex gap={10} wrap align="center" style={{ marginBottom: 14 }}>
@@ -131,7 +130,7 @@ export default function Board() {
             </div>
           </Card>
           <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
-            Tỷ giá niêm yết đổi tối đa một lần mỗi ngày khi nguồn công bố. Giá tự do lấy từ Binance P2P, chụp ở giờ chốt phiên; giá tự do chốt cuối ngày lấy lúc 23:59 giờ nước sở tại (giả định D3). Giá tự do Myanmar nhập tay.
+            Tỷ giá niêm yết đổi tối đa một lần mỗi ngày khi nguồn công bố. Giá tự do lấy từ Binance P2P, chụp ở giờ chốt phiên; giá tự do chốt cuối ngày lấy lúc {CFG.p2pSnapshot} giờ nước sở tại (giả định D3). Giá tự do Myanmar nhập tay.
           </Typography.Paragraph>
         </div>
       </ConfigProvider>

@@ -2,12 +2,12 @@ import React, { useState } from 'react';
 import { Card, Table, Statistic, Row, Col, Flex, Tag, Button, Drawer, Form, Input, InputNumber, Select, Switch, Tabs, Timeline, Modal, DatePicker, Checkbox, TimePicker, Typography, Alert, Descriptions, Progress, Tooltip, App as AntApp } from 'antd';
 import { SettingOutlined, PlayCircleOutlined, PlusOutlined, DeleteOutlined, DownloadOutlined, UploadOutlined, CheckOutlined, MinusOutlined, CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { M, MP, L, N, S, SRC, RN, ME, srcStatus, srcLog, I0612, dstr, D, fmt } from '../data.js';
+import { CFG, CFG_KEY, TODAY, START, QN, dmy, ymd, at } from '../config.js';
+import { M, MP, L, N, S, SRC, RN, ME, srcStatus, srcLog, I0612, dstr, D, fmt, HIST_TO_S, AUTO_FROM_S, toVN } from '../data.js';
 import { PageHead, useStore, go, logAct } from '../ui.jsx';
 
-const ARR = { vn: 960, la: 990, pe: 1260, bi: 1200, tz: 1140, ht: 1200, mz: 1200, mm: 870, do: 1680 };
 const hm = x => String(Math.floor(x / 60) % 24).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0');
-const at7 = r => (r.free ? r.run : hm(ARR[r.m.id]));
+const at7 = r => (r.free ? r.run : hm(toVN(r.m, r.run)));
 const LVL = { API: 'green', 'Đọc trang web': 'blue', 'Nhập tay': 'orange' };
 const TYPE = { 'Cấu hình': 'purple', 'Sửa số liệu': 'orange', 'Xuất file': 'blue', 'Đăng nhập': 'default', 'Dữ liệu': 'cyan', 'Kế hoạch': 'geekblue', 'Dự báo': 'green', 'Cảnh báo': 'gold', 'Người dùng': 'magenta' };
 
@@ -18,7 +18,7 @@ export function AdminDash() {
   const tl = [...SRC].sort((a, b) => at7(a).localeCompare(at7(b)));
   return (
     <>
-      <PageHead title="Bảng điều khiển hệ thống" tn="TN14 · TN15" desc="Tình trạng bot và hệ thống trong ngày 11/12/2026. Chỉ vai trò Quản trị P.KTCN thấy khu này." />
+      <PageHead title="Bảng điều khiển hệ thống" tn="TN14 · TN15" desc={`Tình trạng bot và hệ thống trong ngày ${dmy(TODAY)}. Chỉ vai trò Quản trị P.KTCN thấy khu này.`} />
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={12} lg={6}><Card><Statistic title="Lượt lấy số thành công" value={ok} suffix={'/ ' + SRC.length} styles={{ content: { color: '#389e0d' } }} /></Card></Col>
         <Col xs={12} lg={6}><Card><Statistic title="Nguồn lỗi" value={bad} styles={{ content: { color: bad ? '#cf1322' : undefined } }} /></Card></Col>
@@ -42,7 +42,7 @@ export function AdminDash() {
               { label: 'Cơ sở dữ liệu', children: <Tag color="success">Hoạt động</Tag> },
               { label: 'Đăng nhập một lần (SSO)', children: <Tag color="success">Hoạt động</Tag> },
               { label: 'Gửi email, SMS cảnh báo', children: <Tag color="success">Hoạt động</Tag> },
-              { label: 'Sao lưu gần nhất', children: '11/12/2026 02:00' },
+              { label: 'Sao lưu gần nhất', children: at(TODAY, '02:00') },
               { label: 'Dung lượng lưu trữ', children: <Progress percent={38} size="small" style={{ width: 200 }} /> },
             ]} />
           </Card>
@@ -84,7 +84,7 @@ export function Sources() {
       <PageHead title="Nguồn và bot" tn="TN14.1 · ĐX5 · ĐX6" desc="Mỗi nguồn có cấu hình riêng: địa chỉ, cách đọc số, mức tự động, giờ chạy, số lần thử lại và phương án dự phòng."
         extra={[<Button key="n" type="primary" icon={<PlusOutlined />} onClick={() => message.info('Bản demo chưa có màn thêm nguồn mới; dùng Cấu hình để xem các trường.')}>Thêm nguồn</Button>]} />
       <Card>
-        <Table size="middle" columns={cols} dataSource={SRC} pagination={false} scroll={{ x: 1150 }} />
+        <Table size="middle" rowKey="k" columns={cols} dataSource={SRC} pagination={false} scroll={{ x: 1150 }} />
       </Card>
       <Drawer open={!!ed} onClose={() => setEd(null)} size={560} title={ed ? `Cấu hình nguồn · ${ed.m.name} · ${ed.free ? 'giá tự do' : 'niêm yết'}` : ''}
         extra={<Button type="primary" onClick={save}>Lưu</Button>}>
@@ -125,15 +125,15 @@ export function Schedule() {
   const { message } = AntApp.useApp();
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm();
-  const add = () => form.validateFields().then(v => { S.holidays.push({ d: v.d.format('YYYY-MM-DD'), m: v.m, n: v.n }); logAct(ME[role], 'Cấu hình', `Thêm ngày nghỉ ${v.d.format('DD/MM/YYYY')}: ${v.n}`); message.success('Đã thêm ngày nghỉ'); setOpen(false); form.resetFields(); bump(); });
-  const hol = [...S.holidays].sort((a, b) => a.d.localeCompare(b.d));
+  const add = () => form.validateFields().then(v => { S.holidays.push(v.rep ? { md: v.d.format('MM-DD'), m: v.m, n: v.n } : { d: v.d.format('YYYY-MM-DD'), m: v.m, n: v.n }); logAct(ME[role], 'Cấu hình', `Thêm ngày nghỉ ${v.d.format(v.rep ? 'DD/MM' : 'DD/MM/YYYY')}${v.rep ? ' hằng năm' : ''}: ${v.n}`); message.success('Đã thêm ngày nghỉ'); setOpen(false); form.resetFields(); bump(); });
+  const key = h => h.md || h.d.slice(5); const hol = [...S.holidays].sort((a, b) => key(a).localeCompare(key(b)));
   return (
     <>
       <PageHead title="Lịch chạy và ngày nghỉ" tn="TN14.2" desc="Bot chạy thứ Hai đến thứ Sáu theo giờ địa phương của từng thị trường. Cuối tuần và ngày nghỉ lễ của nước sở tại bot không chạy; ngày đó lấy bằng tỷ giá của ngày công bố gần nhất trước đó và ghi là không niêm yết (QT06, theo quy ước tỷ giá hạch toán của P.TCKT)." />
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={14}>
           <Card title="Lịch chạy theo nguồn">
-            <Table size="small" pagination={false} dataSource={SRC} scroll={{ x: 640 }} columns={[
+            <Table size="small" pagination={false} rowKey="k" dataSource={SRC} scroll={{ x: 640 }} columns={[
               { title: 'Nguồn', key: 'n', render: (_, r) => <span><b>{r.m.name}</b> · {r.free ? 'tự do' : r.name}</span> },
               { title: 'Giờ địa phương', key: 'l', render: (_, r) => <span className="num">{r.run} ({r.tz})</span> },
               { title: 'Quy đổi GMT+7', key: 'v', render: (_, r) => <b className="num">{at7(r)}</b>, sorter: (a, b) => at7(a).localeCompare(at7(b)) },
@@ -144,13 +144,13 @@ export function Schedule() {
         </Col>
         <Col xs={24} xl={10}>
           <Card title="Ngày nghỉ lễ" extra={<Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => setOpen(true)}>Thêm</Button>}>
-            <Table size="small" pagination={false} rowKey={r => r.d + r.n} dataSource={hol} columns={[
-              { title: 'Ngày', dataIndex: 'd', render: v => dayjs(v).format('DD/MM/YYYY'), width: 100 },
-              { title: 'Thị trường', dataIndex: 'm', render: v => (v.length === M.length ? <Tag>Tất cả</Tag> : v.map(x => <Tag key={x}>{MP[x].name}</Tag>)) },
+            <Table size="small" pagination={false} rowKey={r => (r.md || r.d) + r.n} dataSource={hol} columns={[
+              { title: 'Ngày', key: 'd', render: (_, r) => (r.md ? <span>{r.md.slice(3)}/{r.md.slice(0, 2)} <Tag>Hằng năm</Tag></span> : dayjs(r.d).format('DD/MM/YYYY')), width: 140 },
+              { title: 'Thị trường', dataIndex: 'm', render: v => (v === '*' || v.length === M.length ? <Tag>Tất cả</Tag> : v.map(x => <Tag key={x}>{MP[x].name}</Tag>)) },
               { title: 'Ghi chú', dataIndex: 'n' },
-              { title: '', key: 'x', render: (_, r) => <Button size="small" type="text" danger icon={<DeleteOutlined />} onClick={() => { S.holidays.splice(S.holidays.indexOf(r), 1); logAct(ME[role], 'Cấu hình', 'Xoá ngày nghỉ ' + dayjs(r.d).format('DD/MM/YYYY')); bump(); }} /> },
+              { title: '', key: 'x', render: (_, r) => <Button size="small" type="text" danger icon={<DeleteOutlined />} onClick={() => { S.holidays.splice(S.holidays.indexOf(r), 1); logAct(ME[role], 'Cấu hình', 'Xoá ngày nghỉ ' + (r.md ? r.md.slice(3) + '/' + r.md.slice(0, 2) + ' hằng năm' : dayjs(r.d).format('DD/MM/YYYY'))); bump(); }} /> },
             ]} />
-            <Typography.Text type="secondary">Lịch nghỉ là ví dụ, cần P.ĐTTC xác nhận theo lịch của từng ngân hàng.</Typography.Text>
+            <Typography.Text type="secondary">Ngày nghỉ cố định theo dương lịch nhập một lần, hệ thống tự lặp lại mỗi năm. Ngày nghỉ theo âm lịch (Tết…) hay nghỉ bù thì nhập theo từng năm. Lịch là ví dụ, cần P.ĐTTC xác nhận.</Typography.Text>
           </Card>
         </Col>
       </Row>
@@ -159,6 +159,7 @@ export function Schedule() {
           <Form.Item name="d" label="Ngày" rules={[{ required: true }]}><DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} /></Form.Item>
           <Form.Item name="m" label="Thị trường nghỉ" rules={[{ required: true }]}><Select mode="multiple" options={M.map(m => ({ value: m.id, label: m.name }))} /></Form.Item>
           <Form.Item name="n" label="Ghi chú" rules={[{ required: true }]}><Input /></Form.Item>
+          <Form.Item name="rep" valuePropName="checked" initialValue={true}><Checkbox>Lặp lại hằng năm (ngày dương lịch cố định)</Checkbox></Form.Item>
         </Form>
       </Modal>
     </>
@@ -174,9 +175,9 @@ export function Thresholds() {
   const pctIn = <InputNumber min={0} max={50} step={0.5} style={{ width: '100%' }} suffix="%" />;
   return (
     <>
-      <PageHead title="Ngưỡng cảnh báo và kênh nhận" tn="TN13" desc="Mọi con số dưới đây là giả định để demo, chờ P.ĐTTC chốt trong buổi họp 16/12."
+      <PageHead title="Ngưỡng cảnh báo và kênh nhận" tn="TN13" desc="Mọi con số dưới đây là giả định để demo, chờ P.ĐTTC chốt. Đổi ở đây là các màn dùng ngay, không cần sửa mã."
         extra={[<Button key="r" onClick={() => form.resetFields()}>Hoàn tác</Button>, <Button key="s" type="primary" onClick={save}>Lưu thay đổi</Button>]} />
-      <Form form={form} layout="vertical" initialValues={{ ...S.thr, remind: dayjs('2026-12-11 ' + S.thr.remind) }}>
+      <Form form={form} layout="vertical" initialValues={{ ...S.thr, remind: dayjs(ymd(TODAY) + ' ' + S.thr.remind) }}>
         <Row gutter={[16, 16]}>
           <Col xs={24} lg={12}>
             <Card title="Lệch so với kế hoạch">
@@ -204,6 +205,78 @@ export function Thresholds() {
             <Card title="Kênh và người nhận" style={{ marginTop: 16 }}>
               <Form.Item name="ch" label="Kênh gửi"><Checkbox.Group options={[{ value: 'app', label: 'Trong ứng dụng' }, { value: 'email', label: 'Email' }, { value: 'sms', label: 'SMS' }]} /></Form.Item>
               <Form.Item name="to" label="Người nhận cảnh báo"><Select mode="multiple" options={S.users.map(u => ({ value: u.n, label: `${u.n} · ${u.u}` }))} /></Form.Item>
+            </Card>
+          </Col>
+        </Row>
+      </Form>
+    </>
+  );
+}
+
+/* ---------------- Tham số hệ thống ---------------- */
+// Một chỗ duy nhất cho mốc thời gian, giờ chốt và tham số dự báo. Các màn khác chỉ đọc, không viết cứng.
+// Demo lưu vào trình duyệt rồi tải lại trang; hệ thống thật lưu vào cơ sở dữ liệu và ghi nhật ký.
+export function Params() {
+  const { role } = useStore();
+  const { modal } = AntApp.useApp();
+  const [form] = Form.useForm();
+  const init = { asOf: dayjs(ymd(TODAY)), sessions: CFG.sessions.map(s => dayjs(ymd(TODAY) + ' ' + s.time)), p2pSnapshot: dayjs(ymd(TODAY) + ' ' + CFG.p2pSnapshot), yearsAhead: CFG.forecast.yearsAhead, chartYearsDefault: CFG.forecast.chartYearsDefault, freeAfterMonths: CFG.forecast.freeAfterMonths, historyYears: CFG.historyYears };
+  const apply = o => { try { localStorage.setItem(CFG_KEY, JSON.stringify(o)); } catch { /* trình duyệt chặn lưu */ } location.reload(); };
+  const save = () => form.validateFields().then(v => modal.confirm({
+    title: 'Áp dụng tham số mới?', okText: 'Áp dụng', cancelText: 'Huỷ',
+    content: 'Bản demo lưu vào trình duyệt này rồi tải lại trang để mọi màn tính lại. Hệ thống thật lưu vào cơ sở dữ liệu, có nhật ký.',
+    onOk: () => { logAct(ME[role], 'Cấu hình', 'Cập nhật tham số hệ thống'); apply({ asOf: v.asOf.format('YYYY-MM-DD'), sessions: v.sessions.filter(Boolean).map(t => t.format('HH:mm')), p2pSnapshot: v.p2pSnapshot.format('HH:mm'), yearsAhead: v.yearsAhead, chartYearsDefault: Math.min(v.chartYearsDefault, v.yearsAhead), freeAfterMonths: v.freeAfterMonths, historyYears: v.historyYears }); },
+  }));
+  const reset = () => { try { localStorage.removeItem(CFG_KEY); } catch { /* bỏ qua */ } location.href = location.pathname + location.hash; };
+  const Y0 = TODAY.getFullYear();
+  return (
+    <>
+      <PageHead title="Tham số hệ thống" desc="Mọi mốc thời gian, giờ chốt và tham số dự báo nằm ở một chỗ này. Các màn tự tính theo ngày dữ liệu, sang tháng, quý, năm mới không phải sửa mã."
+        extra={[<Button key="r" onClick={reset}>Khôi phục mặc định</Button>, <Button key="s" type="primary" onClick={save}>Lưu và áp dụng</Button>]} />
+      <Form form={form} layout="vertical" initialValues={init}>
+        <Row gutter={[16, 16]}>
+          <Col xs={24} lg={12}>
+            <Card title="Ngày dữ liệu">
+              <Form.Item name="asOf" label="Ngày dữ liệu" extra={CFG.asOfIsDemo ? 'Bản demo cố định theo ngày cuối của dữ liệu mẫu. Chọn ngày khác để xem các mốc tự đổi (ngày nghỉ cuối tuần lùi về thứ Sáu). Hệ thống thật luôn là hôm nay.' : 'Hệ thống thật luôn dùng ngày hôm nay.'} rules={[{ required: true }]}>
+                <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} disabled={!CFG.asOfIsDemo} />
+              </Form.Item>
+              <Form.Item name="historyYears" label="Số năm dữ liệu lịch sử" extra={`Hiện tại: từ ${dmy(START)}`}><InputNumber min={3} max={30} style={{ width: '100%' }} suffix="năm" /></Form.Item>
+              <Descriptions size="small" column={1} bordered items={[
+                { label: 'Năm hiện tại', children: Y0 },
+                { label: 'Tháng, quý hiện tại', children: `Tháng ${TODAY.getMonth() + 1} · quý ${QN[Math.floor(TODAY.getMonth() / 3)]}` },
+                { label: 'Bot bắt đầu tự động', children: AUTO_FROM_S },
+              ]} />
+            </Card>
+            <Card title="Bảng điện" style={{ marginTop: 16 }}>
+              <Form.List name="sessions">
+                {(fields, { add, remove }) => (
+                  <>
+                    {fields.map(({ key, ...f }, i) => (
+                      <Flex key={key} gap={8} align="end">
+                        <Form.Item {...f} label={i === 0 ? 'Giờ chốt phiên (giờ nước sở tại, giả định D2)' : ''} style={{ flex: 1 }} rules={[{ required: true, message: 'Chọn giờ' }]}><TimePicker format="HH:mm" style={{ width: '100%' }} /></Form.Item>
+                        <Button icon={<MinusOutlined />} aria-label="Bỏ phiên" disabled={fields.length <= 1} onClick={() => remove(f.name)} style={{ marginBottom: 24 }} />
+                      </Flex>
+                    ))}
+                    <Button icon={<PlusOutlined />} disabled={fields.length >= 4} onClick={() => add(dayjs(ymd(TODAY) + ' 14:00'))}>Thêm phiên</Button>
+                  </>
+                )}
+              </Form.List>
+              <Form.Item name="p2pSnapshot" label="Giờ chụp giá tự do cuối ngày (giả định D3)" style={{ marginTop: 16 }}><TimePicker format="HH:mm" style={{ width: '100%' }} /></Form.Item>
+            </Card>
+          </Col>
+          <Col xs={24} lg={12}>
+            <Card title="Dự báo">
+              <Form.Item name="yearsAhead" label="Số năm dự báo sau năm nay" extra={`Mốc xa nhất: cuối năm ${Y0 + CFG.forecast.yearsAhead}. Mốc cuối tháng, cuối quý tự tính theo tháng hiện tại; mốc trùng nhau gộp làm một.`}><InputNumber min={1} max={10} style={{ width: '100%' }} suffix="năm" /></Form.Item>
+              <Form.Item name="chartYearsDefault" label="Biểu đồ dự báo mặc định vẽ đến" extra="0 là cuối năm nay, 1 là cuối năm sau…"><InputNumber min={0} max={10} style={{ width: '100%' }} prefix="cuối năm +" /></Form.Item>
+              <Form.Item name="freeAfterMonths" label="Dự báo giá tự do khi đã thu đủ (giả định D4)"><InputNumber min={1} max={24} style={{ width: '100%' }} suffix="tháng" /></Form.Item>
+              <Descriptions size="small" column={1} bordered items={[{ label: 'Chốt kế hoạch dự báo', children: 'Tự động đầu mỗi tháng; chuyên viên chốt thêm ở So sánh kế hoạch' }]} />
+            </Card>
+            <Card title="Tham số khác đặt ở đúng màn của nó" style={{ marginTop: 16 }}>
+              <Flex vertical gap={6}>
+                <a onClick={() => go('qt-nguong')}>Ngưỡng cảnh báo, giờ nhắc nhập tay ›</a>
+                <a onClick={() => go('qt-lich')}>Ngày nghỉ lễ (lặp lại hằng năm) và lịch chạy bot ›</a>
+                <a onClick={() => go('qt-nguon')}>Danh sách thị trường, nguồn, giờ công bố, múi giờ ›</a>
+              </Flex>
             </Card>
           </Col>
         </Row>
@@ -292,15 +365,15 @@ export function Audit() {
 export function History() {
   const { message } = AntApp.useApp();
   const days = N;
-  const rows = M.map(m => ({ key: m.id, m, from: '01/01/2016', days, miss: m.flag[L] === 'Lỗi nguồn' ? 1 : 0, src: m.id === 'vn' ? 'MB Bank đến 05/12/2026, Vietcombank từ 06/12/2026' : m.src, free: m.fr ? (m.freeManual ? 'Nhập tay' : 'Binance P2P') : '–' }));
+  const rows = M.map(m => ({ key: m.id, m, from: dmy(START), days, miss: m.flag[L] === 'Lỗi nguồn' ? 1 : 0, src: m.id === 'vn' ? `MB Bank đến ${HIST_TO_S}, Vietcombank từ ${AUTO_FROM_S}` : m.src, free: m.fr ? (m.freeManual ? 'Nhập tay' : 'Binance P2P') : '–' }));
   return (
     <>
-      <PageHead title="Dữ liệu lịch sử" tn="TN04" desc="Dữ liệu từ 01/01/2016 được nạp một lần trước go-live; sau đó bot bổ sung hằng ngày."
+      <PageHead title="Dữ liệu lịch sử" tn="TN04" desc={`Dữ liệu từ ${dmy(START)} được nạp một lần trước go-live; sau đó bot bổ sung hằng ngày.`}
         extra={[<Button key="u" icon={<UploadOutlined />} onClick={() => message.info('Bản demo không nhận file. Hệ thống thật kiểm tra định dạng, báo dòng lỗi rồi mới nạp.')}>Nạp file Excel</Button>]} />
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={12} lg={6}><Card><Statistic title="Số bản ghi" value={days * M.length} /></Card></Col>
-        <Col xs={12} lg={6}><Card><Statistic title="Từ ngày" value="01/01/2016" /></Card></Col>
-        <Col xs={12} lg={6}><Card><Statistic title="Đến ngày" value="11/12/2026" /></Card></Col>
+        <Col xs={12} lg={6}><Card><Statistic title="Từ ngày" value={dmy(START)} /></Card></Col>
+        <Col xs={12} lg={6}><Card><Statistic title="Đến ngày" value={dmy(TODAY)} /></Card></Col>
         <Col xs={12} lg={6}><Card><Statistic title="Ngày còn thiếu" value={rows.reduce((a, r) => a + r.miss, 0)} /></Card></Col>
       </Row>
       <Card title="Độ phủ theo thị trường" style={{ marginBottom: 16 }}>
@@ -313,8 +386,8 @@ export function History() {
       </Card>
       <Card title="Các lần nạp dữ liệu">
         <Timeline items={[
-          { color: 'green', title: '05/12/2026 18:05', content: 'Nguyễn Hải Nam nạp dữ liệu lịch sử 2016 – 05/12/2026 cho 9 thị trường. Hợp lệ toàn bộ (số liệu mẫu).' },
-          { color: 'blue', title: '06/12/2026', content: 'Bắt đầu lấy số tự động hằng ngày; Việt Nam chuyển nguồn sang Vietcombank.' },
+          { color: 'green', title: HIST_TO_S + ' 18:05', content: `Nguyễn Hải Nam nạp dữ liệu lịch sử ${START.getFullYear()} – ${HIST_TO_S} cho ${M.length} thị trường. Hợp lệ toàn bộ (số liệu mẫu).` },
+          { color: 'blue', title: AUTO_FROM_S, content: 'Bắt đầu lấy số tự động hằng ngày; Việt Nam chuyển nguồn sang Vietcombank.' },
           { color: 'gray', title: 'Chờ', content: 'Giá tự do lịch sử của Lào, Burundi, Mozambique, Myanmar: P.ĐTTC cho biết có lưu hay không.' },
         ]} />
       </Card>

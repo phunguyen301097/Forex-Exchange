@@ -1,15 +1,15 @@
 // Tải Excel dự báo: mỗi thị trường một sheet, gồm từng ngày còn lại trong tháng và các mốc
-// cuối tháng, cuối quý, cuối năm nay và 4 năm tiếp theo, đủ 4 loại giá.
+// cuối tháng, cuối quý, cuối năm nay và N năm tiếp theo (theo cấu hình), đủ 4 loại giá.
 import { M, L, D, buy, sell, dstr } from './data.js';
 import { fcNow } from './fcStore.js';
 import { dmy } from './forecast.js';
 import { makeXlsx, download } from './xlsx.js';
+import { CFG } from './config.js';
 
 // Giả định ghi trong file: giá mua, bán dự báo = giá trung bình dự báo cộng/trừ nửa chênh lệch mua bán hiện tại (tính theo %).
 export const halfSpread = m => (sell(m, L) - buy(m, L)) / 2 / m.mid[L];
 export const ASSUME_BS = 'Giá mua, bán dự báo = giá trung bình dự báo trừ/cộng một nửa chênh lệch mua bán ngày cuối có số, giữ nguyên tỷ lệ % đó cho mọi mốc.';
-export const ASSUME_FREE = 'Giá tự do dự báo chạy trên chuỗi lịch sử mẫu. Hệ thống thật chỉ chạy khi đã thu thập đủ 3 tháng giá tự do (giả định D4, chờ P.ĐTTC xác nhận).';
-const KIND = { month: 'Cuối tháng', quarter: 'Cuối quý', year: 'Cuối năm' };
+export const ASSUME_FREE = 'Giá tự do dự báo chạy trên chuỗi lịch sử mẫu. Hệ thống thật chỉ chạy khi đã thu thập đủ ' + CFG.forecast.freeAfterMonths + ' tháng giá tự do (giả định D4, chờ P.ĐTTC xác nhận).';
 
 export function rowsFor(m) {
   const f = fcNow(m.id), fr = m.fr ? fcNow(m.id, 'fr') : null, hs = halfSpread(m), n = 'n' + Math.min(4, m.dec + 1);
@@ -26,7 +26,7 @@ export function rowsFor(m) {
     ...f.days.map((d, k) => line(dmy(d.t), d.wk ? 'Cuối tuần (QT06)' : 'Ngày', d, fr && fr.days[k])),
     [],
     [{ v: 'Theo mốc', s: 'b' }], head,
-    ...f.hz.map((z, k) => line(z.date, z.kinds.map(x => KIND[x]).join(', '), z, fr && fr.hz[k])),
+    ...f.hz.map((z, k) => line(z.date, z.rel, z, fr && fr.hz[k])),
   ];
   return { name: `${m.name} ${m.cur}`, rows, widths: [12, 22, 13, 13, 13, 13, 15, 15, 15, 15] };
 }

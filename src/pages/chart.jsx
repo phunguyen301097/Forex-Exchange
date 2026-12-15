@@ -2,6 +2,7 @@ import React from 'react';
 import { Card, Flex, Typography, Alert } from 'antd';
 import { L, D, fmt, pct, dstr, buy, sell } from '../data.js';
 import { useStore } from '../ui.jsx';
+import { Y } from '../config.js';
 import { dailyBars } from '../ta.js';
 import TechChart, { UPC, DNC } from './techchart.jsx';
 import MarketHead, { useMarket } from './mhead.jsx';
@@ -18,7 +19,7 @@ export default function ChartPage() {
   const col = v => (v > 0 ? up : v < 0 ? dn : undefined);
   const y52 = bars.slice(-252), hi52 = Math.max(...y52.map(b => b.h)), lo52 = Math.min(...y52.map(b => b.l));
   const ret = n => (lastB.c / back(bars, n).c - 1) * 100;
-  const ytdI = bars.findIndex(b => new Date(b.t).getFullYear() === 2026), ytd = (lastB.c / bars[ytdI - 1].c - 1) * 100;
+  const ytdI = bars.findIndex(b => new Date(b.t).getFullYear() === Y), ytd = (lastB.c / bars[ytdI - 1].c - 1) * 100;
   const fdev = m.fr && !m.frMissing ? (m.fr[L] / m.mid[L] - 1) * 100 : null;
   const n = v => fmt(v, m.dec);
   const stat = (t, v, c) => <div style={{ minWidth: 110 }}><div style={{ fontSize: 12, opacity: .65 }}>{t}</div><div className="num" style={{ fontWeight: 600, color: c }}>{v}</div></div>;

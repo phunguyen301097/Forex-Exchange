@@ -3,11 +3,12 @@
 import { useEffect, useState } from 'react';
 import { M, MP, D, N, isWk } from './data.js';
 import { runForecast } from './forecast.js';
+import { CFG } from './config.js';
 
 export function inputFor(m, kind = 'mid') {
   const ser = kind === 'fr' ? m.fr : m.mid, dates = [], vals = [];
   for (let i = 0; i < N; i++) if (!isWk(i)) { dates.push(D[i].getTime()); vals.push(ser[i]); }
-  return { id: kind === 'fr' ? m.id + ':fr' : m.id, name: m.name, cur: m.cur, dec: m.dec, i: m.i, pi: m.pi, dates, vals };
+  return { id: kind === 'fr' ? m.id + ':fr' : m.id, name: m.name, cur: m.cur, dec: m.dec, i: m.i, pi: m.pi, dates, vals, years: CFG.forecast.yearsAhead };
 }
 const inputsFor = ids => ids.flatMap(id => { const m = MP[id]; return m.fr ? [inputFor(m), inputFor(m, 'fr')] : [inputFor(m)]; });
 

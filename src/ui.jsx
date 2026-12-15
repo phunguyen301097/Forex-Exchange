@@ -1,6 +1,7 @@
 import React, { createContext, useContext } from 'react';
 import { Flex, Typography, Tag, Tooltip, Button } from 'antd';
 import { S, flagColor, QT06, fmt } from './data.js';
+import { TODAY, dmy } from './config.js';
 
 // Quy ước màu cố định theo đề xuất P.ĐTTC, dùng chung mọi màn: tỷ giá tăng (nội tệ yếu đi) là đỏ kèm dấu +,
 // tỷ giá giảm (nội tệ mạnh lên) là xanh kèm dấu −. Không còn tuỳ chọn kiểu bảng chứng khoán.
@@ -55,7 +56,7 @@ export function EditBtn({ role, children, ...p }) {
 export function logAct(user, type, a) {
   const d = new Date();
   const p = n => String(n).padStart(2, '0');
-  S.act.unshift({ t: `11/12/2026 ${p(d.getHours())}:${p(d.getMinutes())}`, u: user, type, a });
+  S.act.unshift({ t: `${dmy(TODAY)} ${p(d.getHours())}:${p(d.getMinutes())}`, u: user, type, a });
 }
 
 export function ItemList({ items, empty }) {

@@ -7,6 +7,7 @@ import { useStore, useSer, EditBtn, logAct, go } from '../ui.jsx';
 import { useForecast } from '../fcStore.js';
 import { MODELS, US } from '../forecast.js';
 import { downloadForecast, halfSpread, ASSUME_BS, ASSUME_FREE } from '../fcExport.js';
+import { CFG, TODAY, at, dmy } from '../config.js';
 
 const p2 = n => String(n).padStart(2, '0');
 const lab = t => { const d = new Date(t); return p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + String(d.getFullYear()).slice(2); };
@@ -24,9 +25,9 @@ export function ForecastTab({ m }) {
   const [show, setShow] = useState(['rw', 'ppp']);
   const { fc, busy, run } = useForecast();
   const mid = m.id, f = fc[mid], ff = m.fr ? fc[mid + ':fr'] : null;
-  const hz = f ? f.hz : [], years = hz.filter(z => z.kinds.includes('year'));
-  const hk = hkSel && hz.some(z => z.k === hkSel) ? hkSel : hz[0]?.k;
-  const to = toSel && years.some(z => z.k === toSel) ? toSel : years[Math.min(1, years.length - 1)]?.k;
+  const hz = f ? f.hz : [], years = hz.filter(z => z.kinds.includes('year')), picks = hz.filter(z => z.pick);
+  const hk = hkSel && hz.some(z => z.k === hkSel) ? hkSel : (picks[0] || hz[0])?.k;
+  const to = toSel && years.some(z => z.k === toSel) ? toSel : years[Math.min(CFG.forecast.chartYearsDefault, years.length - 1)]?.k;
   const H = hz.find(z => z.k === hk), Hi = hz.indexOf(H), HF = ff && ff.hz[Hi];
   const T = years.find(z => z.k === to);
   const hs = halfSpread(m), dec = m.dec, n = v => fmt(v, dec);
@@ -50,7 +51,7 @@ export function ForecastTab({ m }) {
     const t = Date.now();
     run().then(res => {
       const ms = Date.now() - t;
-      S.runs.unshift({ k: Date.now(), t: '11/12/2026 ' + new Date().toTimeString().slice(0, 5), m: 'Cả 9 thị trường', mod: 'Ensemble và 6 mô hình', h: hz.length ? hz[0].short + ' – ' + hz[hz.length - 1].short : '', ms, u: ME[role] });
+      S.runs.unshift({ k: Date.now(), t: at(TODAY, new Date().toTimeString().slice(0, 5)), m: 'Cả 9 thị trường', mod: 'Ensemble và 6 mô hình', h: hz.length ? hz[0].short + ' – ' + hz[hz.length - 1].short : '', ms, u: ME[role] });
       logAct(ME[role], 'Dự báo', 'Chạy lại dự báo và kiểm định ngược cho 9 thị trường');
       message.success(`Đã chạy lại dự báo cho ${res.length} thị trường trong ${fmt(ms)} ms`); bump();
     });
@@ -69,19 +70,19 @@ export function ForecastTab({ m }) {
       <Card style={{ marginBottom: 16 }}>
         <Flex gap={12} wrap align="center">
           <Flex align="center" gap={6}><Typography.Text type="secondary">Mốc</Typography.Text>
-            <Segmented value={hk} onChange={setHk} options={hz.map(z => ({ value: z.k, label: <Tooltip title={z.label}>{z.short}</Tooltip> }))} /></Flex>
+            <Segmented value={picks.some(z => z.k === hk) ? hk : null} onChange={setHk} options={picks.map(z => ({ value: z.k, label: <Tooltip title={z.label}><div style={{ lineHeight: 1.25, padding: '3px 0' }}>{z.short}<div style={{ fontSize: 11, opacity: .6 }}>{z.date}</div></div></Tooltip> }))} /></Flex>
           <Flex align="center" gap={6}><Typography.Text type="secondary">Biểu đồ đến</Typography.Text>
-            <Segmented value={to} onChange={setTo} options={years.map(z => ({ value: z.k, label: z.short.replace('Cuối năm ', '') }))} /></Flex>
+            <Segmented value={to} onChange={setTo} options={years.map(z => ({ value: z.k, label: <Tooltip title={z.date}><div style={{ lineHeight: 1.25, padding: '3px 0' }}>{z.short.replace('Cuối ', '').replace(/^./, ch => ch.toUpperCase())}<div style={{ fontSize: 11, opacity: .6 }}>{new Date(z.t).getFullYear()}</div></div></Tooltip> }))} /></Flex>
           <Flex align="center" gap={6}><Switch checked={detail} onChange={setDetail} aria-label="Chi tiết mô hình" /><Typography.Text>Chi tiết mô hình</Typography.Text></Flex>
           <div style={{ flex: 1 }} />
-          <Tooltip title="Mỗi thị trường một sheet: từng ngày còn lại trong tháng, cuối các tháng, cuối các quý, cuối năm nay và 4 năm tiếp theo; đủ giá mua, bán, trung bình, tự do">
+          <Tooltip title={`Mỗi thị trường một sheet: từng ngày còn lại trong tháng, cuối các tháng, cuối các quý, cuối năm nay và ${CFG.forecast.yearsAhead} năm tiếp theo; đủ giá mua, bán, trung bình, tự do`}>
             <Button icon={<DownloadOutlined />} onClick={doExcel} disabled={!f}>Tải Excel</Button>
           </Tooltip>
           <Tooltip title="Sáu mô hình chạy song song ngay trong trình duyệt cho cả 9 thị trường; con số chính là Ensemble, trộn theo sai số kiểm định ngược (TN10, TN11, TN12).">
             <span><EditBtn role={role} type="primary" icon={<PlayCircleOutlined />} loading={busy} onClick={doRun}>Chạy lại dự báo</EditBtn></span>
           </Tooltip>
         </Flex>
-        {H && H.kinds.length > 1 && <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: '8px 0 0' }}>Mốc {H.date} vừa là {H.label.toLowerCase()}, nên các mốc này trùng nhau.</Typography.Paragraph>}
+        <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: '8px 0 0' }}>Các mốc tự tính từ ngày có số cuối cùng ({dmy(TODAY)}): cuối tháng, cuối quý, cuối năm nay và {CFG.forecast.yearsAhead} năm tiếp theo; sang kỳ mới tự đổi, không cần sửa. {H && H.kinds.length > 1 ? `Mốc ${H.date} là ${H.rel.toLowerCase()} nên gộp làm một. ` : ''}Các tháng, quý còn lại xem trong bảng theo mốc bên dưới.</Typography.Paragraph>
         {detail && <Flex gap={8} wrap align="center" style={{ marginTop: 12 }}>
           <Typography.Text type="secondary">Hiện thêm mô hình:</Typography.Text>
           <Checkbox.Group value={show} onChange={setShow} options={MODELS.map(md => ({ value: md.k, label: <span style={{ color: mc[md.k] }}>{md.name}</span> }))} />
@@ -89,7 +90,7 @@ export function ForecastTab({ m }) {
       </Card>
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={16}>
-          <Card title={`Thực tế và dự báo đến ${T ? T.date : ''}`}>
+          <Card title={`Thực tế và dự báo đến ${T ? T.short.toLowerCase() + ' · ' + T.date : ''}`}>
             {f ? (
               <ResponsiveContainer width="100%" height={380}>
                 <ComposedChart data={data} margin={{ top: 8, right: 16, left: 8 }}>
@@ -112,7 +113,7 @@ export function ForecastTab({ m }) {
           </Card>
         </Col>
         <Col xs={24} xl={8}>
-          <Card title={`Dự báo ${H ? H.short.toLowerCase().startsWith('cuối') ? H.short.toLowerCase() : 'ngày ' + H.short : ''}`}>
+          <Card title={H ? `Dự báo ${H.short.toLowerCase()} · ${H.date}` : 'Dự báo'}>
             {H && (
               <>
                 <Statistic title="Trung bình (Ensemble)" value={n(H.ens)} suffix={<span style={{ fontSize: 14 }}>{pct((H.ens / f.last - 1) * 100)}</span>} />
@@ -141,7 +142,7 @@ export function ForecastTab({ m }) {
         <Table size="small" pagination={false} rowKey="k" scroll={{ x: 900 }} dataSource={tbl}
           onRow={r => ({ onClick: () => setHk(r.k), style: { cursor: 'pointer', background: r.k === hk ? 'rgba(51,140,237,.10)' : undefined } })}
           columns={[
-            { title: 'Mốc', dataIndex: 'label', render: (v, r) => <span><b>{r.date}</b><div style={{ fontSize: 12, opacity: .65 }}>{v}</div></span> },
+            { title: 'Mốc', dataIndex: 'label', render: (v, r) => <span><b>{r.date}</b> · {r.rel}<div style={{ fontSize: 12, opacity: .65 }}>{v}</div></span> },
             { title: 'Mua', key: 'b', align: 'right', render: (_, r) => <span className="num">{n(r.ens * (1 - hs))}</span> },
             { title: 'Bán', key: 's', align: 'right', render: (_, r) => <span className="num">{n(r.ens * (1 + hs))}</span> },
             { title: 'Trung bình', dataIndex: 'ens', align: 'right', render: v => <b className="num">{n(v)}</b> },

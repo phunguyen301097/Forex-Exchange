@@ -3,7 +3,8 @@ import { Card, Table, Statistic, Row, Col, Flex, Tag, Button, Select, Segmented,
 import { ExclamationCircleOutlined, WarningOutlined, CheckCircleOutlined, DownloadOutlined, EditOutlined, PlusOutlined, PlayCircleOutlined, ThunderboltOutlined, CloseCircleOutlined, MinusOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, Legend, CartesianGrid, BarChart, Bar, Cell, ComposedChart, Area, ReferenceLine } from 'recharts';
 import dayjs from 'dayjs';
-import { M, MP, L, D, N, fmt, pct, dstr, buy, sell, planAt, freeDev, srcAt, verAt, monthAvg, firstOf, S, RD, RC, dayIdx, isWk, ME, RN, QT06, endOf, actualEnd, vtgPlanEnd, fvDefault, fvPlanEnd } from '../data.js';
+import { CFG, TODAY, Y, MO, dmy, dm, at, monthLabel } from '../config.js';
+import { M, MP, L, D, N, fmt, pct, dstr, buy, sell, planAt, freeDev, srcAt, verAt, monthAvg, firstOf, S, RD, RC, dayIdx, isWk, ME, RN, QT06, endOf, actualEnd, vtgPlanEnd, fvDefault, fvPlanEnd, AUTO_FROM_S, PAR_FROM_S } from '../data.js';
 import { fcNow, useForecast } from '../fcStore.js';
 import { PageHead, DevTag, FlagTag, useStore, useSer, EditBtn, canEdit, go, logAct, ItemList, chCol, signedPct } from '../ui.jsx';
 
@@ -44,14 +45,14 @@ function RateChart({ m, data, keys, height = 300 }) {
 // Tin tức là dữ liệu mẫu cho tới khi P.ĐTTC gửi file .md (câu D1).
 const NEWS = [
   { m: 'la', t: '09:15', ti: '[Tin mẫu] Ngân hàng Trung ương Lào công bố biên độ tỷ giá tham chiếu tuần mới', tag: 'Chính sách' },
-  { m: 'mz', t: '10:40', ti: '[Tin mẫu] Banco de Moçambique giữ nguyên lãi suất điều hành sau cuộc họp tháng 12', tag: 'Lãi suất' },
+  { m: 'mz', t: '10:40', ti: '[Tin mẫu] Banco de Moçambique giữ nguyên lãi suất điều hành sau cuộc họp tháng này', tag: 'Lãi suất' },
   { m: 'bi', t: '14:05', ti: '[Tin mẫu] Burundi điều chỉnh tỷ giá chính thức, chênh lệch với thị trường tự do thu hẹp', tag: 'Tỷ giá' },
   { m: 'mm', t: '15:30', ti: '[Tin mẫu] Myanmar siết quy định chuyển ngoại tệ qua kênh không chính thức', tag: 'Quản lý ngoại hối' },
 ];
 const CHG = [{ value: 'd', label: 'Hôm trước' }, { value: 'mo', label: 'Đầu tháng' }, { value: 'y', label: 'Đầu năm' }];
 const chgRow = m => {
   const mid = m.mid[L], prevI = (() => { let i = L - 1; while (i > 0 && isWk(i)) i--; return i; })();
-  const mo0 = dayIdx(2026, 11, 1) - 1, y0 = dayIdx(2026, 0, 1) - 1; // chốt cuối tháng trước, cuối năm trước
+  const mo0 = dayIdx(Y, MO, 1) - 1, y0 = dayIdx(Y, 0, 1) - 1; // chốt cuối tháng trước, cuối năm trước
   return { d: (mid / m.mid[prevI] - 1) * 100, mo: (mid / m.mid[mo0] - 1) * 100, y: (mid / m.mid[y0] - 1) * 100 };
 };
 const firstKind = (hz, k) => hz.find(z => z.kinds.includes(k));
@@ -60,7 +61,7 @@ export function Overview() {
   const [up, setUp] = useState('d');
   const [cm, setCm] = useState('vn');
   const { fc } = useForecast();
-  const rows = M.map(m => ({ key: m.id, m, mid: m.mid[L], ...chgRow(m), pl: vtgPlanEnd(m, 11), dev: (actualEnd(m, 11) / vtgPlanEnd(m, 11) - 1) * 100, flag: m.flag[L], f: fc[m.id] }));
+  const rows = M.map(m => ({ key: m.id, m, mid: m.mid[L], ...chgRow(m), pl: vtgPlanEnd(m, MO), dev: (actualEnd(m, MO) / vtgPlanEnd(m, MO) - 1) * 100, flag: m.flag[L], f: fc[m.id] }));
   const got = rows.filter(r => r.flag === 'Tự động' || r.flag === 'Thủ công').length;
   const top = rows.reduce((a, r) => (r[up] > a[up] ? r : a), rows[0]);
   const maxDev = rows.reduce((a, r) => (Math.abs(r.dev) > Math.abs(a.dev) ? r : a), rows[0]);
@@ -82,8 +83,8 @@ export function Overview() {
           <Statistic title={<Tooltip title="Giả định D6: chỉ tính chiều tăng của giá niêm yết trung bình, chờ P.ĐTTC xác nhận">Tăng mạnh nhất · {top.m.name}</Tooltip>} value={signedPct(top[up])} styles={{ content: { color: chCol(top[up]) } }} />
           <Segmented size="small" style={{ marginTop: 8 }} value={up} onChange={setUp} options={CHG} />
         </Card></Col>
-        <Col xs={12} lg={6}><Card hoverable onClick={() => go('so-sanh')} style={{ height: '100%' }}><Statistic title={<Tooltip title="Tỷ giá trung bình mới nhất so với tỷ giá kế hoạch VTG cuối tháng 12">Lệch kế hoạch lớn nhất · {maxDev.m.name}</Tooltip>} value={signedPct(maxDev.dev)} />
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>So kế hoạch cuối tháng 12</Typography.Text></Card></Col>
+        <Col xs={12} lg={6}><Card hoverable onClick={() => go('so-sanh')} style={{ height: '100%' }}><Statistic title={<Tooltip title={`Tỷ giá trung bình mới nhất so với tỷ giá kế hoạch VTG cuối ${monthLabel(MO).toLowerCase()}`}>Lệch kế hoạch lớn nhất · {maxDev.m.name}</Tooltip>} value={signedPct(maxDev.dev)} />
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>So kế hoạch cuối {monthLabel(MO).toLowerCase()}</Typography.Text></Card></Col>
         <Col xs={12} lg={6}><Card style={{ height: '100%' }}><Statistic title="Tin tức trong ngày" value={NEWS.length} suffix="tin" />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>Dữ liệu mẫu, chờ file .md (D1)</Typography.Text></Card></Col>
       </Row>
@@ -123,10 +124,11 @@ export function Overview() {
             <Table size="small" pagination={false} scroll={{ x: 560 }} dataSource={rows} rowClassName={() => 'clickable-row'} onRow={r => ({ onClick: () => go('du-bao/' + r.m.id) })} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: m => <b>{m.name}</b> },
               { title: 'Hôm nay', dataIndex: 'mid', align: 'right', render: (v, r) => <span className="num">{fmt(v, r.m.dec)}</span> },
-              fcCol(hM, 'Đến cuối tháng'), fcCol(hQ, 'Đến cuối quý'), fcCol(hY, 'Đến cuối năm'),
+              ...[[hM, 'tháng'], [hQ, 'quý'], [hY, 'năm']].filter(([h]) => h).reduce((a, [h, w]) => { const o = a.find(x => x.h.k === h.k); if (o) o.w.push(w); else a.push({ h, w: [w] }); return a; }, [])
+                .map(({ h, w }) => fcCol(h, 'Đến cuối ' + w.join(', ') + (w.includes('năm') ? ' nay' : ' này'))),
             ]} />
             <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: '8px 0 0' }}>
-              {same ? `Tháng 12 nên cuối tháng, cuối quý và cuối năm cùng là ${hM.date}. ` : ''}Số Ensemble trên dữ liệu mẫu; dải tin cậy, các mốc xa hơn và file Excel ở trang Dự báo.
+              {same ? `Cuối tháng, cuối quý và cuối năm nay cùng là ${hM.date} nên gộp một cột. ` : ''}Số Ensemble trên dữ liệu mẫu; dải tin cậy, các mốc xa hơn và file Excel ở trang Dự báo.
             </Typography.Paragraph>
           </Card>
         </Col>
@@ -181,12 +183,12 @@ export function ReportTab({ m }) {
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Hôm nay so kế hoạch tháng" value={pct(planDev)} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title="So cùng kỳ năm trước" value={pct(yoy)} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Cùng kỳ năm trước" value={fmt(m.mid[L - 365], m.dec)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="Kế hoạch tháng 12" value={fmt(planAt(m, L), m.dec)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title={`Kế hoạch ${monthLabel(MO).toLowerCase()}`} value={fmt(planAt(m, L), m.dec)} /></Card></Col>
       </Row>
       <Card title="Thực tế, kế hoạch và cùng kỳ năm trước" extra={step > 1 && <Typography.Text type="secondary">Hiển thị mỗi {step} ngày một điểm</Typography.Text>} style={{ marginBottom: 16 }}>
         {shown.length ? <RateChart m={m} data={data} keys={shown} height={340} /> : <Empty description="Chọn ít nhất một chuỗi" />}
       </Card>
-      <Card title="Bảng số liệu theo ngày" extra={<Typography.Text type="secondary">{m.id === 'vn' ? 'Trước 06/12/2026 là số lịch sử của MB Bank · ' : ''}Cuối tuần, ngày lễ lấy tỷ giá ngày công bố gần nhất trước đó (QT06)</Typography.Text>}>
+      <Card title="Bảng số liệu theo ngày" extra={<Typography.Text type="secondary">{m.id === 'vn' ? `Trước ${AUTO_FROM_S} là số lịch sử của MB Bank · ` : ''}Cuối tuần, ngày lễ lấy tỷ giá ngày công bố gần nhất trước đó (QT06)</Typography.Text>}>
         <Alert type="info" showIcon style={{ marginBottom: 12 }} title={QT06} />
         <Table size="small" dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 1100 }} columns={[
           { title: 'Ngày', dataIndex: 'd' },
@@ -208,13 +210,14 @@ export function ReportTab({ m }) {
 /* ---------------- So sánh kế hoạch ---------------- */
 // Theo đề xuất P.ĐTTC: so tỷ giá trung bình thực tế cuối tháng (tháng đang chạy lấy số mới nhất) với tỷ giá kế hoạch cuối tháng,
 // cho cả kế hoạch VTG và kế hoạch phần mềm dự báo (số dự báo đã chốt thành phiên bản).
-const MONTHS = [...Array(12)].map((_, i) => ({ value: i, label: 'Tháng ' + (i + 1) + '/2026' + (i === 11 ? ' (đến 11/12)' : '') }));
+// các tháng từ đầu năm đến tháng hiện tại; tháng đang chạy ghi đến ngày có số cuối
+const MONTHS = [...Array(MO + 1)].map((_, i) => ({ value: i, label: monthLabel(i) + (i === MO ? ` (đến ${dm(TODAY)})` : '') }));
 const devOf = (a, p) => (p ? (a / p - 1) * 100 : null);
 export function Compare() {
   const c = useSer();
   const { role, bump } = useStore();
   const { message, modal } = AntApp.useApp();
-  const [mo, setMo] = useState(11);
+  const [mo, setMo] = useState(MO);
   const [vno, setVno] = useState(null);
   const [heatBy, setHeatBy] = useState('vtg');
   const vers = MP.vn.fv.filter(v => v.vals[mo] != null && v.at <= D[Math.min(L, endOf(mo))]);
@@ -222,7 +225,7 @@ export function Compare() {
   const vSel = vno && vers.some(v => v.v === vno) ? vno : defV && defV.v;
   const rows = M.map(m => {
     const pl = vtgPlanEnd(m, mo), fp = fvPlanEnd(m, mo, vSel), act = actualEnd(m, mo);
-    return { key: m.id, m, pl, v: verAt(m, new Date(2026, mo, 1)).v, fp: fp && fp.val, act, dev: devOf(act, pl), devF: fp ? devOf(act, fp.val) : null };
+    return { key: m.id, m, pl, v: verAt(m, new Date(Y, mo, 1)).v, fp: fp && fp.val, act, dev: devOf(act, pl), devF: fp ? devOf(act, fp.val) : null };
   });
   const heat = M.map(m => ({ key: m.id, m, ...Object.fromEntries([...Array(12)].map((_, k) => { const p = heatBy === 'vtg' ? vtgPlanEnd(m, k) : fvPlanEnd(m, k)?.val; return [k, devOf(actualEnd(m, k), p)]; })) }));
   const hc = v => { if (v == null) return undefined; const a = Math.abs(v); return a >= S.thr.planBad ? 'rgba(236,70,71,.28)' : a >= S.thr.planWarn ? 'rgba(242,166,0,.28)' : 'rgba(0,138,23,.14)'; };
@@ -234,7 +237,7 @@ export function Compare() {
     onOk: () => {
       const nv = MP.vn.fv[MP.vn.fv.length - 1].v + 1;
       M.forEach(m => {
-        const vals = {}; fcNow(m.id).hz.filter(z => z.kinds.includes('month')).forEach(z => { const d = new Date(z.t); if (d.getFullYear() === 2026) vals[d.getMonth()] = z.ens; });
+        const vals = {}; fcNow(m.id).hz.filter(z => z.kinds.includes('month')).forEach(z => { const d = new Date(z.t); if (d.getFullYear() === Y) vals[d.getMonth()] = z.ens; });
         m.fv.push({ v: nv, at: D[L], by: ME[role], how: 'Chốt tay', vals });
       });
       logAct(ME[role], 'Kế hoạch', `Chốt kế hoạch phần mềm dự báo phiên bản v${nv} cho 9 thị trường`);
@@ -283,7 +286,7 @@ export function Compare() {
       </Row>
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} xl={16}>
-          <Card title="Bảng lệch theo tháng năm 2026 (%)" extra={<Segmented size="small" value={heatBy} onChange={setHeatBy} options={[{ value: 'vtg', label: 'So KH VTG' }, { value: 'fc', label: 'So KH dự báo' }]} />}>
+          <Card title={`Bảng lệch theo tháng năm ${Y} (%)`} extra={<Segmented size="small" value={heatBy} onChange={setHeatBy} options={[{ value: 'vtg', label: 'So KH VTG' }, { value: 'fc', label: 'So KH dự báo' }]} />}>
             <Table className="heat" size="small" pagination={false} dataSource={heat} scroll={{ x: 900 }} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: m => m.name, fixed: 'left', width: 120 },
               ...[...Array(12)].map((_, k) => ({ title: 'T' + (k + 1), dataIndex: k, align: 'center', onCell: r => ({ style: { background: hc(r[k]) } }), render: v => <span className="num">{v == null ? '–' : fmt(v, 1)}</span> })),
@@ -315,10 +318,10 @@ export function Plan() {
   const [form] = Form.useForm();
   const m = MP[mid];
   const cur = verAt(m, D[L]);
-  const data = [...Array(12)].map((_, mo) => ({ key: mo, mo, ...Object.fromEntries(m.ver.map(v => ['v' + v.v, v.vals[mo]])), eff: verAt(m, new Date(2026, mo, 1)).v }));
+  const data = [...Array(12)].map((_, mo) => ({ key: mo, mo, ...Object.fromEntries(m.ver.map(v => ['v' + v.v, v.vals[mo]])), eff: verAt(m, new Date(Y, mo, 1)).v }));
   const fz = fcNow(mid).hz, sug1 = fz[0], sugY = fz.filter(q => q.kinds.includes('year'))[1] || fz[fz.length - 1];
   const save = draft => form.validateFields().then(v => {
-    const eff = v.eff.toDate(), fromMo = eff.getFullYear() > 2026 ? 12 : eff.getMonth();
+    const eff = v.eff.toDate(), fromMo = eff.getFullYear() > Y ? 12 : eff.getMonth();
     const vals = cur.vals.map((x, mo) => (mo >= fromMo ? x * (1 + v.adj / 100) : x));
     const nv = (m.ver[m.ver.length - 1].v) + 1;
     m.ver.push({ v: nv, eff, by: ME[role], note: v.note, vals, draft });
@@ -346,14 +349,14 @@ export function Plan() {
             }))} />
           </Card>
           <Card title="Gợi ý từ dự báo" style={{ marginTop: 16 }}>
-            <Statistic title={`Dự báo ${sug1.date}`} value={fmt(sug1.ens, m.dec)} />
+            <Statistic title={`Dự báo ${sug1.short.toLowerCase()} · ${sug1.date}`} value={fmt(sug1.ens, m.dec)} />
             <Statistic style={{ marginTop: 8 }} title={`Dự báo ${sugY.short.toLowerCase()}, gợi ý nháp kế hoạch năm sau`} value={fmt(sugY.ens, m.dec)} />
             <Typography.Text type="secondary">Dải 80%: {fmt(sugY.lo80, m.dec)} – {fmt(sugY.hi80, m.dec)}</Typography.Text>
             <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>Chỉ để tham khảo khi lập kế hoạch năm sau (TN12). Chuyên viên quyết định số chính thức, hệ thống không tự áp dụng. <a onClick={() => go('du-bao/' + m.id)}>Xem các mô hình</a></Typography.Paragraph>
           </Card>
         </Col>
         <Col xs={24} lg={16}>
-          <Card title={`Kế hoạch năm 2026 · USD/${m.cur}`}>
+          <Card title={`Kế hoạch năm ${Y} · USD/${m.cur}`}>
             <Table size="small" pagination={false} dataSource={data} scroll={{ x: 500 }} columns={[
               { title: 'Tháng', dataIndex: 'mo', render: v => 'Tháng ' + (v + 1) },
               ...m.ver.map(v => ({ title: <span>v{v.v}{v.draft ? ' (nháp)' : ''}</span>, dataIndex: 'v' + v.v, align: 'right', render: (x, r) => <span className="num" style={{ fontWeight: r.eff === v.v ? 700 : 400, opacity: r.eff === v.v || v.draft ? 1 : .55 }}>{fmt(x, m.dec)}</span> })),
@@ -364,7 +367,7 @@ export function Plan() {
       </Row>
       <Modal open={open} onCancel={() => setOpen(false)} title={'Phiên bản kế hoạch mới · ' + m.name} destroyOnHidden
         footer={[<Button key="c" onClick={() => setOpen(false)}>Huỷ</Button>, <Button key="d" onClick={() => save(true)}>Lưu nháp</Button>, <Button key="s" type="primary" onClick={() => save(false)}>Ban hành</Button>]}>
-        <Form form={form} layout="vertical" initialValues={{ eff: dayjs('2027-01-01'), adj: 0 }}>
+        <Form form={form} layout="vertical" initialValues={{ eff: dayjs(new Date(Y + 1, 0, 1)), adj: 0 }}>
           <Form.Item name="eff" label="Ngày hiệu lực" rules={[{ required: true }]}><DatePicker picker="month" format="MM/YYYY" style={{ width: '100%' }} /></Form.Item>
           <Form.Item name="adj" label="Điều chỉnh so với bản đang áp dụng (%) cho các tháng từ ngày hiệu lực"><InputNumber step={0.5} style={{ width: '100%' }} /></Form.Item>
           <Form.Item name="note" label="Lý do điều chỉnh" rules={[{ required: true, message: 'Cần ghi lý do để lưu vết' }]}><Input.TextArea rows={2} /></Form.Item>
@@ -388,15 +391,15 @@ export function Alerts() {
     const { m, free } = entry, who = ME[role];
     if (free) {
       const old = m.frMissing ? null : m.fr[L]; m.fr[L] = v.v; m.frMissing = false;
-      S.log.unshift({ k: Date.now(), t: '11/12/2026 ' + new Date().toTimeString().slice(0, 5), u: who, m: m.name + ' · tự do', o: old == null ? '–' : fmt(old, m.dec), n: fmt(v.v, m.dec), w: v.why });
+      S.log.unshift({ k: Date.now(), t: at(TODAY, new Date().toTimeString().slice(0, 5)), u: who, m: m.name + ' · tự do', o: old == null ? '–' : fmt(old, m.dec), n: fmt(v.v, m.dec), w: v.why });
       S.alerts.forEach(a => { if (a.m === m.id && a.act === 'Nhập tay') a.open = false; });
     } else {
       const o = `${fmt(buy(m, L), m.dec)} / ${fmt(sell(m, L), m.dec)}`;
       m.ovr[L] = { b: v.b, s: v.s }; m.mid[L] = (v.b + v.s) / 2; m.flag[L] = 'Thủ công';
-      S.log.unshift({ k: Date.now(), t: '11/12/2026 ' + new Date().toTimeString().slice(0, 5), u: who, m: m.name + ' · niêm yết', o, n: `${fmt(v.b, m.dec)} / ${fmt(v.s, m.dec)}`, w: v.why });
+      S.log.unshift({ k: Date.now(), t: at(TODAY, new Date().toTimeString().slice(0, 5)), u: who, m: m.name + ' · niêm yết', o, n: `${fmt(v.b, m.dec)} / ${fmt(v.s, m.dec)}`, w: v.why });
       S.alerts.forEach(a => { if (a.m === m.id && a.act === 'Nhập bù') a.open = false; });
     }
-    logAct(who, 'Sửa số liệu', `Nhập tay ${free ? 'giá tự do' : 'tỷ giá niêm yết'} ${m.name} ngày 11/12/2026`);
+    logAct(who, 'Sửa số liệu', `Nhập tay ${free ? 'giá tự do' : 'tỷ giá niêm yết'} ${m.name} ngày ${dmy(TODAY)}`);
     message.success('Đã lưu và đóng cảnh báo liên quan'); setEntry(null); bump();
   });
   const act = a => (a.act === 'Nhập bù' ? openEntry(MP[a.m], false) : a.act === 'Nhập tay' ? openEntry(MP[a.m], true) : go('bieu-do/' + a.m));
@@ -421,7 +424,7 @@ export function Alerts() {
           </Card>
         </Col>
         <Col xs={24} xl={11}>
-          <Card title="Bảng nhập tay hằng ngày (ĐX1)" extra={<Typography.Text type="secondary">Ngày 11/12/2026</Typography.Text>}>
+          <Card title="Bảng nhập tay hằng ngày (ĐX1)" extra={<Typography.Text type="secondary">Ngày {dmy(TODAY)}</Typography.Text>}>
             <Table size="small" pagination={false} dataSource={daily} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: (m, r) => <span>{m.name}<span style={{ opacity: .6 }}>{r.free ? ' · tự do' : ' · niêm yết'}</span></span> },
               { title: 'Hôm nay', dataIndex: 'st', render: f => <FlagTag f={f} /> },
@@ -437,7 +440,7 @@ export function Alerts() {
         ]} />
       </Card>
       <Modal open={!!entry} onCancel={() => setEntry(null)} onOk={save} okText="Lưu" cancelText="Huỷ" destroyOnHidden
-        title={entry ? `Nhập tay ${entry.free ? 'giá tự do' : 'tỷ giá niêm yết'} · ${entry.m.name} · 11/12/2026` : ''}>
+        title={entry ? `Nhập tay ${entry.free ? 'giá tự do' : 'tỷ giá niêm yết'} · ${entry.m.name} · ${dmy(TODAY)}` : ''}>
         {entry && <Form form={form} layout="vertical">
           {entry.free
             ? <Form.Item name="v" label={`Giá tự do (${entry.m.cur} cho 1 USD)`} rules={[{ required: true }]}><InputNumber style={{ width: '100%' }} min={0} /></Form.Item>
@@ -446,7 +449,7 @@ export function Alerts() {
               <Form.Item name="s" label="Bán" rules={[{ required: true }]} style={{ flex: 1 }}><InputNumber style={{ width: '100%' }} min={0} /></Form.Item>
             </Flex>}
           <Form.Item name="why" label="Nguồn và lý do" rules={[{ required: true, message: 'Cần ghi nguồn lấy số' }]}><Input.TextArea rows={2} placeholder={entry.free ? 'Ví dụ: số từ trang khảo sát giá chợ lúc 15:30' : 'Ví dụ: trang Unibank lỗi, lấy số trên ảnh bảng giá tại quầy'} /></Form.Item>
-          <Typography.Text type="secondary">Số gợi ý sẵn là số ngày 10/12/2026. Hệ thống lưu người sửa, số cũ và số mới.</Typography.Text>
+          <Typography.Text type="secondary">Số gợi ý sẵn là số ngày {dmy(D[L - 1])}. Hệ thống lưu người sửa, số cũ và số mới.</Typography.Text>
         </Form>}
       </Modal>
     </>
@@ -461,7 +464,7 @@ export function Recon() {
   const mism = []; M.forEach(m => RC.cells[m.id].forEach((s, j) => { if (s === 'x') mism.push({ m, d: dstr(D[RD[j]]) }); }));
   return (
     <>
-      <PageHead title="Đối chiếu chạy song song" tn="ĐX2" desc="So số bot lấy với số chuyên viên nhập tay trong giai đoạn chạy song song 01–11/12/2026. Khớp khi lệch dưới 0,01%." />
+      <PageHead title="Đối chiếu chạy song song" tn="ĐX2" desc={`So số bot lấy với số chuyên viên nhập tay trong giai đoạn chạy song song ${PAR_FROM_S} – ${dmy(TODAY)}. Khớp khi lệch dưới ${fmt(S.thr.match, 2)}%.`} />
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={8}><Card><Statistic title="Tỷ lệ khớp" value={RC.rate} precision={1} suffix="%" styles={{ content: { color: RC.rate >= 95 ? '#389e0d' : '#cf1322' } }} /></Card></Col>
         <Col xs={8}><Card><Statistic title="Ô lệch" value={x} /></Card></Col>
@@ -476,7 +479,7 @@ export function Recon() {
           title={`Đạt ${fmt(RC.rate, 1)}%, trên mức 95% đề xuất để go-live (giả định, chờ P.ĐTTC chốt).`}
           description={<ul style={{ margin: 0, paddingLeft: 18 }}>
             {mism.map((r, k) => <li key={k}>{r.m.name} {r.d}: {r.m.id === 'mm' ? 'bot lấy giá trung bình, chuyên viên ghi giá bán; cần thống nhất quy tắc một giá.' : 'chênh do làm tròn khác nhau, cần chốt số chữ số thập phân.'}</li>)}
-            <li>Haiti 11/12: chưa có số vì trang Unibank lỗi, chờ nhập bù.</li>
+            <li>Haiti {dm(TODAY)}: chưa có số vì trang Unibank lỗi, chờ nhập bù.</li>
           </ul>} />
       </Card>
     </>

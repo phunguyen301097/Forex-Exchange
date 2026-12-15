@@ -5,21 +5,42 @@
 export const SPY = 252; // số phiên một năm
 export const US = { i: 0.04, pi: 0.028 }; // giả định lãi suất và lạm phát USD (mẫu)
 // Mốc dự báo theo lịch (đề xuất P.ĐTTC): cuối các tháng còn lại trong năm, cuối các quý còn lại,
-// cuối năm nay và cuối 4 năm tiếp theo. Mốc trùng ngày (ví dụ tháng 12) gộp làm một.
+// cuối năm nay và cuối N năm tiếp theo (N lấy từ cấu hình). Mọi mốc tính từ ngày có số cuối cùng,
+// nên sang năm mới không phải sửa mã. Mốc trùng ngày (ví dụ tháng 12) gộp làm một.
 const QN = ['I', 'II', 'III', 'IV'];
 const pad = n => String(n).padStart(2, '0');
 export const dmy = t => { const d = new Date(t); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear(); };
 // số phiên (thứ Hai–thứ Sáu) từ ngày a đến ngày b; mốc rơi vào cuối tuần thì lấy phiên gần nhất trước đó (QT06)
 export function sessionsTo(a, b) { const d = new Date(a); let k = 0; while (true) { d.setDate(d.getDate() + 1); if (d.getTime() > b) break; const w = d.getDay(); if (w !== 0 && w !== 6) k++; } return k; }
+const relMonth = j => (j === 0 ? 'tháng này' : j === 1 ? 'tháng sau' : '+' + j + ' tháng');
+const relQuarter = j => (j === 0 ? 'quý này' : j === 1 ? 'quý sau' : '+' + j + ' quý');
+const relYear = j => (j === 0 ? 'năm nay' : j === 1 ? 'năm sau' : '+' + j + ' năm');
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 export function calHorizons(lastMs, years = 4) {
-  const last = new Date(lastMs), y = last.getFullYear(), out = new Map();
-  const add = (dt, kind, txt) => { if (dt.getTime() <= lastMs) return; const k = dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()); const o = out.get(k) || { k, t: dt.getTime(), kinds: [], parts: [] }; o.kinds.push(kind); o.parts.push(txt); out.set(k, o); };
-  for (let mo = last.getMonth(); mo < 12; mo++) add(new Date(y, mo + 1, 0), 'month', 'cuối tháng ' + (mo + 1) + '/' + y);
-  for (let q = 0; q < 4; q++) add(new Date(y, q * 3 + 3, 0), 'quarter', 'cuối quý ' + QN[q] + '/' + y);
-  for (let j = 0; j <= years; j++) add(new Date(y + j, 12, 0), 'year', 'cuối năm ' + (y + j));
+  const last = new Date(lastMs), y = last.getFullYear(), m0 = last.getMonth(), q0 = Math.floor(m0 / 3), out = new Map();
+  const add = (dt, kind, j, abs) => {
+    if (dt.getTime() <= lastMs) return;
+    const k = dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate());
+    const o = out.get(k) || { k, t: dt.getTime(), kinds: [], parts: [], rels: {}, offs: {} };
+    o.kinds.push(kind); o.parts.push(abs); o.offs[kind] = j;
+    o.rels[kind] = 'cuối ' + (kind === 'month' ? relMonth(j) : kind === 'quarter' ? relQuarter(j) : relYear(j));
+    out.set(k, o);
+  };
+  for (let mo = m0; mo < 12; mo++) add(new Date(y, mo + 1, 0), 'month', mo - m0, 'cuối tháng ' + (mo + 1) + '/' + y);
+  for (let q = q0; q < 4; q++) add(new Date(y, q * 3 + 3, 0), 'quarter', q - q0, 'cuối quý ' + QN[q] + '/' + y);
+  for (let j = 0; j <= years; j++) add(new Date(y + j, 12, 0), 'year', j, 'cuối năm ' + (y + j));
   return [...out.values()].sort((a, b) => a.t - b.t).map(o => {
-    const txt = o.parts.join(' · ');
-    return { k: o.k, t: o.t, kinds: o.kinds, h: Math.max(1, sessionsTo(lastMs, o.t)), date: dmy(o.t), label: txt.charAt(0).toUpperCase() + txt.slice(1), short: o.kinds.includes('year') && !o.kinds.includes('month') ? 'Cuối năm ' + new Date(o.t).getFullYear() : dmy(o.t) };
+    // tên ngắn theo kỳ lớn nhất: năm > quý > tháng (tháng 12 thì là "Cuối năm nay")
+    const main = o.kinds.includes('year') ? 'year' : o.kinds.includes('quarter') ? 'quarter' : 'month';
+    const kinds = ['month', 'quarter', 'year'].filter(x => o.kinds.includes(x));
+    return {
+      k: o.k, t: o.t, kinds: o.kinds, offs: o.offs, h: Math.max(1, sessionsTo(lastMs, o.t)), date: dmy(o.t),
+      label: cap(o.parts.join(' · ')), // tên đầy đủ theo lịch, ví dụ "Cuối tháng 12/2026 · cuối quý IV/2026 · cuối năm 2026"
+      rel: cap(kinds.map(x => o.rels[x]).join(' · ')), // tên tương đối, ví dụ "Cuối tháng này · cuối quý này · cuối năm nay"
+      short: cap(o.rels[main]), // tên trên nút chọn, ví dụ "Cuối năm nay", "Cuối năm sau", "Cuối +2 năm"
+      // mốc hiện trên nút chọn: cuối tháng này, cuối quý này, cuối các năm; các tháng, quý còn lại xem trong bảng
+      pick: o.offs.month === 0 || o.offs.quarter === 0 || o.kinds.includes('year'),
+    };
   });
 }
 export const MODELS = [
@@ -134,7 +155,7 @@ function backtest(y, m, h) {
 export function runForecast(input) {
   const t0 = (typeof performance !== 'undefined' ? performance : Date).now();
   const y = input.vals.map(Math.log), T = y.length - 1, m = { i: input.i, pi: input.pi };
-  const last = input.dates[T], HZ = calHorizons(last);
+  const last = input.dates[T], HZ = calHorizons(last, input.years);
   const fs = {}; MODELS.forEach(md => { fs[md.k] = FIT[md.k](y, T, m); });
   const hz = HZ.map(H => {
     const bt = backtest(y, m, H.h), st = bt.stat, rm = {}; MODELS.forEach(md => { rm[md.k] = st[md.k] ? st[md.k].rmse : null; });

@@ -4,17 +4,18 @@ import viVN from 'antd/locale/vi_VN';
 import {
   DashboardOutlined, FundOutlined, LineChartOutlined, BarChartOutlined, CalendarOutlined, RiseOutlined, BellOutlined,
   DiffOutlined, ApiOutlined, FileTextOutlined, ScheduleOutlined, AlertOutlined, TeamOutlined, FileSearchOutlined, DatabaseOutlined,
-  SunOutlined, MoonOutlined, ExperimentOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined,
+  SunOutlined, MoonOutlined, ExperimentOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined, ControlOutlined,
 } from '@ant-design/icons';
 import { Ctx, go } from './ui.jsx';
-import { RN, ME, S } from './data.js';
+import { RN, ME, S, WD } from './data.js';
+import { CFG, TODAY, dmy } from './config.js';
 import { Overview, Compare, Plan, Alerts, Recon } from './pages/biz.jsx';
 import ChartPage from './pages/chart.jsx';
 import { ReportPage, ForecastPage } from './pages/mpages.jsx';
 import { isMktPage } from './pages/mhead.jsx';
 import Board from './pages/board.jsx';
 import LiveSources from './pages/livesrc.jsx';
-import { AdminDash, Sources, Schedule, Thresholds, Users, Audit, History } from './pages/admin.jsx';
+import { AdminDash, Sources, Schedule, Thresholds, Params, Users, Audit, History } from './pages/admin.jsx';
 
 const BIZ = [
   { key: 'tong-quan', icon: <DashboardOutlined />, label: 'Tổng quan', el: Overview },
@@ -40,6 +41,7 @@ const ADM = [
   { key: 'qt-nguon', icon: <ApiOutlined />, label: 'Nguồn và bot', el: Sources },
   { key: 'qt-lich', icon: <ScheduleOutlined />, label: 'Lịch chạy và ngày nghỉ', el: Schedule },
   { key: 'qt-nguong', icon: <AlertOutlined />, label: 'Ngưỡng cảnh báo', el: Thresholds },
+  { key: 'qt-tham-so', icon: <ControlOutlined />, label: 'Tham số hệ thống', el: Params },
   { key: 'qt-nguoi-dung', icon: <TeamOutlined />, label: 'Người dùng và quyền', el: Users },
   { key: 'qt-nhat-ky', icon: <FileSearchOutlined />, label: 'Nhật ký thao tác', el: Audit },
   { key: 'qt-du-lieu', icon: <DatabaseOutlined />, label: 'Dữ liệu lịch sử', el: History },
@@ -114,7 +116,7 @@ function Frame({ collapsed, setCollapsed }) {
                   ) : (
                     <Tag icon={<LockOutlined />} variant="filled">Khu Quản trị chỉ dành cho vai trò Quản trị</Tag>
                   )}
-                  <Typography.Text type="secondary">Thứ Sáu, 11/12/2026 (ngày giả định)</Typography.Text>
+                  <Typography.Text type="secondary">{WD[TODAY.getDay()]}, {dmy(TODAY)}{CFG.asOfIsDemo ? ' (ngày của dữ liệu mẫu)' : ''}</Typography.Text>
                 </Flex>
                 <Flex align="center" gap={10} wrap>
                   <Select value={role} onChange={setRole} style={{ width: 210 }} options={Object.entries(RN).map(([value, label]) => ({ value, label: 'Vai trò: ' + label }))} />
