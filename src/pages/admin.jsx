@@ -129,7 +129,7 @@ export function Schedule() {
   const hol = [...S.holidays].sort((a, b) => a.d.localeCompare(b.d));
   return (
     <>
-      <PageHead title="Lịch chạy và ngày nghỉ" tn="TN14.2" desc="Bot chạy thứ Hai đến thứ Sáu theo giờ địa phương của từng thị trường. Ngày nghỉ lễ bot không chạy, ngày đó giữ số ngày trước và ghi là không niêm yết." />
+      <PageHead title="Lịch chạy và ngày nghỉ" tn="TN14.2" desc="Bot chạy thứ Hai đến thứ Sáu theo giờ địa phương của từng thị trường. Cuối tuần và ngày nghỉ lễ của nước sở tại bot không chạy; ngày đó lấy bằng tỷ giá của ngày công bố gần nhất trước đó và ghi là không niêm yết (QT06, theo quy ước tỷ giá hạch toán của P.TCKT)." />
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={14}>
           <Card title="Lịch chạy theo nguồn">
