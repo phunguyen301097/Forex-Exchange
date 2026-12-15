@@ -1,6 +1,8 @@
 // Quy tắc nghiệp vụ của tỷ giá: số nào thắng khi bot và người cùng ghi, khoảng dữ liệu tải ban đầu, sự kiện miền.
 import type { RateFlag, RateKind } from '../../../../shared/contracts/catalog.js';
 import type { SystemParams } from '../../../../shared/contracts/settings.js';
+import type { GroupedRates } from '../../../../shared/contracts/rates.js';
+export type { RateTuple, GroupedRates } from '../../../../shared/contracts/rates.js';
 
 export interface RateKey { market_id: string; kind: RateKind; d: string }
 export interface Quote { buy: number; sell: number; mid: number }
@@ -18,8 +20,6 @@ export function windows(params: Pick<SystemParams, 'historyYears' | 'bootYears'>
   return { start: `${y - hy + 1}-01-01`, bootFrom: `${y - by + 1}-01-01` };
 }
 
-export type RateTuple = [d: string, buy: number | null, sell: number | null, mid: number, flag: RateFlag, source: string];
-export type GroupedRates = Record<string, { listed: RateTuple[]; free: RateTuple[] }>;
 export function groupRates(rows: { market_id: string; kind: RateKind; d: string; buy: number | null; sell: number | null; mid: number; flag: RateFlag; source: string }[]): GroupedRates {
   const R: GroupedRates = {};
   for (const r of rows) (R[r.market_id] ||= { listed: [], free: [] })[r.kind].push([r.d, r.buy, r.sell, r.mid, r.flag, r.source]);

@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { KIND_LABEL, type HolidayRow, type Market } from '../../../shared/contracts/catalog.js';
 import type { Settings } from '../../../shared/contracts/settings.js';
 import { deviation, MANUAL_CONFIRM_RATIO, type RateEvent, type RatesModule } from '../rates/index.js';
+import type { ParallelCell, ParallelView } from '../../../shared/contracts/parallel.js';
 
 class EditRepository {
   constructor(private readonly db: Executor) {}
@@ -72,7 +73,7 @@ export function createManualEntryModule(deps: {
   }
 
   /** Query: đối chiếu chạy song song (ĐX2), số bot đọc được so với số chuyên viên nhập song song. */
-  async function parallel() {
+  async function parallel(): Promise<ParallelView> {
     const { params, thr } = await deps.settings();
     const from = params.parallelFrom;
     if (!from) return { from: null, days: [], cells: {}, match: thr.match };
@@ -87,8 +88,8 @@ export function createManualEntryModule(deps: {
     const key = (a: string, b: string) => a + '|' + b;
     const B = new Map([...auto.map(r => [key(r.market_id, r.d), r.mid] as const), ...bot.map(r => [key(r.market_id, r.d), r.mid] as const)]);
     const H = new Map(man.map(r => [key(r.market_id, r.d), r]));
-    const cells: Record<string, unknown[]> = {};
-    for (const m of markets) cells[m.id] = days.map(d => {
+    const cells: ParallelView['cells'] = {};
+    for (const m of markets) cells[m.id] = days.map((d): ParallelCell => {
       if (!isWorkday(holidays, m.id, d)) return { s: 'off' };
       const b = B.get(key(m.id, d)), h = H.get(key(m.id, d));
       if (b == null || !h) return { s: 'm', bot: b ?? null, man: h?.mid ?? null };

@@ -7,7 +7,7 @@
     "dev": "node --import tsx --env-file-if-exists=.env server/dev.ts & vite",
     "dev:api": "node --import tsx --env-file-if-exists=.env server/dev.ts",
     "build:server": "tsc -p tsconfig.server.json && node scripts/copy-migrations.mjs",
-    "typecheck": "tsc -p tsconfig.test.json",
+    "typecheck": "tsc -p tsconfig.test.json && tsc -p tsconfig.app.json",
     "build": "npm run build:server && vite build",
     "test": "PGLITE_DIR=memory node --import tsx --test --test-concurrency=1 test/*.test.js test/unit/*.test.ts",
     "test:pg": "node --import tsx --test --test-concurrency=1 test/*.test.js test/unit/*.test.ts",

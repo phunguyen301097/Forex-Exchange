@@ -8,7 +8,7 @@ import { route, type CurrentUser } from '../../kernel/http/router.js';
 import { addDaysYmd, isWeekendYmd, localDate, VN_TZ } from '../../kernel/time.js';
 import type { Market } from '../../../shared/contracts/catalog.js';
 import type { Settings } from '../../../shared/contracts/settings.js';
-import { runForecast } from '../../../shared/forecast/engine.js';
+import { runForecast } from '../../../shared/forecast/index.js';
 
 type Vals = Record<string, Record<string, number>>;
 
