@@ -8,6 +8,10 @@ const FIXED = {
   bdm: 'https://www.bancomoc.mz/pt/',
   digi: 'http://cacerts.digicert.com/DigiCertGlobalG2TLSRSASHA2562020CA1-1.crt',
   nmb: 'https://www.nmbbank.co.tz/',
+  nmbr: 'https://www.nmbbank.co.tz/treasury/foreign-exchange/nmb-daily-exchange-rates',
+  bdmapi: 'https://www.bancomoc.mz/bmapi/exchangerates',
+  brbprev: 'https://www.brb.bi/node/4289',
+  brbrob: 'https://www.brb.bi/robots.txt', bdmrob: 'https://www.bancomoc.mz/robots.txt', nmbrob: 'https://www.nmbbank.co.tz/robots.txt',
 };
 async function get(u) {
   try { const r = await fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(12000) }); return { s: r.status, t: await r.text(), h: Object.fromEntries(r.headers) }; }
@@ -36,6 +40,15 @@ export default async function handler(req, res) {
     const pem = x.toString();
     const h = await getCa(FIXED.nmb, [...tls.rootCertificates, pem]);
     out = { cert: { s: r.status, subject: x.subject, issuer: x.issuer, validTo: x.validTo, fp: x.fingerprint256 }, page: { s: h.s, e: h.e, loc: h.loc, len: h.t.length, hits: around(h.t, /USD|exchange|forex|rate/i, 200, 15), links: [...new Set([...h.t.matchAll(/href="([^"]+)"/g)].map(m => m[1]).filter(x => /forex|exchange|rate|fx/i.test(x)))].slice(0, 30) } };
+  }
+  else if (q === 'bdmapi') { const r = await get(FIXED.bdmapi); out = { s: r.s, e: r.e, ct: r.h?.['content-type'], body: r.t.slice(0, 4000) }; }
+  else if (q === 'brbprev') { const r = await get(FIXED.brbprev); const i = r.t.search(/USD/); out = { s: r.s, pdf: [...r.t.matchAll(/href="([^"]+)"/g)].map(m => m[1]).filter(h => /pdf|files/i.test(h)), around: around(r.t, /USD|Cours de change du/i, 300, 6) }; }
+  else if (q === 'rob') { for (const k of ['brbrob', 'bdmrob', 'nmbrob']) { const r = await get(FIXED[k]); out[k] = { s: r.s, t: r.t.slice(0, 1500) }; } }
+  else if (q === 'nmbr') {
+    const r = await fetch(FIXED.digi, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(10000) });
+    const pem = new X509Certificate(Buffer.from(await r.arrayBuffer())).toString();
+    const h = await getCa(FIXED.nmbr, [...tls.rootCertificates, pem]);
+    out = { s: h.s, e: h.e, len: h.t.length, hits: around(h.t.replace(/<script[\s\S]*?<\/script>/gi, ''), /USD/, 600, 6), tables: (h.t.match(/<table/g) || []).length };
   }
   res.setHeader('Cache-Control', 'no-store');
   res.status(200).json(out);
