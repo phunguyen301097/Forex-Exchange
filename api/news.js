@@ -1,0 +1,141 @@
+// Bot thử đọc tin tức tác động tỷ giá cho 9 thị trường. Chỉ đọc và trả kết quả, không lưu gì.
+// Nguồn theo mục G5.5: GDELT DOC 2.0 (miễn phí, không cần tài khoản) và thông cáo của NHTW.
+// Chỉ gọi các địa chỉ cố định bên dưới; người gọi chỉ chọn được số giờ nhìn lại (giới hạn 6–168).
+// Tôn trọng robots.txt, tên bot rõ ràng; trang chặn bot hoặc đòi xác minh thì báo "bị chặn", không vượt.
+
+const UA = 'VTG-TyGia-Demo/0.1 (+https://forex-exchange-sable.vercel.app; bot doc thu tin tuc, tan suat thap)';
+const BOT = 'vtg-tygia-demo';
+const GDELT = 'https://api.gdeltproject.org/api/v2/doc/doc';
+
+// Tên nước để lọc tin, nhiều thứ tiếng (tiêu đề giữ nguyên tiếng gốc). sc: tên nước nguồn mà GDELT trả về.
+const MK = [
+  { id: 'vn', q: 'vietnam', names: ['vietnam', 'việt nam', 'viet nam'], sc: ['vietnam'] },
+  { id: 'la', q: 'laos', names: ['laos', 'lao pdr', 'lao ', 'ລາວ', 'kip'], sc: ['laos'] },
+  { id: 'pe', q: 'peru', names: ['peru', 'perú', 'bcrp', 'sol peruano'], sc: ['peru'] },
+  { id: 'bi', q: 'burundi', names: ['burundi', 'bujumbura', 'brb'], sc: ['burundi'] },
+  { id: 'tz', q: 'tanzania', names: ['tanzania', 'bot ', 'shilling'], sc: ['tanzania'] },
+  { id: 'ht', q: 'haiti', names: ['haiti', 'haïti', 'ayiti', 'gourde', 'brh'], sc: ['haiti'] },
+  { id: 'mz', q: 'mozambique', names: ['mozambique', 'moçambique', 'mocambique', 'metical', 'bancomoc'], sc: ['mozambique'] },
+  { id: 'mm', q: 'myanmar', names: ['myanmar', 'burma', 'kyat', ' မြန်မာ'], sc: ['burma', 'myanmar'] },
+  { id: 'do', q: '"dominican republic"', names: ['dominican', 'dominicana', 'república dominicana', 'bcrd'], sc: ['dominican republic'] },
+];
+const TOPIC = ['"exchange rate"', '"central bank"', 'currency', 'devaluation', '"interest rate"', '"foreign exchange"', 'inflation'];
+// Gắn nhãn chủ đề bằng từ khóa đơn giản (giai đoạn sau mới dùng trợ lý AI phân loại sự kiện theo G6.4).
+const TAGS = [
+  ['Lãi suất', /interest rate|policy rate|taux directeur|tasa de (inter[eé]s|referencia)|taxa (de juro|mimo)|lãi suất|cbr\b/i],
+  ['Tỷ giá', /exchange rate|currency|devalu|tipo de cambio|taux de change|câmbio|tỷ giá|kip|kyat|metical|gourde|shilling|dollar/i],
+  ['Lạm phát', /inflation|inflación|inflação|lạm phát|cpi\b/i],
+  ['Chính sách', /central bank|banque centrale|banco central|ngân hàng nhà nước|regulat|decree|policy/i],
+];
+
+// Trang chủ NHTW: chỉ kiểm tra có mở được không và có khai báo RSS không (thẻ rel="alternate").
+const CB = [
+  { id: 'vn', name: 'Ngân hàng Nhà nước', url: 'https://sbv.gov.vn/' },
+  { id: 'la', name: 'Bank of the Lao PDR', url: 'https://www.bol.gov.la/' },
+  { id: 'pe', name: 'BCRP', url: 'https://www.bcrp.gob.pe/' },
+  { id: 'bi', name: 'BRB', url: 'https://www.brb.bi/' },
+  { id: 'tz', name: 'Bank of Tanzania', url: 'https://www.bot.go.tz/' },
+  { id: 'ht', name: 'BRH', url: 'https://www.brh.ht/' },
+  { id: 'mz', name: 'Banco de Moçambique', url: 'https://www.bancomoc.mz/en/media/highlights/' },
+  { id: 'mm', name: 'Central Bank of Myanmar', url: 'https://www.cbm.gov.mm/' },
+  { id: 'do', name: 'Banco Central RD', url: 'https://www.bancentral.gov.do/' },
+];
+
+class Stop extends Error { constructor(status, reason, http) { super(reason); this.status = status; this.http = http; } }
+
+const robotsCache = new Map();
+async function robotsAllows(u) {
+  const { origin, pathname } = new URL(u);
+  if (!robotsCache.has(origin)) {
+    robotsCache.set(origin, (async () => {
+      try {
+        const r = await fetch(origin + '/robots.txt', { headers: { 'user-agent': UA }, redirect: 'manual', signal: AbortSignal.timeout(5000) });
+        if (r.status !== 200) return [];
+        const t = await r.text();
+        return /<html/i.test(t.slice(0, 500)) ? [] : parseRobots(t);
+      } catch { return []; }
+    })());
+  }
+  const rules = await robotsCache.get(origin);
+  let best = null;
+  for (const [type, p] of rules) if (p && pathname.startsWith(p) && (!best || p.length > best[1].length)) best = [type, p];
+  return !best || best[0] === 'allow';
+}
+function parseRobots(t) {
+  const groups = []; let cur = null, inUA = false;
+  for (const raw of t.split(/\r?\n/)) {
+    const line = raw.replace(/#.*/, '').trim(); if (!line) continue;
+    const i = line.indexOf(':'); if (i < 0) continue;
+    const k = line.slice(0, i).trim().toLowerCase(), v = line.slice(i + 1).trim();
+    if (k === 'user-agent') { if (!inUA) { cur = { ua: [], rules: [] }; groups.push(cur); } cur.ua.push(v.toLowerCase()); inUA = true; }
+    else { inUA = false; if (cur && (k === 'allow' || k === 'disallow')) cur.rules.push([k, v]); }
+  }
+  const mine = groups.filter(g => g.ua.some(a => a !== '*' && BOT.includes(a)));
+  return (mine.length ? mine : groups.filter(g => g.ua.includes('*'))).flatMap(g => g.rules);
+}
+
+async function get(u, ms) {
+  if (!(await robotsAllows(u))) throw new Stop('blocked', 'robots.txt của trang không cho bot đọc địa chỉ này');
+  let r;
+  try { r = await fetch(u, { headers: { 'user-agent': UA, accept: 'application/json,text/html,*/*' }, signal: AbortSignal.timeout(ms) }); }
+  catch (e) { throw new Stop('error', e.name === 'TimeoutError' ? `Quá ${ms / 1000} giây không phản hồi` : 'Không kết nối được (' + (e.cause?.code || e.message) + ')'); }
+  if ([401, 403, 429, 451].includes(r.status)) throw new Stop('blocked', 'Trang từ chối bot (mã ' + r.status + ')', r.status);
+  const txt = await r.text();
+  if (/captcha|cf-challenge|challenge-platform|Attention Required|are you a robot/i.test(txt.slice(0, 20000))) throw new Stop('blocked', 'Trang đòi xác minh người dùng (captcha)', r.status);
+  if (r.status >= 400) throw new Stop('error', 'Trang trả mã lỗi ' + r.status, r.status);
+  return { txt, http: r.status, url: r.url };
+}
+
+const lc = s => (s || '').toLowerCase();
+function marketOf(a) {
+  const t = ' ' + lc(a.title) + ' ';
+  const hit = MK.filter(m => m.names.some(n => t.includes(n)));
+  if (hit.length === 1) return hit[0].id;
+  if (hit.length > 1) { const byCountry = hit.find(m => m.sc.includes(lc(a.sourcecountry))); return (byCountry || hit[0]).id; }
+  const sc = MK.find(m => m.sc.includes(lc(a.sourcecountry)));
+  return sc ? sc.id : null;
+}
+// seendate của GDELT dạng 20261215T083000Z
+const isoOf = s => (/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/.test(s || '') ? s.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, '$1-$2-$3T$4:$5:$6Z') : null);
+
+async function readGdelt(hours) {
+  const t0 = Date.now();
+  const query = `(${MK.map(m => m.q).join(' OR ')}) (${TOPIC.join(' OR ')})`;
+  const u = `${GDELT}?query=${encodeURIComponent(query)}&mode=artlist&format=json&maxrecords=250&sort=datedesc&timespan=${hours}h`;
+  const base = { id: 'gdelt', name: 'GDELT DOC 2.0', url: u, readAt: new Date().toISOString() };
+  try {
+    const { txt, http } = await get(u, 15000);
+    let j; try { j = JSON.parse(txt); } catch { throw new Stop('format', 'GDELT không trả JSON: ' + txt.slice(0, 160).replace(/\s+/g, ' '), http); }
+    const seen = new Set(); const items = [];
+    for (const a of j.articles || []) {
+      const m = marketOf(a); if (!m) continue;
+      const key = lc(a.title).replace(/\W+/g, ' ').trim().slice(0, 90); // gộp bài trùng tiêu đề
+      if (!key || seen.has(key)) continue; seen.add(key);
+      items.push({ m, title: a.title, url: a.url, domain: a.domain, lang: a.language, country: a.sourcecountry, at: isoOf(a.seendate),
+        tags: TAGS.filter(([, re]) => re.test(a.title || '')).map(([t]) => t) });
+    }
+    return { ...base, status: 'ok', http, raw: (j.articles || []).length, items, ms: Date.now() - t0 };
+  } catch (e) {
+    return { ...base, status: e instanceof Stop ? e.status : 'error', reason: e.message, http: e.http || null, items: [], ms: Date.now() - t0 };
+  }
+}
+
+async function probeCB(c) {
+  const t0 = Date.now();
+  try {
+    const { txt, http } = await get(c.url, 9000);
+    const feeds = [...txt.matchAll(/<link[^>]+type=["']application\/(?:rss|atom)\+xml["'][^>]*>/gi)].map(x => (x[0].match(/href=["']([^"']+)/i) || [])[1]).filter(Boolean);
+    return { ...c, status: 'ok', http, rss: feeds.length > 0, feeds: feeds.slice(0, 3).map(f => { try { return new URL(f, c.url).href; } catch { return f; } }), ms: Date.now() - t0 };
+  } catch (e) {
+    return { ...c, status: e instanceof Stop ? e.status : 'error', reason: e.message, http: e.http || null, rss: false, feeds: [], ms: Date.now() - t0 };
+  }
+}
+
+export default async function handler(req, res) {
+  const q = new URL(req.url, 'http://x').searchParams;
+  const hours = Math.min(168, Math.max(6, parseInt(q.get('h'), 10) || 72));
+  const [gdelt, cb] = await Promise.all([readGdelt(hours), Promise.all(CB.map(probeCB))]);
+  res.setHeader('Cache-Control', 'public, s-maxage=900, stale-while-revalidate=300');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.status(200).json({ readAt: new Date().toISOString(), hours, cacheSeconds: 900, bot: UA, stored: false, gdelt, cb });
+}
