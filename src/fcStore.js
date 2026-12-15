@@ -1,14 +1,15 @@
 // Kho kết quả dự báo dùng chung cho các màn. Chạy trong Web Worker khi trình duyệt hỗ trợ.
+// Mỗi thị trường có chuỗi dự báo giá niêm yết trung bình (khóa "vn") và, nếu có, giá tự do (khóa "la:fr").
 import { useEffect, useState } from 'react';
 import { M, MP, D, N, isWk } from './data.js';
 import { runForecast } from './forecast.js';
 
-export const PATH_MONTHS = 24;
-export function inputFor(m) {
-  const dates = [], vals = [];
-  for (let i = 0; i < N; i++) if (!isWk(i)) { dates.push(D[i].getTime()); vals.push(m.mid[i]); }
-  return { id: m.id, name: m.name, cur: m.cur, dec: m.dec, i: m.i, pi: m.pi, dates, vals };
+export function inputFor(m, kind = 'mid') {
+  const ser = kind === 'fr' ? m.fr : m.mid, dates = [], vals = [];
+  for (let i = 0; i < N; i++) if (!isWk(i)) { dates.push(D[i].getTime()); vals.push(ser[i]); }
+  return { id: kind === 'fr' ? m.id + ':fr' : m.id, name: m.name, cur: m.cur, dec: m.dec, i: m.i, pi: m.pi, dates, vals };
 }
+const inputsFor = ids => ids.flatMap(id => { const m = MP[id]; return m.fr ? [inputFor(m), inputFor(m, 'fr')] : [inputFor(m)]; });
 
 const FC = {}; let at = null, pending = null, worker = null;
 const subs = new Set();
@@ -24,16 +25,16 @@ function makeWorker() {
 // chạy lại dự báo cho các thị trường; trả Promise khi xong
 export function runAll(ids = M.map(m => m.id)) {
   if (pending) return pending;
-  const inputs = ids.map(id => inputFor(MP[id]));
+  const inputs = inputsFor(ids);
   const w = makeWorker();
   pending = new Promise(resolve => {
-    const done = out => { out.forEach(r => { FC[r.id] = r; }); at = new Date(); pending = null; emit(); resolve(out); };
+    const done = out => { out.forEach(r => { FC[r.id] = r; }); at = new Date(); pending = null; emit(); resolve(out.filter(r => !r.id.includes(':'))); };
     if (w) {
-      const t = setTimeout(() => done(inputs.map(inp => runForecast(inp, PATH_MONTHS))), 15000); // dự phòng nếu worker không trả
+      const t = setTimeout(() => done(inputs.map(inp => runForecast(inp))), 20000); // dự phòng nếu worker không trả
       w.onmessage = e => { clearTimeout(t); done(e.data); };
-      w.onerror = () => { clearTimeout(t); worker = false; done(inputs.map(inp => runForecast(inp, PATH_MONTHS))); };
-      w.postMessage({ inputs, months: PATH_MONTHS });
-    } else setTimeout(() => done(inputs.map(inp => runForecast(inp, PATH_MONTHS))), 0);
+      w.onerror = () => { clearTimeout(t); worker = false; done(inputs.map(inp => runForecast(inp))); };
+      w.postMessage({ inputs });
+    } else setTimeout(() => done(inputs.map(inp => runForecast(inp))), 0);
   });
   emit();
   return pending;
@@ -41,7 +42,7 @@ export function runAll(ids = M.map(m => m.id)) {
 
 export const getFc = id => FC[id] || null;
 // đọc đồng bộ (tính ngay nếu chưa có), dùng cho chỗ cần một con số như gợi ý kế hoạch
-export const fcNow = id => FC[id] || (FC[id] = runForecast(inputFor(MP[id]), PATH_MONTHS));
+export const fcNow = (id, kind = 'mid') => { const k = kind === 'fr' ? id + ':fr' : id; return FC[k] || (FC[k] = runForecast(inputFor(MP[id], kind))); };
 
 export function useForecast() {
   const [, set] = useState(0);

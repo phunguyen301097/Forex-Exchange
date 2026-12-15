@@ -64,6 +64,13 @@ M.forEach(m => {
     { v: 2, eff: new Date(2026, 6, 1), by: 'Lê Thu Trang', note: 'Điều chỉnh giữa năm', vals: v1.map((x, mo) => (mo < 6 ? x : base(mo))) },
   ];
 });
+// Kế hoạch phần mềm dự báo (mẫu): mỗi đầu tháng hệ thống tự chốt một phiên bản dự báo tỷ giá cuối các tháng còn lại.
+// Phiên bản đã chốt không đổi khi chạy lại dự báo, để so thực tế với kế hoạch có ý nghĩa. P.ĐTTC có thể bấm "Chốt" thêm.
+{ const R3 = rng(31); M.forEach(m => { m.fv = []; for (let k = 0; k < 12; k++) {
+  const base = m.mid[dayIdx(2026, k, 1) - 1], vals = {};
+  for (let j = k; j < 12; j++) vals[j] = base * Math.exp(m.g * (j - k + 1) / 12) * (1 + (R3() - .5) * m.vol * 8);
+  m.fv.push({ v: k + 1, at: new Date(2026, k, 1), by: 'Hệ thống', how: 'Tự động đầu tháng', vals });
+} }); }
 MP.bi.mid[L - 1] = MP.bi.mid[L] / 1.024;
 MP.ht.mid[L] = MP.ht.mid[L - 1]; MP.ht.flag[L] = 'Lỗi nguồn';
 MP.mm.fr[L] = MP.mm.fr[L - 1]; MP.mm.frMissing = true;
@@ -78,6 +85,13 @@ export const planAt = (m, i) => {
   if (y >= 2026) return verAt(m, dt).vals[mo];
   return m.mid[dayIdx(y, 0, 1)] * (1 + m.g * (mo + 1) / 12 * .8);
 };
+// Tỷ giá thực tế cuối tháng (tháng đang chạy lấy số mới nhất) và kế hoạch cuối tháng, theo đề xuất P.ĐTTC
+export const endOf = mo => Math.min(L, dayIdx(2026, mo + 1, 1) - 1);
+export const actualEnd = (m, mo) => m.mid[endOf(mo)];
+export const vtgPlanEnd = (m, mo) => verAt(m, new Date(2026, mo, 1)).vals[mo];
+// phiên bản kế hoạch dự báo mặc định của một tháng: bản chốt gần nhất tính đến ngày đầu tháng
+export const fvDefault = (m, mo) => { let r = null; for (const v of m.fv) if (v.at <= new Date(2026, mo, 1) && v.vals[mo] != null) r = v; return r; };
+export const fvPlanEnd = (m, mo, vno) => { const v = vno ? m.fv.find(x => x.v === vno) : fvDefault(m, mo); return v && v.vals[mo] != null ? { v: v.v, val: v.vals[mo] } : null; };
 export const firstOf = (y, mo) => { let i = dayIdx(y, mo, 1); while (i < L && isWk(i)) i++; return i; };
 export const freeDev = (m, i) => (m.fr ? (m.fr[i] / m.mid[i] - 1) * 100 : null);
 export const monthAvg = (m, ser, mo) => { const a = dayIdx(2026, mo, 1), b = Math.min(L, dayIdx(2026, mo + 1, 1) - 1); let s = 0, c = 0; for (let i = a; i <= b; i++) if (!isWk(i)) { s += ser[i]; c++; } return { avg: s / c, a, b }; };
@@ -107,7 +121,7 @@ export const S = {
     { id: 4, lvl: 'success', m: 'pe', t: '09:10', ti: 'SUNAT trả số chậm, đã lấy được ở lần thử thứ 2', de: 'Tự đóng, không cần xử lý.', open: false, tn: 'TN13.1' },
   ],
   log: [{ k: 0, t: '09/12/2026 15:20', u: 'Lê Thu Trang', m: 'Tanzania · niêm yết', o: '2.448 / 2.498', n: '2.430 / 2.480', w: 'NMB cập nhật lại bảng giá lúc 15:00' }],
-  runs: [{ k: 1, t: '10/12/2026 18:00', m: 'Cả 9 thị trường', mod: 'Ensemble và 6 mô hình', h: '1 tuần – 1 năm', ms: 412, u: 'Lịch chạy tự động' }, { k: 2, t: '09/12/2026 18:00', m: 'Cả 9 thị trường', mod: 'Ensemble và 6 mô hình', h: '1 tuần – 1 năm', ms: 398, u: 'Lịch chạy tự động' }],
+  runs: [{ k: 1, t: '10/12/2026 18:00', m: 'Cả 9 thị trường', mod: 'Ensemble và 6 mô hình', h: '31/12/2026 – cuối năm 2030', ms: 412, u: 'Lịch chạy tự động' }, { k: 2, t: '09/12/2026 18:00', m: 'Cả 9 thị trường', mod: 'Ensemble và 6 mô hình', h: '31/12/2026 – cuối năm 2030', ms: 398, u: 'Lịch chạy tự động' }],
   thr: { planWarn: 2, planBad: 5, day: 2, mape: 5, match: 0.01, retry: 3, gap: 10, alertMin: 30, remind: '16:00', ch: ['email', 'sms'], to: ['Lê Thu Trang', 'Phạm Quốc Huy'] },
   holidays: HOLIDAYS,
 };

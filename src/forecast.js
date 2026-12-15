@@ -4,13 +4,24 @@
 
 export const SPY = 252; // số phiên một năm
 export const US = { i: 0.04, pi: 0.028 }; // giả định lãi suất và lạm phát USD (mẫu)
-export const HORIZONS = [
-  { k: 'w1', h: 5, label: '1 tuần' },
-  { k: 'm1', h: 21, label: '1 tháng' },
-  { k: 'm3', h: 63, label: '3 tháng' },
-  { k: 'm6', h: 126, label: '6 tháng' },
-  { k: 'y1', h: 252, label: '1 năm' },
-];
+// Mốc dự báo theo lịch (đề xuất P.ĐTTC): cuối các tháng còn lại trong năm, cuối các quý còn lại,
+// cuối năm nay và cuối 4 năm tiếp theo. Mốc trùng ngày (ví dụ tháng 12) gộp làm một.
+const QN = ['I', 'II', 'III', 'IV'];
+const pad = n => String(n).padStart(2, '0');
+export const dmy = t => { const d = new Date(t); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear(); };
+// số phiên (thứ Hai–thứ Sáu) từ ngày a đến ngày b; mốc rơi vào cuối tuần thì lấy phiên gần nhất trước đó (QT06)
+export function sessionsTo(a, b) { const d = new Date(a); let k = 0; while (true) { d.setDate(d.getDate() + 1); if (d.getTime() > b) break; const w = d.getDay(); if (w !== 0 && w !== 6) k++; } return k; }
+export function calHorizons(lastMs, years = 4) {
+  const last = new Date(lastMs), y = last.getFullYear(), out = new Map();
+  const add = (dt, kind, txt) => { if (dt.getTime() <= lastMs) return; const k = dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()); const o = out.get(k) || { k, t: dt.getTime(), kinds: [], parts: [] }; o.kinds.push(kind); o.parts.push(txt); out.set(k, o); };
+  for (let mo = last.getMonth(); mo < 12; mo++) add(new Date(y, mo + 1, 0), 'month', 'cuối tháng ' + (mo + 1) + '/' + y);
+  for (let q = 0; q < 4; q++) add(new Date(y, q * 3 + 3, 0), 'quarter', 'cuối quý ' + QN[q] + '/' + y);
+  for (let j = 0; j <= years; j++) add(new Date(y + j, 12, 0), 'year', 'cuối năm ' + (y + j));
+  return [...out.values()].sort((a, b) => a.t - b.t).map(o => {
+    const txt = o.parts.join(' · ');
+    return { k: o.k, t: o.t, kinds: o.kinds, h: Math.max(1, sessionsTo(lastMs, o.t)), date: dmy(o.t), label: txt.charAt(0).toUpperCase() + txt.slice(1), short: o.kinds.includes('year') && !o.kinds.includes('month') ? 'Cuối năm ' + new Date(o.t).getFullYear() : dmy(o.t) };
+  });
+}
 export const MODELS = [
   { k: 'rw', name: 'Random Walk', short: 'RW', desc: 'Giữ nguyên tỷ giá hôm nay. Là mốc so sánh cho mọi mô hình.' },
   { k: 'drift', name: 'RW + xu hướng', short: 'RW+XH', desc: 'Tỷ giá hôm nay cộng tốc độ mất giá bình quân 504 phiên gần nhất.' },
@@ -118,34 +129,33 @@ function backtest(y, m, h) {
   return { n: rows.length, stat, cov80: rows.length ? c80 / rows.length * 100 : null, cov95: rows.length ? c95 / rows.length * 100 : null };
 }
 
-/* ---------- chạy đủ cho một thị trường ----------
-   input: { id, name, cur, dec, i, pi, dates: [ms...], vals: [tỷ giá...] } theo phiên, cũ đến mới
-   pathMonths: số tháng vẽ đường dự báo trên biểu đồ */
-export function runForecast(input, pathMonths = 12) {
+/* ---------- chạy đủ cho một chuỗi ----------
+   input: { id, name, cur, dec, i, pi, dates: [ms...], vals: [tỷ giá...] } theo phiên, cũ đến mới */
+export function runForecast(input) {
   const t0 = (typeof performance !== 'undefined' ? performance : Date).now();
   const y = input.vals.map(Math.log), T = y.length - 1, m = { i: input.i, pi: input.pi };
+  const last = input.dates[T], HZ = calHorizons(last);
   const fs = {}; MODELS.forEach(md => { fs[md.k] = FIT[md.k](y, T, m); });
-  const bt = {}; HORIZONS.forEach(H => { bt[H.k] = backtest(y, m, H.h); });
-  const hz = HORIZONS.map(H => {
-    const st = bt[H.k].stat, rm = {}; MODELS.forEach(md => { rm[md.k] = st[md.k] ? st[md.k].rmse : null; });
+  const hz = HZ.map(H => {
+    const bt = backtest(y, m, H.h), st = bt.stat, rm = {}; MODELS.forEach(md => { rm[md.k] = st[md.k] ? st[md.k].rmse : null; });
     const w = weightsFor(rm, H.h), c = mix(fs, w, H.h), b = bandAt(fs, y, T, H.h, c);
     return {
       ...H, w, ens: Math.exp(c), ...b,
       models: Object.fromEntries(MODELS.map(md => [md.k, Math.exp(fs[md.k](H.h))])),
-      stat: st, cov80: bt[H.k].cov80, cov95: bt[H.k].cov95, n: bt[H.k].n,
+      stat: st, cov80: bt.cov80, cov95: bt.cov95, n: bt.n,
     };
   });
-  // đường dự báo theo phiên, lấy mỗi 5 phiên một điểm để vẽ
   const wOf = h => { let best = hz[0]; for (const z of hz) if (Math.abs(z.h - h) < Math.abs(best.h - h)) best = z; return best.w; };
-  const last = input.dates[T], path = [];
-  const maxH = Math.round(pathMonths * SPY / 12);
-  for (let h = 0; h <= maxH; h += 5) {
-    const c = h ? mix(fs, wOf(h), h) : y[T], b = h ? bandAt(fs, y, T, h, c) : { lo80: Math.exp(y[T]), hi80: Math.exp(y[T]), lo95: Math.exp(y[T]), hi95: Math.exp(y[T]) };
-    path.push({ h, t: addSessions(last, h), ens: Math.exp(c), ...b, ...Object.fromEntries(MODELS.map(md => [md.k, Math.exp(fs[md.k](h))])) });
-  }
+  const at = h => { const c = h ? mix(fs, wOf(h), h) : y[T], b = h ? bandAt(fs, y, T, h, c) : { lo80: Math.exp(y[T]), hi80: Math.exp(y[T]), lo95: Math.exp(y[T]), hi95: Math.exp(y[T]) }; return { ens: Math.exp(c), ...b }; };
+  // đường dự báo theo phiên tới mốc xa nhất, khoảng 200 điểm để vẽ
+  const maxH = hz[hz.length - 1].h, stp = Math.max(5, Math.round(maxH / 200)), path = [];
+  for (let h = 0; h <= maxH; h += stp) path.push({ h, t: addSessions(last, h), ...at(h), ...Object.fromEntries(MODELS.map(md => [md.k, Math.exp(fs[md.k](h))])) });
+  // từng ngày còn lại trong tháng (cuối tuần lấy phiên gần nhất trước đó, QT06)
+  const days = [], ld = new Date(last), end = new Date(ld.getFullYear(), ld.getMonth() + 1, 0).getTime();
+  for (let d = new Date(last); ;) { d.setDate(d.getDate() + 1); if (d.getTime() > end) break; const h = sessionsTo(last, d.getTime()); const w = d.getDay(); days.push({ t: d.getTime(), h, wk: w === 0 || w === 6, ...at(h) }); }
   const sig = sigmaAt(y, T);
   const ms = (typeof performance !== 'undefined' ? performance : Date).now() - t0;
-  return { id: input.id, last: Math.exp(y[T]), lastT: last, n: y.length, volYear: sig * Math.sqrt(SPY) * 100, hz, path, ms, assume: { i: input.i, pi: input.pi, usI: US.i, usPi: US.pi } };
+  return { id: input.id, last: Math.exp(y[T]), lastT: last, n: y.length, volYear: sig * Math.sqrt(SPY) * 100, hz, path, days, ms, assume: { i: input.i, pi: input.pi, usI: US.i, usPi: US.pi } };
 }
 
 // cộng h phiên (bỏ thứ Bảy, Chủ nhật) vào một ngày, trả mốc thời gian ms

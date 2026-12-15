@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { Card, Flex, Typography, Tag, Select, Button } from 'antd';
 import { LineChartOutlined, FileTextOutlined, RiseOutlined } from '@ant-design/icons';
 import { M, MP, L, D, fmt, pct, dstr, srcAt } from '../data.js';
-import { useStore, go, FlagTag } from '../ui.jsx';
+import { useStore, go, FlagTag, signed, signedPct } from '../ui.jsx';
 import { dailyBars } from '../ta.js';
 import { UPC, DNC } from './techchart.jsx';
 
@@ -42,7 +42,7 @@ export default function MarketHead({ page, children }) {
           </Flex>
           <Flex align="baseline" gap={10} wrap style={{ marginTop: 4 }}>
             <span className="num" style={{ fontSize: 26, fontWeight: 700, color: col }}>{fmt(a.c, m.dec)}</span>
-            <span className="num" style={{ color: col }}>{(ch > 0 ? '+' : '') + fmt(ch, m.dec)} ({pct(chp)})</span>
+            <span className="num" style={{ color: col }}>{signed(ch, m.dec)} ({signedPct(chp)})</span>
             <Typography.Text type="secondary">trung bình niêm yết ngày {dstr(D[L])}</Typography.Text>
           </Flex>
         </div>
