@@ -73,6 +73,8 @@ export const num = s => { // "22,392" "3.466" "2 978,50" "2.978,50"
   const v = parseFloat(s); return isFinite(v) ? v : null;
 };
 const isoLocal = (tz, d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+// các ngày trước hôm nay (theo múi giờ của nguồn), mới nhất trước: dùng tìm giá chốt ngày trước làm tham chiếu
+const prevDays = (tz, n = 6) => [...Array(n)].map((_, k) => isoLocal(tz, new Date(Date.now() - (k + 1) * 864e5)));
 const MON = { enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };
 const p2 = n => String(n).padStart(2, '0');
 
@@ -116,7 +118,17 @@ const SRC = [
     async read(u) {
       const r = await get(u); let j; try { j = JSON.parse(r.txt); } catch { throw new Stop('format', 'Không phải JSON', r.http); }
       const x = (j.Data || []).find(d => d.currencyCode === 'USD'); if (!x) throw new Stop('format', 'Không có dòng USD', r.http);
-      return { ...r, buy: num(x.transfer), sell: num(x.sell), date: String(j.UpdatedDate || j.Date || '').slice(0, 10), time: String(j.UpdatedDate || '').slice(11, 16), note: 'Mua = mua chuyển khoản ' + x.transfer + ', tiền mặt ' + x.cash };
+      const date = String(j.UpdatedDate || j.Date || '').slice(0, 10);
+      // tham chiếu cùng nguồn: giá chốt của ngày có số gần nhất trước ngày này (Vietcombank cho đọc theo ngày)
+      let ref = null, refDate = null;
+      for (const d of prevDays('Asia/Ho_Chi_Minh').filter(d => !date || d < date)) {
+        try {
+          const p = await get('https://www.vietcombank.com.vn/api/exchangerates?date=' + d); const pj = JSON.parse(p.txt);
+          const px = (pj.Data || []).find(z => z.currencyCode === 'USD'); const pd = String(pj.UpdatedDate || pj.Date || '').slice(0, 10);
+          if (px && (!date || pd < date)) { ref = (num(px.transfer) + num(px.sell)) / 2; refDate = pd || d; break; }
+        } catch { break; }
+      }
+      return { ...r, buy: num(x.transfer), sell: num(x.sell), date, time: String(j.UpdatedDate || '').slice(11, 16), ref, refDate, note: 'Mua = mua chuyển khoản ' + x.transfer + ', tiền mặt ' + x.cash };
     } },
   { id: 'la', name: 'BCEL', kind: 'Ngân hàng thương mại', tz: 'Asia/Vientiane', method: 'Đọc trang web',
     url: () => 'https://www.bcel.com.la/bcel/home.html',
@@ -168,7 +180,15 @@ const SRC = [
       const r = await get(u); let j; try { j = JSON.parse(r.txt); } catch { throw new Stop('format', 'Không phải JSON', r.http); }
       const v = num(j.rates?.USD); if (v == null) throw new Stop('format', 'Không có giá USD', r.http);
       const d = j.timestamp ? new Date(+j.timestamp * 1000) : null;
-      return { ...r, buy: v, sell: v, date: d ? isoLocal('Asia/Yangon', d) : null, note: 'Một giá tham chiếu' };
+      const date = d ? isoLocal('Asia/Yangon', d) : null;
+      let ref = null, refDate = null;
+      for (const pd of prevDays('Asia/Yangon').filter(x => !date || x < date)) {
+        try {
+          const p = await get('https://forex.cbm.gov.mm/api/history/' + pd.split('-').reverse().join('-')); const pv = num(JSON.parse(p.txt).rates?.USD);
+          if (pv != null) { ref = pv; refDate = pd; break; }
+        } catch (e) { if (!(e instanceof SyntaxError)) break; }
+      }
+      return { ...r, buy: v, sell: v, date, ref, refDate, note: 'Một giá tham chiếu' };
     } },
   { id: 'do', name: 'Banco Central RD', kind: 'Ngân hàng trung ương', tz: 'America/Santo_Domingo', method: 'Đọc trang web',
     url: () => 'https://www.bancentral.gov.do/',
@@ -190,7 +210,7 @@ async function readOne(s) {
     const today = isoLocal(s.tz);
     const stale = r.date && r.date < today;
     return { ...base, url: r.url || u, status: stale ? 'stale' : 'ok', reason: stale ? 'Nguồn chưa có số ngày ' + today.split('-').reverse().join('/') + ', đang hiện số ngày ' + r.date.split('-').reverse().join('/') : '',
-      buy: r.buy, sell: r.sell, mid: (r.buy + r.sell) / 2, srcDate: r.date || null, srcTime: r.time || null, note: r.note || '', robots: r.robots, http: r.http, ms: Date.now() - t0 };
+      buy: r.buy, sell: r.sell, mid: (r.buy + r.sell) / 2, ref: r.ref ?? null, refDate: r.refDate ?? null, srcDate: r.date || null, srcTime: r.time || null, note: r.note || '', robots: r.robots, http: r.http, ms: Date.now() - t0 };
   } catch (e) {
     return { ...base, status: e instanceof Stop ? e.status : 'error', reason: e instanceof Stop ? e.message : 'Lỗi khi đọc: ' + e.message, http: e.http || null, ms: Date.now() - t0 };
   }

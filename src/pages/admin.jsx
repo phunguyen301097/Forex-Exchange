@@ -220,12 +220,12 @@ export function Params() {
   const { role } = useStore();
   const { modal } = AntApp.useApp();
   const [form] = Form.useForm();
-  const init = { asOf: dayjs(ymd(TODAY)), sessions: CFG.sessions.map(s => dayjs(ymd(TODAY) + ' ' + s.time)), p2pSnapshot: dayjs(ymd(TODAY) + ' ' + CFG.p2pSnapshot), yearsAhead: CFG.forecast.yearsAhead, chartYearsDefault: CFG.forecast.chartYearsDefault, freeAfterMonths: CFG.forecast.freeAfterMonths, historyYears: CFG.historyYears, newsHours: CFG.news.lookbackHours, newsRefresh: CFG.news.refreshMinutes };
+  const init = { asOf: dayjs(ymd(TODAY)), sessions: CFG.sessions.map(s => dayjs(ymd(TODAY) + ' ' + s.time)), p2pSnapshot: dayjs(ymd(TODAY) + ' ' + CFG.p2pSnapshot), yearsAhead: CFG.forecast.yearsAhead, chartYearsDefault: CFG.forecast.chartYearsDefault, freeAfterMonths: CFG.forecast.freeAfterMonths, historyYears: CFG.historyYears, newsHours: CFG.news.lookbackHours, liveRefresh: CFG.liveRefreshMinutes, newsRefresh: CFG.news.refreshMinutes };
   const apply = o => { try { localStorage.setItem(CFG_KEY, JSON.stringify(o)); } catch { /* trình duyệt chặn lưu */ } location.reload(); };
   const save = () => form.validateFields().then(v => modal.confirm({
     title: 'Áp dụng tham số mới?', okText: 'Áp dụng', cancelText: 'Huỷ',
     content: 'Bản demo lưu vào trình duyệt này rồi tải lại trang để mọi màn tính lại. Hệ thống thật lưu vào cơ sở dữ liệu, có nhật ký.',
-    onOk: () => { logAct(ME[role], 'Cấu hình', 'Cập nhật tham số hệ thống'); apply({ asOf: v.asOf.format('YYYY-MM-DD'), sessions: v.sessions.filter(Boolean).map(t => t.format('HH:mm')), p2pSnapshot: v.p2pSnapshot.format('HH:mm'), yearsAhead: v.yearsAhead, chartYearsDefault: Math.min(v.chartYearsDefault, v.yearsAhead), freeAfterMonths: v.freeAfterMonths, historyYears: v.historyYears, newsHours: v.newsHours, newsRefresh: v.newsRefresh }); },
+    onOk: () => { logAct(ME[role], 'Cấu hình', 'Cập nhật tham số hệ thống'); apply({ asOf: v.asOf.format('YYYY-MM-DD'), sessions: v.sessions.filter(Boolean).map(t => t.format('HH:mm')), p2pSnapshot: v.p2pSnapshot.format('HH:mm'), yearsAhead: v.yearsAhead, chartYearsDefault: Math.min(v.chartYearsDefault, v.yearsAhead), freeAfterMonths: v.freeAfterMonths, historyYears: v.historyYears, newsHours: v.newsHours, liveRefresh: v.liveRefresh, newsRefresh: v.newsRefresh }); },
   }));
   const reset = () => { try { localStorage.removeItem(CFG_KEY); } catch { /* bỏ qua */ } location.href = location.pathname + location.hash; };
   const Y0 = TODAY.getFullYear();
@@ -262,6 +262,7 @@ export function Params() {
                 )}
               </Form.List>
               <Form.Item name="p2pSnapshot" label="Giờ chụp giá tự do cuối ngày (giả định D3)" style={{ marginTop: 16 }}><TimePicker format="HH:mm" style={{ width: '100%' }} /></Form.Item>
+              <Form.Item name="liveRefresh" label="Bảng điện số thật tự đọc lại nguồn sau" extra="Ô nào có số mới sẽ nhấp nháy đỏ (tăng) hoặc xanh (giảm)"><InputNumber min={5} max={120} style={{ width: '100%' }} suffix="phút" /></Form.Item>
             </Card>
           </Col>
           <Col xs={24} lg={12}>

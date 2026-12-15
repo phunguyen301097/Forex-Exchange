@@ -28,7 +28,7 @@ export default function LiveSources() {
     <>
       <PageHead title="Kiểm tra nguồn trực tiếp" tn="Bản thử"
         desc="Bot đọc thẳng 9 trang nguồn ngay lúc này để xem nguồn nào đọc được, nguồn nào chặn. Không lưu số vào đâu cả."
-        extra={<Button icon={<ReloadOutlined />} loading={s.loading} onClick={() => loadLive(true)}>Đọc lại</Button>} />
+        extra={<Button icon={<ReloadOutlined />} loading={s.loading || s.refreshing} onClick={() => loadLive(true)}>Đọc lại</Button>} />
       <Alert type="info" showIcon style={{ marginBottom: 16 }}
         title="Kết quả được giữ 10 phút rồi mới đọc lại nguồn, để không gửi yêu cầu dày lên trang của ngân hàng. Bot xưng tên rõ ràng, làm theo robots.txt của từng trang và không vượt qua bất kỳ lớp chặn nào." />
       {s.err && <Alert type="error" showIcon style={{ marginBottom: 16 }} title={'Không gọi được bot: ' + s.err} />}

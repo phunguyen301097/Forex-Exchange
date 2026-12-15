@@ -28,6 +28,7 @@ export const CFG = {
     { k: 'am', time: '11:30', label: 'Phiên sáng' },
     { k: 'pm', time: '16:30', label: 'Phiên chiều' },
   ],
+  liveRefreshMinutes: 10, // Bảng điện chế độ số thật: tự đọc lại nguồn sau số phút này (máy chủ giữ kết quả 10 phút)
   p2pSnapshot: '23:59', // giờ chụp giá Binance P2P cuối ngày, giờ nước sở tại (giả định D3)
   freeReminder: '16:00', // giờ nhắc nhập tay giá tự do còn thiếu
 
@@ -75,11 +76,12 @@ try {
     if (int(o.chartYearsDefault, 0, 10)) CFG.forecast.chartYearsDefault = Math.min(o.chartYearsDefault, CFG.forecast.yearsAhead);
     if (int(o.freeAfterMonths, 1, 24)) CFG.forecast.freeAfterMonths = o.freeAfterMonths;
     if (int(o.historyYears, 3, 30)) CFG.historyYears = o.historyYears;
+    if (int(o.liveRefresh, 5, 120)) CFG.liveRefreshMinutes = o.liveRefresh;
     if (int(o.newsHours, 6, 168)) CFG.news.lookbackHours = o.newsHours;
     if (int(o.newsRefresh, 15, 240)) CFG.news.refreshMinutes = o.newsRefresh;
   }
 } catch { /* bỏ qua cấu hình hỏng */ }
-export const CFG_DEFAULT = { asOf: DEMO_AS_OF, sessions: ['11:30', '16:30'], p2pSnapshot: '23:59', yearsAhead: 4, chartYearsDefault: 1, freeAfterMonths: 3, historyYears: 11, newsHours: 72, newsRefresh: 30 };
+export const CFG_DEFAULT = { asOf: DEMO_AS_OF, sessions: ['11:30', '16:30'], p2pSnapshot: '23:59', yearsAhead: 4, chartYearsDefault: 1, freeAfterMonths: 3, historyYears: 11, newsHours: 72, newsRefresh: 30, liveRefresh: 10 };
 
 // Các kỳ tính từ ngày dữ liệu. Mọi màn dùng các giá trị này, không dùng số năm, số tháng viết tay.
 export const TODAY = CFG.asOf;

@@ -5,7 +5,7 @@ import { TODAY, dmy } from './config.js';
 
 // Quy ước màu cố định theo đề xuất P.ĐTTC, dùng chung mọi màn: tỷ giá tăng (nội tệ yếu đi) là đỏ kèm dấu +,
 // tỷ giá giảm (nội tệ mạnh lên) là xanh kèm dấu −. Không còn tuỳ chọn kiểu bảng chứng khoán.
-export const UP = '#eb6263', DN = '#0aac23', FLAT = '#9aa4b5';
+export const UP = '#eb6263', DN = '#0aac23', FLAT = '#d28e05'; // đỏ tăng, xanh giảm, vàng bằng tham chiếu (quy tắc P.ĐTTC)
 export const chCol = v => (v > 0 ? UP : v < 0 ? DN : FLAT);
 export const signed = (v, d = 0) => (v == null || isNaN(v) ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v), d));
 export const signedPct = (v, d = 2) => (v == null || isNaN(v) ? '–' : signed(v, d) + '%');
