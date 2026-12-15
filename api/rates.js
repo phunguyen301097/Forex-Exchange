@@ -88,7 +88,8 @@ async function get(u, { binary = false, ca } = {}) {
   const buf = Buffer.from(await r.arrayBuffer());
   const txt = binary ? '' : buf.toString('utf8');
   if (!binary && /_Incapsula_Resource|Incapsula incident/i.test(txt)) throw new Stop('blocked', 'Trang có lớp chống bot (Imperva Incapsula); bot không vượt qua lớp này', r.status);
-  if (!binary && /captcha|cf-challenge|challenge-platform|Attention Required|Access Denied|are you a robot/i.test(txt)) throw new Stop('blocked', 'Trang đòi xác minh người dùng (captcha)', r.status);
+  // trang chặn thật thường ngắn; trang đầy đủ có thể chứa chữ "captcha" của form liên hệ nên không coi là bị chặn
+  if (!binary && (/cf-challenge|challenge-platform|Attention Required|are you a robot/i.test(txt) || (txt.length < 30000 && /captcha|Access Denied/i.test(txt)))) throw new Stop('blocked', 'Trang đòi xác minh người dùng (captcha)', r.status);
   if (!r.ok) throw new Stop('error', 'Trang trả mã ' + r.status, r.status);
   return { http: r.status, txt, buf, robots: rb.note, ct: r.headers.get('content-type') || '' };
 }
