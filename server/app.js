@@ -18,12 +18,15 @@ async function quickReady() {
     exists(select 1 from app_user where role = 'admin') as admin`);
   const done = new Set(typeof r.done === 'string' ? JSON.parse(r.done) : r.done);
   const needAdmin = !!(process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) && !r.admin;
-  return migrationFiles().every(f => done.has(f)) && r.seeded && r.settings === 2 && !needAdmin;
+  const missing = migrationFiles().filter(f => !done.has(f));
+  const why = [missing.length && 'migration ' + missing.join(','), !r.seeded && 'danh mục', r.settings !== 2 && 'tham số', needAdmin && 'tài khoản quản trị'].filter(Boolean);
+  if (why.length) console.log('[ready] chạy migrate và seed đầy đủ vì thiếu:', why.join('; '));
+  return !why.length;
 }
 let ready = null;
 export const ensureReady = () => {
   if (!ready) ready = (async () => {
-    if (await quickReady().catch(() => false)) return;
+    if (await quickReady().catch(e => { console.log('[ready] kiểm tra nhanh lỗi, chạy đầy đủ:', e.message); return false; })) return;
     await migrate(); await seed();
   })().catch(e => { ready = null; throw e; });
   return ready;
