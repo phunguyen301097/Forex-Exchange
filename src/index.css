@@ -33,3 +33,4 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica N
 .board .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 .board .ant-table-thead>tr>th{white-space:nowrap}
 .board .ant-table-tbody>tr>td{white-space:nowrap;vertical-align:middle}
+.board .ant-table-thead>tr>th,.board .ant-table-tbody>tr>td{padding-inline:6px!important}
