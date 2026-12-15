@@ -137,7 +137,7 @@ function Frame({ collapsed, setCollapsed }) {
             </Layout.Header>
             <Layout.Content style={{ padding: 20 }}>
               <Alert type="info" showIcon closable style={{ marginBottom: 16 }}
-                title="Bản demo dùng dữ liệu mẫu giả lập, không phải tỷ giá thật, trừ những chỗ ghi Số thật (bot thử đọc nguồn). Đổi vai trò ở góc trên để xem quyền khác nhau; khu Quản trị chỉ mở cho vai trò Quản trị." />
+                title="Bản demo dùng dữ liệu mẫu giả lập, riêng Bảng điện ở chế độ Số thật đọc thử từ nguồn công khai. Đổi vai trò ở góc trên để xem quyền khác nhau; khu Quản trị chỉ mở cho vai trò Quản trị." />
               {isAdm && role !== 'admin' ? (
                 <Result status="403" title="Không có quyền vào khu Quản trị"
                   subTitle={'Vai trò hiện tại là ' + RN[role] + '. Khu Quản trị (nguồn, lịch chạy, ngưỡng, người dùng, nhật ký) chỉ dành cho Quản trị P.KTCN.'}
