@@ -4,7 +4,7 @@ import { q, one } from './db.js';
 import { runRates } from './bots/ratesBot.js';
 import { runNews } from './bots/newsBot.js';
 import { getSettings } from './settings.js';
-import { runForecast, US } from '../src/forecast.js';
+import { runForecast } from '../src/forecast.js';
 import { localDate, VN_TZ, isWeekendYmd, addDaysYmd } from './time.js';
 
 // Khoá chống chạy trùng giữa nhiều hàm serverless
@@ -61,12 +61,11 @@ export async function autoLockForecast(now = new Date()) {
   if (await one(`select 1 as x from forecast_version where at >= $1 limit 1`, [first])) return { skipped: 'đã có phiên bản tháng này' };
   const { params } = await getSettings();
   const markets = await q(`select id, name, cur, dec, i, pi from market order by ord`);
-  US.i = params.forecast.usI ?? US.i; US.pi = params.forecast.usPi ?? US.pi;
   const vals = {};
   for (const m of markets) {
     const s = await dailySeries(m.id);
     if (s.vals.length < params.forecast.minPoints) continue;
-    const f = runForecast({ id: m.id, name: m.name, cur: m.cur, dec: m.dec, i: m.i, pi: m.pi, dates: s.dates, vals: s.vals, years: params.forecast.yearsAhead });
+    const f = runForecast({ id: m.id, name: m.name, cur: m.cur, dec: m.dec, i: m.i, pi: m.pi, usI: params.forecast.usI, usPi: params.forecast.usPi, dates: s.dates, vals: s.vals, years: params.forecast.yearsAhead });
     vals[m.id] = {};
     for (const z of f.hz.filter(z => z.kinds.includes('month'))) { const d = new Date(z.t); vals[m.id][`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`] = z.ens; }
   }

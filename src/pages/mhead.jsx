@@ -28,7 +28,7 @@ export default function MarketHead({ page, children }) {
   const { dark } = useStore();
   const m = useMarket();
   const P = MKT_PAGES.find(p => p.key === page);
-  const b = dailyBars(m), a = b[b.length - 1], p = b[b.length - 2], ch = a.c - p.c, chp = (a.c / p.c - 1) * 100;
+  const b = dailyBars(m), a = b[b.length - 1], p = b[b.length - 2], ch = a && p ? a.c - p.c : null, chp = a && p ? (a.c / p.c - 1) * 100 : null;
   const col = ch > 0 ? UPC[dark ? 'dark' : 'light'] : ch < 0 ? DNC[dark ? 'dark' : 'light'] : undefined;
   return (
     <Card style={{ marginBottom: 16 }}>
@@ -41,7 +41,7 @@ export default function MarketHead({ page, children }) {
             <Tag>Nguồn {srcAt(m, L)}</Tag>
           </Flex>
           <Flex align="baseline" gap={10} wrap style={{ marginTop: 4 }}>
-            <span className="num" style={{ fontSize: 26, fontWeight: 700, color: col }}>{fmt(a.c, m.dec)}</span>
+            <span className="num" style={{ fontSize: 26, fontWeight: 700, color: col }}>{fmt(a?.c, m.dec)}</span>
             <span className="num" style={{ color: col }}>{signed(ch, m.dec)} ({signedPct(chp)})</span>
             <Typography.Text type="secondary">trung bình niêm yết ngày {dstr(D[L])}</Typography.Text>
           </Flex>

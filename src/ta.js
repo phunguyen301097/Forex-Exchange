@@ -1,28 +1,22 @@
-// Chỉ báo kỹ thuật và dựng nến từ dữ liệu mẫu.
-import { D, N, isWk, rng } from './data.js';
+// Chỉ báo kỹ thuật và dựng nến từ số liệu ngày (nến trong ngày lấy từ các lần cập nhật của nguồn).
+import { D, N, isWk } from './data.js';
 
-// Nến ngày. Nguồn cập nhật nhiều lần trong ngày (m.intra): mở, cao, thấp mô phỏng quanh giá đóng.
-// Nguồn chỉ công bố 1 giá mỗi ngày: mỗi ngày chỉ có một số, nên mở = cao = thấp = đóng;
-// nến tuần, tháng gom từ các giá ngày đó (mở là giá ngày đầu, đóng là giá ngày cuối, cao, thấp là giá ngày cao, thấp nhất).
-const CACHE = {};
-export const hasDayCandle = m => !!m.intra;
+// Nến ngày. Nguồn cập nhật nhiều lần trong ngày: mở, cao, thấp, đóng lấy từ các lần số đổi trong ngày mà bot ghi lại (m.ohlc).
+// Ngày chỉ có một số: mở = cao = thấp = đóng; nến tuần, tháng gom từ các giá ngày.
+// Bộ nhớ đệm theo mảng dữ liệu: tải lại dữ liệu từ máy chủ thì tự tính lại.
+const CACHE = new WeakMap();
+export const hasDayCandle = m => !!m.intra && !!m.ohlc && Object.keys(m.ohlc).length > 0;
 export function dailyBars(m) {
-  if (CACHE[m.id]) return CACHE[m.id];
-  if (!m.intra) {
-    const out = [];
-    for (let i = 0; i < N; i++) { if (isWk(i)) continue; const c = m.mid[i]; out.push({ i, t: D[i].getTime(), o: c, h: c, l: c, c, one: true }); }
-    return (CACHE[m.id] = out);
-  }
-  const r = rng(4242 + m.id.charCodeAt(0) * 31 + m.id.charCodeAt(1));
-  const g = () => { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); };
-  const out = []; let prev = null;
+  if (CACHE.has(m.mid)) return CACHE.get(m.mid);
+  const out = [];
   for (let i = 0; i < N; i++) {
     if (isWk(i)) continue;
-    const c = m.mid[i], o = prev == null ? c : prev * (1 + g() * m.vol * 0.35);
-    const h = Math.max(o, c) * (1 + Math.abs(g()) * m.vol * 0.6), l = Math.min(o, c) * (1 - Math.abs(g()) * m.vol * 0.6);
-    out.push({ i, t: D[i].getTime(), o, h, l, c }); prev = c;
+    const c = m.mid[i]; if (c == null) continue;
+    const x = m.ohlc && m.ohlc[i];
+    out.push(x ? { i, t: D[i].getTime(), o: x[0], h: Math.max(x[1], c), l: Math.min(x[2], c), c } : { i, t: D[i].getTime(), o: c, h: c, l: c, c, one: true });
   }
-  return (CACHE[m.id] = out);
+  CACHE.set(m.mid, out);
+  return out;
 }
 
 const key = (t, iv) => { const d = new Date(t); if (iv === 'M') return d.getFullYear() * 12 + d.getMonth(); const w = (d.getDay() + 6) % 7; d.setDate(d.getDate() - w); return d.toDateString(); };

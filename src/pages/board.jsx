@@ -1,33 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ConfigProvider, theme, Card, Table, Segmented, Flex, Tag, Tooltip } from 'antd';
+import { ConfigProvider, theme, Card, Table, Segmented, Flex, Tag, Tooltip, Alert } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
-import { M, L, D, fmt, buy, sell, rng, p2, dstr, pubVN, toVN } from '../data.js';
-import { CFG, dm } from '../config.js';
+import { M, MP, fmt } from '../data.js';
+import { CFG, vnHM } from '../config.js';
 import { PageHead, go, UP, DN, chCol, signed, signedPct } from '../ui.jsx';
-import { useLive, byId, hasNum } from '../live.js';
+import { useLive } from '../live.js';
 
-// Giả định D2 (chờ P.ĐTTC xác nhận): số phiên và giờ chốt lấy từ cấu hình (CFG.sessions), giờ nước sở tại.
-export const PHIEN = CFG.sessions.map(s => ({ k: s.k, time: s.time, label: s.label + ' ' + s.time }));
-const ARR = Object.fromEntries(M.map(m => [m.id, pubVN(m)])); // giờ nguồn công bố, phút theo giờ VN
-// giờ chốt phiên của một thị trường, đổi sang phút theo GMT+7
-const snapVN = (m, p) => toVN(m, p.time);
-const hm = x => { const v = ((x % 1440) + 1440) % 1440; return p2(Math.floor(v / 60)) + ':' + p2(v % 60) + (x >= 1440 ? ' hôm sau' : ''); };
-const REF = dstr(D[L - 1]).slice(0, 5), DAY = dstr(D[L]).slice(0, 5);
+// Số phiên và giờ chốt lấy từ tham số hệ thống (sessions), giờ nước sở tại; máy chủ tính sẵn thời điểm chốt.
 const dmyS = s => (s ? s.split('-').reverse().join('/') : '–');
-const hmVN = d => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
-// Trạng thái theo nghiệp vụ, như bảng điện thật. Lý do kỹ thuật (bot, mã lỗi) chỉ ở Quản trị › Nguồn và bot.
-// Chấm và chữ luôn cùng một dòng, căn giữa theo chiều dọc; chấm đang cập nhật thì nhịp nhẹ.
 const DOT = { success: '#3fb68b', processing: '#338ced', warning: '#d28e05', error: '#eb6263', default: '#5b6474' };
 const Stt = ({ s, t, tip }) => { const b = <span className="stt"><i className={'dot' + (s === 'processing' ? ' pulse' : '')} style={{ background: DOT[s] }} />{t}</span>; return tip ? <Tooltip title={tip}>{b}</Tooltip> : b; };
-// Giờ chốt phiên theo giờ VN, gọn: "04:30 +1" nghĩa là 04:30 sáng hôm sau.
-const hmS = x => hm(x).replace(' hôm sau', ' +1');
-
-// giá tự do mẫu ở các phiên của ngày dữ liệu (phiên đầu nằm giữa giá chốt hôm trước và giá phiên cuối)
-const FREE_AT = {};
-M.filter(m => m.fr).forEach((m, k) => {
-  const r = rng(700 + k), a = m.fr[L - 1], b = m.fr[L];
-  FREE_AT[m.id] = Object.fromEntries(PHIEN.map((p, j) => [p.k, j === PHIEN.length - 1 ? b : a + (b - a) * ((j + 1) / PHIEN.length) * (0.7 + r() * 0.6)]));
-});
+// số tại giờ chốt phiên: lần cập nhật cuối cùng trước giờ chốt; phiên chưa tới giờ thì lấy số mới nhất
+const atSession = (k, at, now) => {
+  if (!k?.cur) return null;
+  const tk = (k.ticks || []).filter(t => new Date(t.at) <= new Date(at));
+  if (tk.length) return tk[tk.length - 1];
+  if (new Date(at) > now || !k.ticks?.length) return k.cur;
+  return null; // đã có số trong ngày nhưng sau giờ chốt phiên này
+};
 
 function Flash({ v, children }) {
   const prev = useRef(v); const [st, setSt] = useState({ n: 0, c: '' });
@@ -39,58 +29,40 @@ function Flash({ v, children }) {
 }
 
 export default function Board() {
-  const [ph, setPh] = useState(PHIEN[PHIEN.length - 1].k);
-  const [dataSrc, setDataSrc] = useState('real');
-  const lv = useLive(), LR = byId(lv);
-  const seenRef = useRef({});
-  const realOn = dataSrc === 'real';
-  const P = PHIEN.find(p => p.k === ph);
-
-  const rows = M.map(m => {
-    const lr = realOn ? LR[m.id] : null, real = hasNum(lr);
-    const at = snapVN(m, P), arrived = at >= ARR[m.id];
-    const err = m.flag[L] === 'Lỗi nguồn' && arrived, manual = m.flag[L] === 'Thủ công';
-    const fresh = arrived && !err, i = fresh ? L : L - 1;
-    // Số thật so với tham chiếu của chính nguồn đó (giá chốt ngày trước của nguồn); nguồn chưa cho đọc ngày trước thì để trống, không lấy số mẫu.
-    const none = realOn && !real; // chế độ số thật mà nguồn chưa có số: để trống, không hiện số mẫu
-    const ref = none ? null : real ? lr.ref : m.mid[L - 1];
-    const mid = none ? null : real ? lr.mid : m.mid[i], ch = ref == null || mid == null ? null : mid - ref;
-    const fref = m.fr ? m.fr[L - 1] : null;
-    const fv = m.fr && !(m.freeManual && m.frMissing) ? FREE_AT[m.id][ph] : null;
-    let st;
-    if (realOn) {
-      const seen = seenRef.current;
-      if (real) {
-        const o = seen[m.id];
-        if (!o) seen[m.id] = { mid, at: new Date(lr.readAt), newAt: null };
-        else if (o.mid !== mid) seen[m.id] = { mid, at: new Date(lr.readAt), newAt: Date.now() };
-      }
-      const o = seen[m.id], refTip = real && (lr.ref != null ? `Tham chiếu: giá chốt ngày ${dmyS(lr.refDate)} của ${lr.name}` : 'Nguồn chưa cho đọc giá ngày trước nên chưa có tham chiếu');
-      if (lv.loading && !lr) st = <Stt s="processing" t="Đang cập nhật" />;
-      else if (!real) st = <Stt s="warning" t="Chưa có số" tip={`Chưa nhận được tỷ giá hôm nay từ ${lr ? lr.name : 'nguồn'}. Bộ phận kỹ thuật đã được báo; chuyên viên có thể nhập bù ở màn Cảnh báo và nhập tay.`} />;
-      else if (lr.status === 'stale') st = <Stt s="warning" t="Chờ công bố" tip={[`${lr.name} chưa công bố số hôm nay, giữ số ngày ${dmyS(lr.srcDate)} theo QT06`, refTip].join('. ')} />;
-      else if (o?.newAt && Date.now() - o.newAt < CFG.liveRefreshMinutes * 60000) st = <Stt s="processing" t="Mới" tip={[`Số mới lúc ${hmVN(o.at)}`, refTip].join('. ')} />;
-      else st = <Stt s="success" t={'Đã cập nhật ' + hmVN(o?.at || new Date(lr.readAt))} tip={[`Nguồn ${lr.name}${lr.srcDate ? ', ngày ' + dmyS(lr.srcDate) : ''}${lr.srcTime ? ' lúc ' + lr.srcTime + ' giờ sở tại' : ''}`, refTip].join('. ')} />;
-    }
-    else if (err) st = <Stt s="warning" t="Chưa có số" tip={`Nguồn chưa có số hôm nay; giữ số ngày ${REF} theo QT06 cho tới khi chuyên viên nhập bù`} />;
-    else if (!arrived) st = <Stt s="warning" t="Chờ công bố" tip={`Nguồn công bố lúc ${hm(ARR[m.id])} giờ VN, sau giờ chốt phiên. Giữ số ngày ${REF} theo QT06`} />;
-    else if (m.flag[L] === 'Không niêm yết') st = <Stt s="default" t="Không niêm yết" tip={`Hôm nay nguồn không niêm yết, giữ số ngày ${REF} theo QT06`} />;
-    else if (manual) st = <Stt s="processing" t="Nhập tay" />;
-    else st = <Stt s="success" t={'Đã cập nhật ' + hm(ARR[m.id])} />;
+  const sess = CFG.sessions || [];
+  const [ph, setPh] = useState(sess.length - 1);
+  const lv = useLive(), data = lv.data;
+  const now = data ? new Date(data.now) : new Date();
+  const label = j => (sess[j] ? sess[j].label + ' ' + sess[j].time : '');
+  const rows = (data?.markets || []).filter(x => MP[x.id]).map(x => {
+    const m = MP[x.id], L_ = x.listed, F = x.free, sat = x.sessions[ph]?.at;
+    // chưa có số hôm nay thì giữ số ngày có số liền trước (QT06), không tính +/−
+    const t0 = atSession(L_, sat, now), held = !t0 && L_?.ref, t = t0 || (held ? L_.ref : null), ref = L_?.ref?.mid ?? null;
+    const mid = t?.mid ?? null, ch = held || ref == null || mid == null ? null : mid - ref;
+    const ft = F ? atSession(F, sat, now) : null, fref = F?.ref?.mid ?? null, fv = ft?.mid ?? null;
+    const refTip = L_?.ref ? `Tham chiếu: trung bình mua bán ngày ${dmyS(L_.ref.d)} của ${L_.ref.source || L_.source}` : 'Chưa có số ngày trước để làm tham chiếu';
+    const st = { ok: <Stt s="success" t={'Đã cập nhật ' + (L_?.cur ? vnHM(L_.cur.updated_at) : '')} tip={`Nguồn ${L_?.source}, ngày ${dmyS(L_?.cur?.d)}${L_?.cur?.src_time ? ' lúc ' + L_.cur.src_time + ' giờ sở tại' : ''}. ${refTip}`} />,
+      manual: <Stt s="processing" t="Nhập tay" tip={`Chuyên viên nhập lúc ${L_?.cur ? vnHM(L_.cur.updated_at) : ''}. ${refTip}`} />,
+      noquote: <Stt s="default" t="Không niêm yết" tip={`Hôm nay ${m.name} nghỉ, giữ số ngày ${dmyS(x.day)} theo QT06`} />,
+      missing: <Stt s="warning" t="Chưa có số" tip="Chưa nhận được tỷ giá hôm nay; chuyên viên có thể nhập bù ở màn Cảnh báo và nhập tay." />,
+      pending: <Stt s="warning" t="Chờ công bố" tip={`${L_?.source || 'Nguồn'} thường công bố lúc ${L_?.runAt || '–'} giờ sở tại; giữ số ngày trước theo QT06`} />,
+      wait_manual: <Stt s="warning" t="Chờ nhập" />,
+    }[L_?.status] || null;
     return {
-      key: m.id, m, ref, real, fresh, arrived, err, b: none ? null : real ? lr.buy : buy(m, i), s: none ? null : real ? lr.sell : sell(m, i), mid, ch, chp: ch == null ? null : ch / ref * 100,
-      fref, fv, fch: fv != null ? fv - fref : null, fchp: fv != null ? (fv / fref - 1) * 100 : null, fdev: fv != null && mid != null ? (fv / mid - 1) * 100 : null,
-      upd: hmS(at), updTip: `${P.label} lúc ${P.time} giờ ${m.name} (${m.tz}), tức ${hm(at)} giờ VN`, st,
+      key: m.id, m, ref, held, b: t?.buy ?? null, s: t?.sell ?? null, mid, ch, chp: ch == null ? null : ch / ref * 100, status: L_?.status,
+      hasFree: !!F, fwait: F && !ft && (F.status === 'wait_manual' || F.status === 'missing'), fref, fv, fch: fv != null && fref != null ? fv - fref : null,
+      fchp: fv != null && fref ? (fv / fref - 1) * 100 : null, fdev: fv != null && mid != null ? (fv / mid - 1) * 100 : null,
+      upd: sat ? vnHM(sat) : '–', updTip: sat ? `${label(ph)} giờ ${m.name}, ngày ${dmyS(x.day)}, tức ${vnHM(sat)} giờ VN` : '', st,
     };
   });
-  const realN = rows.filter(r => r.real && LR[r.key]?.status === 'ok').length;
-  const got = rows.filter(r => r.fresh).length;
+  const got = rows.filter(r => r.status === 'ok' || r.status === 'manual').length;
+  const day = data?.markets?.[0]?.day;
   const feed = [
-    ...rows.filter(r => r.fresh).map(r => ({ lv: 'ok', x: `${r.m.name}: có tỷ giá ${r.m.src} ngày ${DAY}` })),
-    ...rows.filter(r => !r.arrived).map(r => ({ lv: 'info', x: `${r.m.name}: ${r.m.src} công bố lúc ${hm(ARR[r.m.id])} giờ VN, sau giờ chốt phiên, giữ số ${REF}` })),
-    ...rows.filter(r => r.err).map(r => ({ lv: 'err', x: `${r.m.name}: chưa có số sau 3 lần thử, đã báo chuyên viên nhập bù` })),
-    ...rows.filter(r => r.fresh && r.chp != null && Math.abs(r.chp) >= 2).map(r => ({ lv: 'warn', x: `${r.m.name}: ${signedPct(r.chp)} so với tham chiếu, vượt ngưỡng 2%` })),
-    ...rows.filter(r => r.m.freeManual && r.m.frMissing).map(r => ({ lv: 'warn', x: `${r.m.name}: chưa nhập giá tự do phiên này` })),
+    ...rows.filter(r => r.status === 'ok' || r.status === 'manual').map(r => ({ lv: 'ok', x: `${r.m.name}: có tỷ giá ${r.status === 'manual' ? 'nhập tay' : r.m.src}` })),
+    ...rows.filter(r => r.status === 'pending').map(r => ({ lv: 'info', x: `${r.m.name}: chờ nguồn công bố, giữ số ngày trước` })),
+    ...rows.filter(r => r.status === 'missing').map(r => ({ lv: 'err', x: `${r.m.name}: chưa có số, đã báo chuyên viên nhập bù` })),
+    ...rows.filter(r => r.chp != null && Math.abs(r.chp) >= (CFG.thr?.day ?? 2)).map(r => ({ lv: 'warn', x: `${r.m.name}: ${signedPct(r.chp)} so với tham chiếu, vượt ngưỡng ${CFG.thr?.day ?? 2}%` })),
+    ...rows.filter(r => r.fwait).map(r => ({ lv: 'warn', x: `${r.m.name}: chưa có giá tự do hôm nay` })),
   ];
   const warns = feed.filter(e => e.lv === 'warn' || e.lv === 'err').length;
   const LV = { ok: '#0aac23', warn: '#d28e05', err: '#eb6263', info: '#338ced' };
@@ -100,16 +72,16 @@ export default function Board() {
   const columns = [
     { title: 'Thị trường', dataIndex: 'm', fixed: 'left', width: 128, render: m => <a onClick={e => { e.stopPropagation(); go('bieu-do/' + m.id); }} style={{ color: 'inherit' }}><b style={{ textDecoration: 'underline dotted' }}>{m.name}</b><div style={{ fontSize: 11, color: '#9aa4b5' }}>USD/{m.cur} ›</div></a> },
     { title: <Tooltip title="Tỷ giá niêm yết đổi tối đa một lần mỗi ngày khi nguồn công bố">Niêm yết</Tooltip>, children: [
-      { title: <Tooltip title={`Trung bình mua bán chốt cuối ngày ${REF}`}>Tham chiếu</Tooltip>, key: 'ref', dataIndex: 'ref', align: 'right', width: 96, render: (v, r) => (v == null ? <Tooltip title="Nguồn chưa cho đọc giá ngày trước"><span style={{ color: '#5b6474' }}>–</span></Tooltip> : <span className="num" style={{ color: '#d28e05' }}>{n(v, r.m.dec)}</span>) },
-      { title: 'Mua', dataIndex: 'b', align: 'right', width: 96, render: (v, r) => <Flash v={v}><span style={{ color: C(r) }}>{n(v, r.m.dec)}</span></Flash> },
-      { title: 'Bán', dataIndex: 's', align: 'right', width: 96, render: (v, r) => <Flash v={v}><span style={{ color: C(r) }}>{n(v, r.m.dec)}</span></Flash> },
-      { title: 'Trung bình', dataIndex: 'mid', align: 'right', width: 96, render: (v, r) => <Flash v={v}><b style={{ color: C(r) }}>{n(v, r.m.dec)}</b></Flash> },
+      { title: <Tooltip title="Trung bình mua bán của ngày có số liền trước">Tham chiếu</Tooltip>, key: 'ref', dataIndex: 'ref', align: 'right', width: 96, render: (v, r) => (v == null ? <Tooltip title="Nguồn chưa cho đọc giá ngày trước"><span style={{ color: '#5b6474' }}>–</span></Tooltip> : <span className="num" style={{ color: '#d28e05' }}>{n(v, r.m.dec)}</span>) },
+      { title: 'Mua', dataIndex: 'b', align: 'right', width: 96, render: (v, r) => <Flash v={v}><span style={{ color: C(r), opacity: r.held ? .55 : 1 }}>{n(v, r.m.dec)}</span></Flash> },
+      { title: 'Bán', dataIndex: 's', align: 'right', width: 96, render: (v, r) => <Flash v={v}><span style={{ color: C(r), opacity: r.held ? .55 : 1 }}>{n(v, r.m.dec)}</span></Flash> },
+      { title: 'Trung bình', dataIndex: 'mid', align: 'right', width: 96, render: (v, r) => <Flash v={v}><b style={{ color: C(r), opacity: r.held ? .55 : 1 }}>{n(v, r.m.dec)}</b></Flash> },
       { title: '+/−', dataIndex: 'ch', align: 'right', width: 80, render: (v, r) => <span className="num" style={{ color: chCol(v) }}>{signed(v, r.m.dec)}</span> },
       { title: '%', dataIndex: 'chp', align: 'right', width: 74, render: v => <span className="num" style={{ color: chCol(v) }}>{signedPct(v)}</span> },
     ] },
-    { title: <Tooltip title={`Giá tự do lấy từ Binance P2P, chụp ở giờ chốt phiên; giá chốt cuối ngày lấy lúc ${CFG.p2pSnapshot} giờ nước sở tại (giả định D3). Myanmar nhập tay.`}>Tự do</Tooltip>, children: [
-      { title: <Tooltip title={`Giá tự do chốt cuối ngày ${REF}`}>Tham chiếu</Tooltip>, key: 'fref', dataIndex: 'fref', align: 'right', width: 96, render: (v, r) => (v == null ? <span style={{ color: '#5b6474' }}>–</span> : <span className="num" style={{ color: '#d28e05' }}>{n(v, r.m.dec)}</span>) },
-      { title: 'Giá', dataIndex: 'fv', align: 'right', width: 96, render: (v, r) => (!r.m.fr ? <span style={{ color: '#5b6474' }}>–</span> : v == null ? <Tooltip title="Giá tự do thị trường này nhập tay, phiên này chưa nhập"><Tag color="warning" style={{ marginInlineEnd: 0 }}>Chờ nhập</Tag></Tooltip> : <Flash v={v}><b style={{ color: chCol(r.fch) }}>{n(v, r.m.dec)}</b></Flash>) },
+    { title: <Tooltip title={`Giá tự do lấy từ Binance P2P, chụp ở giờ chốt phiên; giá chốt cuối ngày lấy lúc ${CFG.p2pSnapshot} giờ nước sở tại (giả định D3). Thị trường không có nguồn tự động thì chuyên viên nhập tay.`}>Tự do</Tooltip>, children: [
+      { title: <Tooltip title="Giá tự do chốt ngày có số liền trước">Tham chiếu</Tooltip>, key: 'fref', dataIndex: 'fref', align: 'right', width: 96, render: (v, r) => (v == null ? <span style={{ color: '#5b6474' }}>–</span> : <span className="num" style={{ color: '#d28e05' }}>{n(v, r.m.dec)}</span>) },
+      { title: 'Giá', dataIndex: 'fv', align: 'right', width: 96, render: (v, r) => (!r.hasFree ? <span style={{ color: '#5b6474' }}>–</span> : v == null ? <Tooltip title="Chưa có giá tự do cho phiên này"><Tag color="warning" style={{ marginInlineEnd: 0 }}>{r.fwait ? 'Chờ nhập' : 'Chưa có'}</Tag></Tooltip> : <Flash v={v}><b style={{ color: chCol(r.fch) }}>{n(v, r.m.dec)}</b></Flash>) },
       { title: '+/−', dataIndex: 'fch', align: 'right', width: 80, render: (v, r) => <span className="num" style={{ color: chCol(v) }}>{signed(v, r.m.dec)}</span> },
       { title: '%', dataIndex: 'fchp', align: 'right', width: 74, render: v => <span className="num" style={{ color: chCol(v) }}>{signedPct(v)}</span> },
       { title: <Tooltip title="Giá tự do lệch so với giá niêm yết trung bình">Lệch NY</Tooltip>, key: 'fdev', dataIndex: 'fdev', align: 'right', width: 74, render: v => <span className="num" style={{ color: v == null ? '#5b6474' : undefined }}>{v == null ? '–' : signedPct(v, 1)}</span> },
@@ -118,25 +90,27 @@ export default function Board() {
     { title: 'Trạng thái', dataIndex: 'st', width: 152, render: v => v },
   ];
 
+  const N = rows.length;
   return (
     <>
-      <PageHead title="Bảng điện tỷ giá" tn="TN01–TN03 · TN13" desc={`Tỷ giá niêm yết và giá tự do ngày ${DAY}, chốt 2 phiên mỗi ngày, so với giá chốt cuối ngày ${REF}.`} />
+      <PageHead title="Bảng điện tỷ giá" tn="TN01–TN03 · TN13" desc={`Tỷ giá niêm yết và giá tự do${day ? ' ngày ' + dmyS(day) : ''}, chốt ${sess.length} phiên mỗi ngày theo giờ nước sở tại, so với ngày có số liền trước.`} />
+      {lv.err && <Alert type="error" showIcon style={{ marginBottom: 12 }} title={'Chưa đọc được bảng điện: ' + lv.err} />}
       <ConfigProvider theme={{ algorithm: theme.darkAlgorithm, token: { colorBgContainer: '#0f1420', colorBorderSecondary: '#1e2636' } }}>
         <div className="board">
           <Flex gap={10} wrap align="center" style={{ marginBottom: 14 }}>
-            <Tooltip title={`Chốt ${PHIEN.length} phiên mỗi ngày: ${PHIEN.map(p => p.time).join(' và ')} giờ nước sở tại (giả định D2, chờ P.ĐTTC xác nhận). Nguồn công bố sau giờ chốt thì phiên đó giữ số hôm trước theo QT06.`}>
-              <span><Segmented value={ph} onChange={setPh} options={PHIEN.map(p => ({ value: p.k, label: p.label }))} /></span>
+            <Tooltip title={`Chốt ${sess.length} phiên mỗi ngày: ${sess.map(x => x.time).join(' và ')} giờ nước sở tại. Nguồn công bố sau giờ chốt thì phiên đó giữ số hôm trước theo QT06.`}>
+              <span><Segmented value={ph} onChange={setPh} options={sess.map((p, j) => ({ value: j, label: label(j) }))} /></span>
             </Tooltip>
-            <Segmented value={dataSrc} onChange={setDataSrc} options={[{ value: 'real', label: 'Số thật' }, { value: 'sample', label: 'Số mẫu' }]} />
+            {data && <span style={{ color: '#9aa4b5', fontSize: 12 }}>Cập nhật lúc {vnHM(data.now)}, tự làm mới mỗi {data.refreshMinutes} phút</span>}
           </Flex>
           <Flex gap={10} wrap style={{ marginBottom: 14 }}>
-            <div className="tile"><div className="tlab">Phiên đang xem</div><div className="tval">{P.label.replace('Phiên ', '')} · {DAY}</div></div>
-            <div className="tile"><div className="tlab">Thị trường có số hôm nay</div><div className="tval">{realOn ? (lv.data ? realN + ' / 9' : '…') : got + ' / 9'}</div></div>
+            <div className="tile"><div className="tlab">Phiên đang xem</div><div className="tval">{label(ph)}</div></div>
+            <div className="tile"><div className="tlab">Thị trường có số hôm nay</div><div className="tval">{data ? got + ' / ' + N : '…'}</div></div>
             <div className="tile"><div className="tlab">Cảnh báo trong phiên</div><div className="tval" style={{ color: warns ? UP : undefined }}>{warns}</div></div>
-            {rows.filter(r => r.m.fr).map(r => (
+            {rows.filter(r => r.hasFree).map(r => (
               <div key={r.key} className="tile" style={{ cursor: 'pointer' }} onClick={() => go('bieu-do/' + r.key)}>
                 <div className="tlab">Tự do · {r.m.name} ›</div>
-                <div className="tval mono">{r.fv != null ? fmt(r.fv, r.m.dec) : '–'} <span style={{ fontSize: 13, color: chCol(r.fchp) }}>{r.fv == null ? 'chờ nhập' : signedPct(r.fchp)}</span></div>
+                <div className="tval mono">{r.fv != null ? fmt(r.fv, r.m.dec) : '–'} <span style={{ fontSize: 13, color: chCol(r.fchp) }}>{r.fv == null ? (r.fwait ? 'chờ nhập' : '') : signedPct(r.fchp)}</span></div>
               </div>))}
           </Flex>
           <Flex gap={18} wrap align="center" className="legend">
@@ -148,8 +122,8 @@ export default function Board() {
             <span>Ô nhấp nháy khi có số mới</span>
             <span style={{ marginLeft: 'auto', color: '#5aa7f5' }}>Bấm một dòng để mở Biểu đồ của thị trường đó</span>
           </Flex>
-          <Table size="small" bordered columns={columns} dataSource={rows} pagination={false} tableLayout="fixed" scroll={{ x: 'max-content' }} onRow={r => ({ onClick: () => go('bieu-do/' + r.key), style: { cursor: 'pointer' } })} />
-          <Card size="small" style={{ marginTop: 16, background: '#121826' }} title={`Nhật ký ${P.label.toLowerCase()} ngày ${DAY}`}>
+          <Table size="small" bordered loading={lv.loading} columns={columns} dataSource={rows} pagination={false} tableLayout="fixed" scroll={{ x: 'max-content' }} onRow={r => ({ onClick: () => go('bieu-do/' + r.key), style: { cursor: 'pointer' } })} />
+          <Card size="small" style={{ marginTop: 16, background: '#121826' }} title={`Diễn biến ${label(ph).toLowerCase()}`}>
             <div className="feed">
               {feed.map((e, k) => <div className="it" key={k}><span style={{ color: LV[e.lv] }}>●</span><span>{e.x}</span></div>)}
             </div>

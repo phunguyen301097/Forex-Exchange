@@ -1,14 +1,17 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
-import { ConfigProvider, theme, Layout, Menu, Segmented, Select, Button, Alert, Result, Flex, Typography, Avatar, Tooltip, Tag, App as AntApp, Badge } from 'antd';
+import { ConfigProvider, theme, Layout, Menu, Segmented, Button, Result, Flex, Typography, Avatar, Tooltip, Tag, App as AntApp, Badge, Dropdown, Modal } from 'antd';
 import viVN from 'antd/locale/vi_VN';
 import {
   DashboardOutlined, FundOutlined, LineChartOutlined, BarChartOutlined, CalendarOutlined, RiseOutlined, BellOutlined,
   DiffOutlined, ApiOutlined, FileTextOutlined, ScheduleOutlined, AlertOutlined, TeamOutlined, FileSearchOutlined, DatabaseOutlined,
-  SunOutlined, MoonOutlined, ExperimentOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined, ControlOutlined, ReadOutlined,
+  SunOutlined, MoonOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined, ControlOutlined, ReadOutlined, LogoutOutlined, KeyOutlined,
 } from '@ant-design/icons';
 import { Ctx, go } from './ui.jsx';
-import { RN, ME, S, WD } from './data.js';
+import { RN, S, WD, refresh } from './data.js';
 import { CFG, TODAY, dmy } from './config.js';
+import { post } from './api.js';
+import { resetFc } from './fcStore.js';
+import { ChangePasswordForm } from './pages/login.jsx';
 import { Overview, Compare, Plan, Alerts, Recon } from './pages/biz.jsx';
 import ChartPage from './pages/chart.jsx';
 import { ReportPage, ForecastPage } from './pages/mpages.jsx';
@@ -63,19 +66,21 @@ function initDark() {
   return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
 }
 
-function Shell() {
+function Shell({ onLogout }) {
   const [route, param] = useHash();
-  const [role, setRole] = useState('cv');
+  const role = S.me.role;
   const [dark, setDark] = useState(initDark);
   const [collapsed, setCollapsed] = useState(false);
   const [, setTick] = useState(0);
   const bump = useCallback(() => setTick(t => t + 1), []);
+  // tải lại dữ liệu từ máy chủ sau thao tác ghi rồi vẽ lại
+  const reload = useCallback(async () => { await refresh(); resetFc(); setTick(t => t + 1); }, []);
   const isAdm = route.startsWith('qt-');
-  const ctx = useMemo(() => ({ role, dark, bump, route, param }), [role, dark, bump, route, param]);
+  const ctx = useMemo(() => ({ role, me: S.me, dark, bump, reload, route, param, onLogout }), [role, dark, bump, reload, route, param, onLogout]);
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; }, [dark]);
   useEffect(() => { window.scrollTo(0, 0); }, [route, param]);
   return (
-    <Ctx.Provider value={{ ...ctx, setDark, setRole }}>
+    <Ctx.Provider value={{ ...ctx, setDark }}>
       <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { colorPrimary: isAdm ? '#722ed1' : '#1677ff', borderRadius: 8 } }}>
         <AntApp><Frame collapsed={collapsed} setCollapsed={setCollapsed} /></AntApp>
       </ConfigProvider>
@@ -84,7 +89,9 @@ function Shell() {
 }
 
 function Frame({ collapsed, setCollapsed }) {
-  const { role, dark, route, param, setDark, setRole } = React.useContext(Ctx);
+  const { role, me, dark, route, param, setDark, onLogout } = React.useContext(Ctx);
+  const [pwOpen, setPwOpen] = useState(false);
+  const logout = async () => { try { await post('auth/logout'); } finally { window.location.hash = ''; onLogout(); } };
   const { token } = theme.useToken();
   const isAdm = route.startsWith('qt-');
   const items = isAdm ? ADM : BIZ;
@@ -118,30 +125,33 @@ function Frame({ collapsed, setCollapsed }) {
                   ) : (
                     <Tag icon={<LockOutlined />} variant="filled">Khu Quản trị chỉ dành cho vai trò Quản trị</Tag>
                   )}
-                  <Typography.Text type="secondary">{WD[TODAY.getDay()]}, {dmy(TODAY)}{CFG.asOfIsDemo ? ' (ngày của dữ liệu mẫu)' : ''}</Typography.Text>
+                  <Typography.Text type="secondary">{WD[TODAY.getDay()]}, {dmy(TODAY)}{CFG.isPast ? ' (đang xem lại ngày cũ)' : ''}</Typography.Text>
+                  {S.env && S.env !== 'production' && <Tooltip title="Môi trường thử, số liệu có thể là dữ liệu mẫu"><Tag color={S.env === 'uat' ? 'gold' : 'cyan'}>{S.env.toUpperCase()}</Tag></Tooltip>}
                 </Flex>
                 <Flex align="center" gap={10} wrap>
-                  <Select value={role} onChange={setRole} style={{ width: 210 }} options={Object.entries(RN).map(([value, label]) => ({ value, label: 'Vai trò: ' + label }))} />
                   <Tooltip title={dark ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối'}>
                     <Button icon={dark ? <SunOutlined /> : <MoonOutlined />} onClick={() => setDark(!dark)} />
                   </Tooltip>
-                  <Flex align="center" gap={8}>
-                    <Avatar style={{ background: isAdm ? '#722ed1' : '#1677ff' }} icon={<UserOutlined />} />
-                    <div style={{ lineHeight: 1.2 }}>
-                      <div style={{ fontWeight: 600 }}>{ME[role]}</div>
-                      <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{RN[role]}</div>
-                    </div>
-                  </Flex>
+                  <Dropdown trigger={['click']} menu={{ items: [{ key: 'pw', icon: <KeyOutlined />, label: 'Đổi mật khẩu' }, { key: 'out', icon: <LogoutOutlined />, label: 'Đăng xuất' }], onClick: e => (e.key === 'out' ? logout() : setPwOpen(true)) }}>
+                    <Flex align="center" gap={8} style={{ cursor: 'pointer' }} role="button" aria-label="Tài khoản">
+                      <Avatar style={{ background: isAdm ? '#722ed1' : '#1677ff' }} icon={<UserOutlined />} />
+                      <div style={{ lineHeight: 1.2 }}>
+                        <div style={{ fontWeight: 600 }}>{me.name}</div>
+                        <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{RN[role]}</div>
+                      </div>
+                    </Flex>
+                  </Dropdown>
+                  <Modal open={pwOpen} onCancel={() => setPwOpen(false)} footer={null} title="Đổi mật khẩu" destroyOnHidden>
+                    <ChangePasswordForm onDone={() => { setPwOpen(false); }} onCancel={() => setPwOpen(false)} />
+                  </Modal>
                 </Flex>
               </Flex>
             </Layout.Header>
             <Layout.Content style={{ padding: 20 }}>
-              <Alert type="info" showIcon closable style={{ marginBottom: 16 }}
-                title="Bản demo dùng dữ liệu mẫu giả lập; riêng Bảng điện ở chế độ Số thật lấy số từ nguồn công khai. Đổi vai trò ở góc trên để xem quyền khác nhau; khu Quản trị chỉ mở cho vai trò Quản trị." />
               {isAdm && role !== 'admin' ? (
                 <Result status="403" title="Không có quyền vào khu Quản trị"
                   subTitle={'Vai trò hiện tại là ' + RN[role] + '. Khu Quản trị (nguồn, lịch chạy, ngưỡng, người dùng, nhật ký) chỉ dành cho Quản trị P.KTCN.'}
-                  extra={<Flex gap={8} justify="center"><Button type="primary" onClick={() => go('tong-quan')}>Về khu nghiệp vụ</Button><Button onClick={() => setRole('admin')}>Đổi sang vai trò Quản trị</Button></Flex>} />
+                  extra={<Button type="primary" onClick={() => go('tong-quan')}>Về khu nghiệp vụ</Button>} />
               ) : <Page key={route + '/' + (param || '')} />}
             </Layout.Content>
           </Layout>
@@ -149,10 +159,10 @@ function Frame({ collapsed, setCollapsed }) {
   );
 }
 
-export default function Root() {
+export default function Root({ onLogout }) {
   return (
     <ConfigProvider locale={viVN}>
-      <Shell />
+      <Shell onLogout={onLogout} />
     </ConfigProvider>
   );
 }

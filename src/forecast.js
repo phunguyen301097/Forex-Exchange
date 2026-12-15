@@ -1,9 +1,9 @@
 // Bộ mô hình dự báo tỷ giá giai đoạn 1, chạy trong trình duyệt, không cần thư viện ngoài.
 // Tự viết theo công thức chuẩn. Mọi phép tính làm trên log tỷ giá theo phiên (ngày có niêm yết).
-// Dữ liệu trong demo là dữ liệu mẫu giả lập, nên kết quả chỉ minh hoạ cách hệ thống làm việc.
+// Chạy trên số liệu thật trong CSDL (trình duyệt) và trên máy chủ khi tự chốt dự báo đầu tháng.
 
 export const SPY = 252; // số phiên một năm
-export const US = { i: 0.04, pi: 0.028 }; // giả định lãi suất và lạm phát USD (mẫu)
+export const US = { i: 0.04, pi: 0.028 }; // mặc định khi đầu vào không kèm lãi suất, lạm phát USD (Quản trị › Tham số hệ thống)
 // Mốc dự báo theo lịch (đề xuất P.ĐTTC): cuối các tháng còn lại trong năm, cuối các quý còn lại,
 // cuối năm nay và cuối N năm tiếp theo (N lấy từ cấu hình). Mọi mốc tính từ ngày có số cuối cùng,
 // nên sang năm mới không phải sửa mã. Mốc trùng ngày (ví dụ tháng 12) gộp làm một.
@@ -91,8 +91,8 @@ function mAR1(y, T) {
   return h => { let r = last, s = y[T]; for (let k = 0; k < h; k++) { r = c + phi * r; s += r; } return s; };
 }
 
-function mPPP(y, T, m) { const g = Math.log((1 + m.pi) / (1 + US.pi)); return h => y[T] + g * h / SPY; }
-function mUIP(y, T, m) { const g = Math.log((1 + m.i) / (1 + US.i)); return h => y[T] + g * Math.min(h, 3 * SPY) / SPY; }
+function mPPP(y, T, m) { const g = Math.log((1 + m.pi) / (1 + (m.usPi ?? US.pi))); return h => y[T] + g * h / SPY; }
+function mUIP(y, T, m) { const g = Math.log((1 + m.i) / (1 + (m.usI ?? US.i))); return h => y[T] + g * Math.min(h, 3 * SPY) / SPY; }
 
 const FIT = { rw: mRW, drift: mDrift, holt: mHolt, ar1: mAR1, ppp: mPPP, uip: mUIP };
 
@@ -176,7 +176,7 @@ export function runForecast(input) {
   for (let d = new Date(last); ;) { d.setDate(d.getDate() + 1); if (d.getTime() > end) break; const h = sessionsTo(last, d.getTime()); const w = d.getDay(); days.push({ t: d.getTime(), h, wk: w === 0 || w === 6, ...at(h) }); }
   const sig = sigmaAt(y, T);
   const ms = (typeof performance !== 'undefined' ? performance : Date).now() - t0;
-  return { id: input.id, last: Math.exp(y[T]), lastT: last, n: y.length, volYear: sig * Math.sqrt(SPY) * 100, hz, path, days, ms, assume: { i: input.i, pi: input.pi, usI: US.i, usPi: US.pi } };
+  return { id: input.id, last: Math.exp(y[T]), lastT: last, n: y.length, volYear: sig * Math.sqrt(SPY) * 100, hz, path, days, ms, assume: { i: input.i, pi: input.pi, usI: input.usI ?? US.i, usPi: input.usPi ?? US.pi } };
 }
 
 // cộng h phiên (bỏ thứ Bảy, Chủ nhật) vào một ngày, trả mốc thời gian ms

@@ -2,12 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { Card, Row, Col, Flex, Tag, Typography, Segmented, Checkbox, Table, Statistic, Alert, Tooltip, Switch, Button, App as AntApp } from 'antd';
 import { PlayCircleOutlined, DownloadOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, ComposedChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ReferenceLine } from 'recharts';
-import { M, L, D, fmt, pct, S, ME, isWk } from '../data.js';
-import { useStore, useSer, EditBtn, logAct, go } from '../ui.jsx';
+import { M, L, D, fmt, pct, S, isWk } from '../data.js';
+import { useStore, useSer, EditBtn, logExport, useAction, go } from '../ui.jsx';
+import { post } from '../api.js';
 import { useForecast } from '../fcStore.js';
-import { MODELS, US } from '../forecast.js';
+import { MODELS } from '../forecast.js';
 import { downloadForecast, halfSpread, ASSUME_BS, ASSUME_FREE } from '../fcExport.js';
-import { CFG, TODAY, at, dmy } from '../config.js';
+import { CFG, TODAY, dmy, vnTime } from '../config.js';
 
 const p2 = n => String(n).padStart(2, '0');
 const lab = t => { const d = new Date(t); return p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + String(d.getFullYear()).slice(2); };
@@ -16,7 +17,8 @@ const MC = { light: { rw: '#666666', drift: '#f47230', holt: '#00b894', ar1: '#a
 // Nội dung trang Dự báo (#du-bao/<mã>). Thị trường lấy từ đường dẫn.
 // Mặc định hiện gọn: giá trung bình và giá tự do, giữ dải tin cậy 80%/95%. Bật "Chi tiết mô hình" để xem từng mô hình và kiểm định ngược.
 export function ForecastTab({ m }) {
-  const { role, dark, bump } = useStore();
+  const { role, dark } = useStore();
+  const act = useAction();
   const { message } = AntApp.useApp();
   const c = useSer(), mc = MC[dark ? 'dark' : 'light'];
   const [hkSel, setHk] = useState(null);
@@ -51,12 +53,11 @@ export function ForecastTab({ m }) {
     const t = Date.now();
     run().then(res => {
       const ms = Date.now() - t;
-      S.runs.unshift({ k: Date.now(), t: at(TODAY, new Date().toTimeString().slice(0, 5)), m: 'Cả 9 thị trường', mod: 'Ensemble và 6 mô hình', h: hz.length ? hz[0].short + ' – ' + hz[hz.length - 1].short : '', ms, u: ME[role] });
-      logAct(ME[role], 'Dự báo', 'Chạy lại dự báo và kiểm định ngược cho 9 thị trường');
-      message.success(`Đã chạy lại dự báo cho ${res.length} thị trường trong ${fmt(ms)} ms`); bump();
+      act(() => post('forecast/runs', { ms, scope: `Cả ${M.length} thị trường`, horizon: hz.length ? hz[0].short + ' – ' + hz[hz.length - 1].short : '' }),
+        `Đã chạy lại dự báo cho ${res.length} chuỗi số trong ${fmt(ms)} ms`).catch(() => {});
     });
   };
-  const doExcel = () => { downloadForecast(mid); logAct(ME[role], 'Xuất file', 'Tải Excel dự báo tỷ giá 9 thị trường'); message.success('Đã tạo file Excel dự báo cho 9 thị trường'); };
+  const doExcel = () => { downloadForecast(mid); logExport(`Tải Excel dự báo tỷ giá ${M.length} thị trường`); message.success('Đã tạo file Excel dự báo'); };
 
   const best = H ? MODELS.reduce((a, md) => (H.stat[md.k] && (!a || H.stat[md.k].mape < H.stat[a].mape) ? md.k : a), null) : null;
   const ens = H && H.stat.ens;
@@ -66,7 +67,7 @@ export function ForecastTab({ m }) {
     <>
       <Alert type="info" showIcon style={{ marginBottom: 16 }}
         title="Dự báo chỉ để tham khảo. Giá trị chính nằm ở dải tin cậy, nhất là các mốc xa."
-        description={<span>{ASSUME_BS}{m.fr ? ' ' + ASSUME_FREE : ''}</span>} />
+        description={<span>{ASSUME_BS}{m.fr ? ' ' + ASSUME_FREE() : ''}</span>} />
       <Card style={{ marginBottom: 16 }}>
         <Flex gap={12} wrap align="center">
           <Flex align="center" gap={6}><Typography.Text type="secondary">Mốc</Typography.Text>
@@ -78,7 +79,7 @@ export function ForecastTab({ m }) {
           <Tooltip title={`Mỗi thị trường một sheet: từng ngày còn lại trong tháng, cuối các tháng, cuối các quý, cuối năm nay và ${CFG.forecast.yearsAhead} năm tiếp theo; đủ giá mua, bán, trung bình, tự do`}>
             <Button icon={<DownloadOutlined />} onClick={doExcel} disabled={!f}>Tải Excel</Button>
           </Tooltip>
-          <Tooltip title="Sáu mô hình chạy song song ngay trong trình duyệt cho cả 9 thị trường; con số chính là Ensemble, trộn theo sai số kiểm định ngược (TN10, TN11, TN12).">
+          <Tooltip title="Sáu mô hình chạy song song ngay trong trình duyệt cho mọi thị trường; con số chính là Ensemble, trộn theo sai số kiểm định ngược (TN10, TN11, TN12).">
             <span><EditBtn role={role} type="primary" icon={<PlayCircleOutlined />} loading={busy} onClick={doRun}>Chạy lại dự báo</EditBtn></span>
           </Tooltip>
         </Flex>
@@ -167,7 +168,7 @@ export function ForecastTab({ m }) {
         </Card>
         <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
           <Col xs={24} xl={15}>
-            <Card title="Kiểm định ngược Ensemble, cả 9 thị trường (TN11)" extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>MAPE · Theil U</Typography.Text>}>
+            <Card title="Kiểm định ngược Ensemble, các thị trường (TN11)" extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>MAPE · Theil U</Typography.Text>}>
               <Table size="small" pagination={false} rowKey="id" scroll={{ x: 640 }} dataSource={M.map(x => ({ id: x.id, x, f: fc[x.id] }))}
                 onRow={r => ({ onClick: () => go('du-bao/' + r.id), style: { cursor: 'pointer' } })}
                 columns={[
@@ -178,20 +179,20 @@ export function ForecastTab({ m }) {
             </Card>
           </Col>
           <Col xs={24} xl={9}>
-            <Card title="Giả định đầu vào (mẫu)">
-              <Table size="small" pagination={false} rowKey="id" dataSource={[...M.map(x => ({ id: x.id, n: x.name, i: x.i, pi: x.pi })), { id: 'us', n: 'Mỹ (USD)', i: US.i, pi: US.pi }]} columns={[
+            <Card title="Giả định đầu vào">
+              <Table size="small" pagination={false} rowKey="id" dataSource={[...M.map(x => ({ id: x.id, n: x.name, i: x.i, pi: x.pi })), { id: 'us', n: 'Mỹ (USD)', i: CFG.forecast.usI, pi: CFG.forecast.usPi }]} columns={[
                 { title: 'Nước', dataIndex: 'n' },
                 { title: 'Lãi suất', dataIndex: 'i', align: 'right', render: v => <span className="num">{fmt(v * 100, 1)}%</span> },
                 { title: 'Lạm phát', dataIndex: 'pi', align: 'right', render: v => <span className="num">{fmt(v * 100, 1)}%</span> },
               ]} />
-              <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: '8px 0 0' }}>PPP và UIP phụ thuộc các số này. Khi chạy thật, P.ĐTTC nhập và duyệt mỗi quý (IMF, FRED, ngân hàng trung ương).</Typography.Paragraph>
+              <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: '8px 0 0' }}>PPP và UIP phụ thuộc các số này. Lãi suất, lạm phát USD do Quản trị cập nhật ở Tham số hệ thống; số của từng thị trường nằm trong danh mục thị trường (cần P.ĐTTC duyệt mỗi quý).</Typography.Paragraph>
             </Card>
           </Col>
         </Row>
         <Card title="Lịch sử chạy dự báo" style={{ marginTop: 16 }}>
-          <Table size="small" rowKey="k" pagination={false} dataSource={S.runs} columns={[
-            { title: 'Thời điểm', dataIndex: 't' }, { title: 'Phạm vi', dataIndex: 'm' }, { title: 'Mô hình', dataIndex: 'mod' },
-            { title: 'Mốc', dataIndex: 'h' }, { title: 'Thời gian chạy', dataIndex: 'ms', align: 'right', render: v => (v == null ? '–' : fmt(v) + ' ms') }, { title: 'Người chạy', dataIndex: 'u' },
+          <Table size="small" rowKey="id" pagination={false} dataSource={S.runs} columns={[
+            { title: 'Thời điểm', dataIndex: 'at', render: vnTime }, { title: 'Phạm vi', dataIndex: 'scope' }, { title: 'Mô hình', key: 'mod', render: () => 'Ensemble và 6 mô hình' },
+            { title: 'Mốc', dataIndex: 'horizon' }, { title: 'Thời gian chạy', dataIndex: 'ms', align: 'right', render: v => (v == null ? '–' : fmt(v) + ' ms') }, { title: 'Người chạy', dataIndex: 'user_name' },
           ]} />
         </Card>
       </>}

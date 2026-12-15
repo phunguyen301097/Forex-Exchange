@@ -7,10 +7,12 @@ import { CFG } from './config.js';
 
 export function inputFor(m, kind = 'mid') {
   const ser = kind === 'fr' ? m.fr : m.mid, dates = [], vals = [];
-  for (let i = 0; i < N; i++) if (!isWk(i)) { dates.push(D[i].getTime()); vals.push(ser[i]); }
-  return { id: kind === 'fr' ? m.id + ':fr' : m.id, name: m.name, cur: m.cur, dec: m.dec, i: m.i, pi: m.pi, dates, vals, years: CFG.forecast.yearsAhead };
+  for (let i = 0; i < N; i++) if (!isWk(i) && ser[i] != null && ser[i] > 0) { dates.push(D[i].getTime()); vals.push(ser[i]); }
+  return { id: kind === 'fr' ? m.id + ':fr' : m.id, name: m.name, cur: m.cur, dec: m.dec, i: m.i, pi: m.pi, usI: CFG.forecast.usI, usPi: CFG.forecast.usPi, dates, vals, years: CFG.forecast.yearsAhead };
 }
-const inputsFor = ids => ids.flatMap(id => { const m = MP[id]; return m.fr ? [inputFor(m), inputFor(m, 'fr')] : [inputFor(m)]; });
+// cần đủ số phiên mới dự báo (tham số Quản trị), thiếu thì bỏ qua thị trường đó
+export const enough = (m, kind = 'mid') => inputFor(m, kind).vals.length >= (CFG.forecast.minPoints || 60);
+const inputsFor = ids => ids.flatMap(id => { const m = MP[id]; return [...(enough(m) ? [inputFor(m)] : []), ...(m.fr && enough(m, 'fr') ? [inputFor(m, 'fr')] : [])]; });
 
 const FC = {}; let at = null, pending = null, worker = null;
 const subs = new Set();
@@ -43,7 +45,9 @@ export function runAll(ids = M.map(m => m.id)) {
 
 export const getFc = id => FC[id] || null;
 // đọc đồng bộ (tính ngay nếu chưa có), dùng cho chỗ cần một con số như gợi ý kế hoạch
-export const fcNow = (id, kind = 'mid') => { const k = kind === 'fr' ? id + ':fr' : id; return FC[k] || (FC[k] = runForecast(inputFor(MP[id], kind))); };
+export const fcNow = (id, kind = 'mid') => { const k = kind === 'fr' ? id + ':fr' : id; if (FC[k]) return FC[k]; if (!enough(MP[id], kind)) return null; return (FC[k] = runForecast(inputFor(MP[id], kind))); };
+// sau khi tải lại dữ liệu từ máy chủ: bỏ kết quả cũ để tính lại
+export const resetFc = () => { for (const k in FC) delete FC[k]; at = null; };
 
 export function useForecast() {
   const [, set] = useState(0);
