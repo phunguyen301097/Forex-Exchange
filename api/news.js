@@ -19,7 +19,7 @@ const MK = [
   { id: 'mm', q: 'myanmar', names: ['myanmar', 'burma', 'kyat', ' မြန်မာ'], sc: ['burma', 'myanmar'] },
   { id: 'do', q: '"dominican republic"', names: ['dominican', 'dominicana', 'república dominicana', 'bcrd'], sc: ['dominican republic'] },
 ];
-const TOPIC = ['"exchange rate"', '"central bank"', 'currency', 'devaluation', '"interest rate"', '"foreign exchange"', 'inflation'];
+const TOPIC = ['"exchange rate"', '"central bank"', 'currency', '"interest rate"'];
 // Gắn nhãn chủ đề bằng từ khóa đơn giản (giai đoạn sau mới dùng trợ lý AI phân loại sự kiện theo G6.4).
 const TAGS = [
   ['Lãi suất', /interest rate|policy rate|taux directeur|tasa de (inter[eé]s|referencia)|taxa (de juro|mimo)|lãi suất|cbr\b/i],
@@ -101,10 +101,10 @@ const isoOf = s => (/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/.test(s || '') ? 
 async function readGdelt(hours) {
   const t0 = Date.now();
   const query = `(${MK.map(m => m.q).join(' OR ')}) (${TOPIC.join(' OR ')})`;
-  const u = `${GDELT}?query=${encodeURIComponent(query)}&mode=artlist&format=json&maxrecords=250&sort=datedesc&timespan=${hours}h`;
+  const u = `${GDELT}?query=${encodeURIComponent(query)}&mode=artlist&format=json&maxrecords=150&sort=datedesc&timespan=${hours}h`;
   const base = { id: 'gdelt', name: 'GDELT DOC 2.0', url: u, readAt: new Date().toISOString() };
   try {
-    const { txt, http } = await get(u, 15000);
+    const { txt, http } = await get(u, 22000);
     let j; try { j = JSON.parse(txt); } catch { throw new Stop('format', 'GDELT không trả JSON: ' + txt.slice(0, 160).replace(/\s+/g, ' '), http); }
     const seen = new Set(); const items = [];
     for (const a of j.articles || []) {
@@ -120,12 +120,30 @@ async function readGdelt(hours) {
   }
 }
 
+const unx = s => (s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+function parseRss(x) {
+  return [...x.matchAll(/<(item|entry)[\s>][\s\S]*?<\/\1>/gi)].map(([b]) => {
+    const tag = n => (b.match(new RegExp('<' + n + '[^>]*>([\\s\\S]*?)</' + n + '>', 'i')) || [])[1];
+    const link = unx(tag('link')) || (b.match(/<link[^>]+href=["']([^"']+)/i) || [])[1] || '';
+    const d = new Date(unx(tag('pubDate') || tag('updated') || tag('published') || tag('dc:date')));
+    return { title: unx(tag('title')), url: /^https?:\/\//.test(link) ? link : '', at: isNaN(d) ? null : d.toISOString() };
+  }).filter(i => i.title);
+}
+
 async function probeCB(c) {
   const t0 = Date.now();
   try {
     const { txt, http } = await get(c.url, 9000);
     const feeds = [...txt.matchAll(/<link[^>]+type=["']application\/(?:rss|atom)\+xml["'][^>]*>/gi)].map(x => (x[0].match(/href=["']([^"']+)/i) || [])[1]).filter(Boolean);
-    return { ...c, status: 'ok', http, rss: feeds.length > 0, feeds: feeds.slice(0, 3).map(f => { try { return new URL(f, c.url).href; } catch { return f; } }), ms: Date.now() - t0 };
+    const host = new URL(c.url).hostname.replace(/^www\./, '');
+    const abs = feeds.map(f => { try { const x = new URL(f, c.url); x.protocol = 'https:'; return x; } catch { return null; } })
+      .filter(x => x && x.hostname.replace(/^www\./, '') === host).slice(0, 2).map(x => x.href); // chỉ đọc RSS cùng trang NHTW
+    let items = [], rssReason = '';
+    if (abs[0]) {
+      try { items = parseRss((await get(abs[0], 8000)).txt).slice(0, 15).map(it => ({ ...it, m: c.id })); }
+      catch (e) { rssReason = 'Không đọc được RSS: ' + e.message; }
+    }
+    return { ...c, status: 'ok', http, rss: abs.length > 0, feeds: abs, items, rssReason, ms: Date.now() - t0 };
   } catch (e) {
     return { ...c, status: e instanceof Stop ? e.status : 'error', reason: e.message, http: e.http || null, rss: false, feeds: [], ms: Date.now() - t0 };
   }
