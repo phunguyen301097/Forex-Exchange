@@ -63,11 +63,14 @@ function initDark() {
   return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
 }
 
+const NARROW = '(max-width: 1499.98px)';
 function Shell() {
   const [route, param] = useHash();
   const [role, setRole] = useState('cv');
   const [dark, setDark] = useState(initDark);
-  const [collapsed, setCollapsed] = useState(false);
+  // Màn dưới 1500px (laptop 1366, 1440): thu gọn menu trái để bảng điện đủ cột, không phải cuộn ngang. Người dùng vẫn mở lại được.
+  const [collapsed, setCollapsed] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(NARROW).matches);
+  useEffect(() => { const q = window.matchMedia?.(NARROW); if (!q) return; const f = e => setCollapsed(e.matches); q.addEventListener?.('change', f); return () => q.removeEventListener?.('change', f); }, []);
   const [, setTick] = useState(0);
   const bump = useCallback(() => setTick(t => t + 1), []);
   const isAdm = route.startsWith('qt-');
