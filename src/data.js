@@ -31,6 +31,23 @@ export const M = [
 ];
 export const MP = Object.fromEntries(M.map(m => [m.id, m]));
 
+// QT06 – Ngày nguồn không công bố tỷ giá cuối ngày (cuối tuần, ngày lễ của nước sở tại):
+// lấy bằng tỷ giá của ngày công bố gần nhất trước đó, gắn cờ "Không niêm yết".
+// Đây cũng là quy ước lấy tỷ giá hạch toán của P.TCKT.
+export const QT06 = 'QT06 · Ngày nguồn không công bố tỷ giá cuối ngày (cuối tuần, ngày lễ của nước sở tại) lấy bằng tỷ giá của ngày công bố gần nhất trước đó; cũng là quy ước tỷ giá hạch toán của P.TCKT.';
+const M_IDS = M.map(m => m.id);
+export const HOLIDAYS = [
+    { d: '2026-12-25', m: ['pe', 'bi', 'tz', 'ht', 'mz', 'do'], n: 'Giáng sinh' },
+    { d: '2026-12-31', m: ['vn'], n: 'Nghỉ cuối năm (giả định)' },
+    { d: '2027-01-01', m: M_IDS, n: 'Năm mới' },
+    { d: '2026-12-02', m: ['la'], n: 'Quốc khánh Lào' },
+    { d: '2026-12-09', m: ['tz'], n: 'Ngày độc lập Tanzania' },
+  ];
+const HOL_SET = new Set(HOLIDAYS.flatMap(h => h.m.map(id => id + '|' + h.d)));
+const ymd = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+export const isHol = (id, i) => HOL_SET.has(id + '|' + ymd(D[i]));
+export const noQuote = (id, i) => isWk(i) || isHol(id, i);
+
 M.forEach(m => {
   const mid = new Array(N), fr = m.free ? new Array(N) : null; let n = 0, nf = 0;
   for (let k = 0; k < N; k++) {
@@ -38,7 +55,7 @@ M.forEach(m => {
     if (fr) { fr[i] = m.free * Math.exp(-m.g * 1.4 * k / 365 + nf); nf = nf * .995 + m.vol * 3 * gauss(); }
   }
   m.flag = new Array(N);
-  for (let i = 0; i < N; i++) { if (i > 0 && isWk(i)) { mid[i] = mid[i - 1]; if (fr) fr[i] = fr[i - 1]; m.flag[i] = 'Không niêm yết'; } else m.flag[i] = i < I0612 ? 'Lịch sử' : 'Tự động'; }
+  for (let i = 0; i < N; i++) { if (i > 0 && noQuote(m.id, i)) { mid[i] = mid[i - 1]; if (fr) fr[i] = fr[i - 1]; m.flag[i] = 'Không niêm yết'; } /* QT06 */ else m.flag[i] = i < I0612 ? 'Lịch sử' : 'Tự động'; }
   m.mid = mid; m.fr = fr; m.ovr = {};
   const base = mo => m.plan * (1 - m.g * (11 - mo) / 12);
   const v1 = [...Array(12)].map((_, mo) => base(mo) * .985);
@@ -92,13 +109,7 @@ export const S = {
   log: [{ k: 0, t: '09/12/2026 15:20', u: 'Lê Thu Trang', m: 'Tanzania · niêm yết', o: '2.448 / 2.498', n: '2.430 / 2.480', w: 'NMB cập nhật lại bảng giá lúc 15:00' }],
   runs: [{ k: 1, t: '10/12/2026 18:00', m: 'Cả 9 thị trường', mod: 'Ensemble và 6 mô hình', h: '1 tuần – 1 năm', ms: 412, u: 'Lịch chạy tự động' }, { k: 2, t: '09/12/2026 18:00', m: 'Cả 9 thị trường', mod: 'Ensemble và 6 mô hình', h: '1 tuần – 1 năm', ms: 398, u: 'Lịch chạy tự động' }],
   thr: { planWarn: 2, planBad: 5, day: 2, mape: 5, match: 0.01, retry: 3, gap: 10, alertMin: 30, remind: '16:00', ch: ['email', 'sms'], to: ['Lê Thu Trang', 'Phạm Quốc Huy'] },
-  holidays: [
-    { d: '2026-12-25', m: ['pe', 'bi', 'tz', 'ht', 'mz', 'do'], n: 'Giáng sinh' },
-    { d: '2026-12-31', m: ['vn'], n: 'Nghỉ cuối năm (giả định)' },
-    { d: '2027-01-01', m: M.map(m => m.id), n: 'Năm mới' },
-    { d: '2026-12-02', m: ['la'], n: 'Quốc khánh Lào' },
-    { d: '2026-12-09', m: ['tz'], n: 'Ngày độc lập Tanzania' },
-  ],
+  holidays: HOLIDAYS,
 };
 export const SRC = [
   ...M.map(m => ({ k: m.id, m, free: false, name: m.src, url: m.url, lvl: m.lvl, rule: m.rule, lag: m.lag, run: m.run, tz: m.tz, on: true, retry: 3, gap: 10, fallback: 'Nhập tay hằng ngày' })),

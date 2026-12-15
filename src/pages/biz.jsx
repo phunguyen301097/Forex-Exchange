@@ -3,7 +3,7 @@ import { Card, Table, Statistic, Row, Col, Flex, Tag, Button, Select, Segmented,
 import { ExclamationCircleOutlined, WarningOutlined, CheckCircleOutlined, DownloadOutlined, EditOutlined, PlusOutlined, PlayCircleOutlined, ThunderboltOutlined, CloseCircleOutlined, MinusOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, Legend, CartesianGrid, BarChart, Bar, Cell, ComposedChart, Area, ReferenceLine } from 'recharts';
 import dayjs from 'dayjs';
-import { M, MP, L, D, N, fmt, pct, dstr, buy, sell, planAt, freeDev, srcAt, verAt, monthAvg, firstOf, S, RD, RC, dayIdx, isWk, ME, RN } from '../data.js';
+import { M, MP, L, D, N, fmt, pct, dstr, buy, sell, planAt, freeDev, srcAt, verAt, monthAvg, firstOf, S, RD, RC, dayIdx, isWk, ME, RN, QT06 } from '../data.js';
 import { fcNow } from '../fcStore.js';
 import { PageHead, DevTag, FlagTag, useStore, useSer, EditBtn, canEdit, go, logAct, ItemList } from '../ui.jsx';
 
@@ -128,7 +128,8 @@ export function ReportTab({ m }) {
       <Card title="Thực tế, kế hoạch và cùng kỳ năm trước" extra={step > 1 && <Typography.Text type="secondary">Hiển thị mỗi {step} ngày một điểm</Typography.Text>} style={{ marginBottom: 16 }}>
         {shown.length ? <RateChart m={m} data={data} keys={shown} height={340} /> : <Empty description="Chọn ít nhất một chuỗi" />}
       </Card>
-      <Card title="Bảng số liệu theo ngày" extra={<Typography.Text type="secondary">{m.id === 'vn' ? 'Trước 06/12/2026 là số lịch sử của MB Bank' : 'Cuối tuần giữ số của thứ Sáu'}</Typography.Text>}>
+      <Card title="Bảng số liệu theo ngày" extra={<Typography.Text type="secondary">{m.id === 'vn' ? 'Trước 06/12/2026 là số lịch sử của MB Bank · ' : ''}Cuối tuần, ngày lễ lấy tỷ giá ngày công bố gần nhất trước đó (QT06)</Typography.Text>}>
+        <Alert type="info" showIcon style={{ marginBottom: 12 }} title={QT06} />
         <Table size="small" dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 1100 }} columns={[
           { title: 'Ngày', dataIndex: 'd' },
           { title: 'Mua', dataIndex: 'b', align: 'right', render: v => <span className="num">{fmt(v, m.dec)}</span> },

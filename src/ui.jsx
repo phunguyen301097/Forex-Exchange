@@ -1,6 +1,6 @@
 import React, { createContext, useContext } from 'react';
 import { Flex, Typography, Tag, Tooltip, Button } from 'antd';
-import { S, flagColor } from './data.js';
+import { S, flagColor, QT06 } from './data.js';
 
 export const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
@@ -34,7 +34,9 @@ export function DevTag({ v }) {
   const c = a >= t.planBad ? 'error' : a >= t.planWarn ? 'warning' : 'success';
   return <Tag color={c} className="num">{(v > 0 ? '+' : '') + v.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</Tag>;
 }
-export const FlagTag = ({ f }) => <Tag color={flagColor(f)}>{f}</Tag>;
+export const FlagTag = ({ f }) => f === 'Không niêm yết'
+  ? <Tooltip title={QT06}><Tag color={flagColor(f)}>{f}</Tag></Tooltip>
+  : <Tag color={flagColor(f)}>{f}</Tag>;
 
 export const canEdit = role => role === 'cv';
 export function EditBtn({ role, children, ...p }) {
