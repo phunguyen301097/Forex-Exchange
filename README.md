@@ -14,10 +14,10 @@ Quy trình: làm trên nhánh tính năng → `dev` (CI xanh, smoke test đạt)
 
 ## Kiến trúc tóm tắt
 
-- **Giao diện:** React 19 + Ant Design 6 + Recharts, build bằng Vite. Điều hướng bằng hash `#<trang>/<mã thị trường>`.
-- **API:** một hàm Node trên Vercel (`api/index.js`), toàn bộ định tuyến ở `server/app.js` và `server/routes/*`.
-- **CSDL:** PostgreSQL (Neon hoặc bất kỳ Postgres nào qua `DATABASE_URL`); máy cá nhân và kiểm thử dùng PGlite (Postgres chạy trong Node). Lược đồ ở `server/migrations/*.sql`, tự chạy khi khởi động.
-- **Bot:** `server/bots/*`. Mỗi lượt (`/api/cron/tick`) chỉ đọc những nguồn đã đến giờ, thử lại theo cấu hình từng nguồn, mở cảnh báo nghiệp vụ khi hết lượt thử. Khi chưa có lịch chạy ngoài, bot tự chạy lúc có người mở ứng dụng.
+- **Giao diện:** React 19 + Ant Design 6 + Recharts + TanStack Query, TypeScript, build bằng Vite. Mỗi màn một thư mục trong `src/features/`. Điều hướng bằng hash `#<trang>/<mã thị trường>`.
+- **API:** một hàm Node trên Vercel (`api/index.js`), mã TypeScript ở `server/` chia 14 module (modular monolith, Clean/Hexagonal, CQRS nhẹ), nối ở `server/main/container.ts`. Chi tiết: `docs/architecture.md`.
+- **CSDL:** PostgreSQL (Neon hoặc bất kỳ Postgres nào qua `DATABASE_URL`); máy cá nhân và kiểm thử dùng PGlite (Postgres chạy trong Node). Lược đồ ở `server/kernel/db/migrations/*.sql`, tự chạy khi khởi động.
+- **Bot:** `server/modules/sources` (tỷ giá) và `server/modules/news` (tin tức). Mỗi lượt (`/api/cron/tick`) chỉ đọc những nguồn đã đến giờ, thử lại theo cấu hình từng nguồn, mở cảnh báo nghiệp vụ khi hết lượt thử. Khi chưa có lịch chạy ngoài, bot tự chạy lúc có người mở ứng dụng.
 - **Bảo mật:** mật khẩu băm scrypt, cookie phiên HttpOnly (chỉ lưu băm của mã phiên), chống CSRF bằng tiêu đề riêng, khoá tài khoản khi sai nhiều lần, buộc đổi mật khẩu lần đầu, máy chủ kiểm tra quyền trên từng API.
 
 Chi tiết: `docs/architecture.md`. Vận hành: `docs/runbook.md`.

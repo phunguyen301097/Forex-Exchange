@@ -5,6 +5,6 @@ export default defineConfig({
   base: '/',
   worker: { format: 'es' },
   build: { modulePreload: { polyfill: false }, chunkSizeWarningLimit: 4000, assetsInlineLimit: 0 },
-  // chạy thử trên máy: /api chuyển tới máy chủ server/dev.js
+  // chạy thử trên máy: /api chuyển tới máy chủ server/dev.ts
   server: { proxy: { '/api': `http://localhost:${process.env.API_PORT || 3001}` } },
 });

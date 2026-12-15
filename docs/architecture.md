@@ -1,29 +1,209 @@
 # Kiến trúc hệ thống tỷ giá
 
-## 1. Bối cảnh (C4 mức 1)
+Tài liệu cho người đọc mã: hệ thống gồm những phần nào, mỗi phần nằm ở đâu, phần nào được gọi phần nào.
+
+## 1. Bối cảnh
 
 - **Người dùng:** Người xem, Chuyên viên P.ĐTTC (nhập tay, kế hoạch, dự báo), Quản trị P.KTCN (cấu hình, người dùng, nhật ký).
 - **Hệ thống tỷ giá** đọc tỷ giá từ trang ngân hàng trung ương, ngân hàng thương mại của 9 thị trường, giá tự do từ Binance P2P, tin tức từ GDELT và trang ngân hàng trung ương.
-- **Lịch chạy ngoài** (GitHub Actions hoặc dịch vụ cron) gọi `/api/cron/tick` theo chu kỳ.
-
-## 2. Thành phần (C4 mức 2)
+- **Lịch chạy ngoài** (GitHub Actions) gọi `/api/cron/tick` theo chu kỳ; khi chưa có lịch, bot tự chạy bù lúc có người mở ứng dụng.
 
 ```
-Trình duyệt (React + antd)
-   │  HTTPS, cookie phiên tg_sid
+Trình duyệt (React 19 + antd 6 + TanStack Query)
+   │  HTTPS, cookie phiên tg_sid, tiêu đề x-requested-with
    ▼
 Vercel ── trang tĩnh (dist/)
-      └─ hàm Node api/index.js ── server/app.js ── routes/{auth,biz,admin,cron}
-                                      │
-                                      ├─ server/bots/* (đọc nguồn ngoài)
-                                      ├─ server/jobs.js (tick, khoá job, tự chốt dự báo)
-                                      ▼
-                                 PostgreSQL (Neon)
+      └─ một hàm Node: api/index.js ─► build/server/main/http-app.js  (biên dịch từ server/**/*.ts)
+                                         │  composition root: server/main/container.ts
+                                         ▼
+                                    14 module nghiệp vụ ──► PostgreSQL (Neon, Singapore; mỗi nhánh dev/uat một CSDL)
+                                         └─ bot đọc nguồn ngoài (sources, news)
 ```
 
-Mọi API đi qua một hàm duy nhất để nằm trong giới hạn số hàm của gói Vercel miễn phí. `vercel.json` chuyển `/api/:path*` về `/api/index?p=:path*`.
+## 2. Kiểu kiến trúc
 
-## 3. Mô hình dữ liệu
+**Modular monolith** theo **Clean/Hexagonal**: một ứng dụng triển khai một lần, bên trong chia module theo nghiệp vụ, mỗi module tách tầng.
+Chọn monolith vì gói Vercel miễn phí giới hạn số hàm và đội nhỏ; ranh giới module giữ sẵn để khi cần có thể tách một module thành dịch vụ riêng (xem mục 6).
+
+| Mẫu | Áp dụng ở đâu |
+|---|---|
+| Clean / Hexagonal (cổng và bộ chuyển đổi) | Mỗi module: `domain/` → `application/` → `infrastructure/`, `http/`; module khác chỉ thấy cổng (hàm, interface) mà module mở ra |
+| CQRS nhẹ | Ghi qua lớp Command (vd `RateCommands`), đọc qua lớp Query (vd `RateQueries`) với câu SQL tối ưu riêng cho màn hình. Chung một CSDL, không tách kho đọc |
+| Sự kiện miền trong tiến trình | `RateRecorded`, `RateManuallyEdited` phát qua `EventBus`; module cảnh báo đăng ký nghe. Chạy trong cùng giao dịch |
+| Repository | Mọi câu SQL nằm trong `infrastructure/*.repository.ts`; tầng application không viết SQL |
+| Strategy | Mỗi nguồn tỷ giá một bộ đọc (`sources/infrastructure/rate-readers.ts`), chọn theo cột `source.reader` |
+| Composition root, DI thủ công | `server/main/container.ts` là nơi duy nhất tạo và nối module, không dùng thư viện DI |
+| Hợp đồng dùng chung | `shared/contracts/*.ts`: kiểu TypeScript và lược đồ zod dùng cho cả backend lẫn giao diện |
+
+## 3. Cây thư mục
+
+### 3.1 Backend (`server/`)
+
+```
+server/
+├─ main/
+│  ├─ container.ts        composition root: tạo 14 module, nối cổng, danh sách route, seed
+│  └─ http-app.ts         điểm vào HTTP: đo Server-Timing, migrate khi khởi động lạnh, định tuyến
+├─ kernel/                hạ tầng dùng chung, không chứa nghiệp vụ
+│  ├─ db/                 database.ts (postgres.js hoặc PGlite), migrator.ts, job-lock.ts, timing.ts, migrations/*.sql
+│  ├─ events/event-bus.ts bus sự kiện miền
+│  ├─ http/               router.ts (route + quyền), io.ts, errors.ts
+│  ├─ audit.ts, time.ts, validation.ts (zod)
+├─ modules/
+│  ├─ identity/           đăng nhập, phiên, người dùng, ma trận quyền
+│  ├─ settings/           tham số hệ thống và ngưỡng
+│  ├─ catalog/            thị trường, ngày nghỉ, dữ liệu danh mục ban đầu
+│  ├─ rates/              tỷ giá: domain/rate.ts, application/{rate-commands,rate-queries,history-data}.ts, infrastructure/rate.repository.ts
+│  ├─ manual-entry/       nhập tay, sửa số, đối chiếu song song
+│  ├─ sources/            cấu hình nguồn, bot tỷ giá, bộ đọc từng nguồn
+│  ├─ news/               bot tin tức, danh sách tin
+│  ├─ alerts/             cảnh báo nghiệp vụ (nghe sự kiện tỷ giá)
+│  ├─ plans/              kế hoạch theo phiên bản
+│  ├─ forecast/           chốt dự báo hằng tháng (dùng chung engine với giao diện)
+│  ├─ scheduler/          /api/cron/tick, khoá job, dọn dữ liệu cũ
+│  ├─ monitoring/         bảng điều khiển Quản trị
+│  ├─ workspace/          bootstrap: dữ liệu đầu phiên cho giao diện
+│  └─ audit/              nhật ký thao tác, xuất Excel
+├─ dev.ts                 chạy API trên máy cá nhân
+└─ cli.ts                 migrate, tick bằng dòng lệnh
+```
+
+Một module đầy đủ có dạng:
+
+```
+modules/<tên>/
+├─ domain/          quy tắc thuần, không I/O (vd botMayWrite: bot không ghi đè số nhập tay)
+├─ application/     use case: Command và Query, chỉ gọi cổng
+├─ infrastructure/  repository (SQL), bộ đọc nguồn ngoài, mã hoá
+├─ http/routes.ts   khai báo route, quyền, kiểm tra đầu vào bằng zod
+└─ index.ts         createXxxModule(deps): nhận cổng của module khác, trả về route và cổng của mình
+```
+
+Module nhỏ (alerts, plans, scheduler, monitoring, workspace, manual-entry) gộp các tầng trong `index.ts` cùng repository nội bộ; khi lớn thêm thì tách thư mục như trên.
+
+### 3.2 Dùng chung (`shared/`)
+
+```
+shared/
+├─ contracts/   auth, catalog, settings, rates, news, workspace, admin, forecast, parallel (.ts)
+└─ forecast/    engine.js (6 mô hình dự báo) + index.ts (bọc có kiểu)
+```
+
+### 3.3 Giao diện (`src/`)
+
+```
+src/
+├─ main.tsx                 gắn QueryClientProvider, đăng nhập, bootstrap
+├─ app/App.tsx              khung ứng dụng, menu, định tuyến theo #hash
+├─ core/
+│  ├─ api/                  client.ts (fetch + lỗi), query-client.ts (TanStack Query)
+│  ├─ store/data.ts         dữ liệu đầu phiên, kiểu MarketView
+│  ├─ ui/                   kit.tsx (thành phần chung), rate-chart.tsx
+│  ├─ lib/                  xlsx.ts, xlsx-read.ts, ta.ts (chỉ báo kỹ thuật)
+│  └─ config.ts             tham số giao diện
+└─ features/                mỗi màn một thư mục
+   ├─ board/                Bảng điện (BoardPage.tsx, live.ts: hook đọc lại 10 phút)
+   ├─ chart/  report/  forecast/  overview/  news/  alerts/
+   ├─ plan/  plan-compare/  recon/  market/  auth/
+   └─ admin/                dashboard, sources, schedule, params, thresholds, users, audit, history (mỗi màn một tệp)
+```
+
+## 4. Quy tắc phụ thuộc
+
+1. `domain` không import gì ngoài `shared/contracts`.
+2. `application` import `domain` và cổng (interface) của `infrastructure`, không import thư viện CSDL.
+3. Chỉ `infrastructure/*.repository.ts` viết SQL.
+4. Module không import file bên trong module khác. Cần gì thì nhận qua `deps` trong `createXxxModule`, do `container.ts` nối.
+5. `kernel` không import `modules`.
+6. Giao diện chỉ gọi backend qua `src/core/api`, kiểu dữ liệu lấy từ `shared/contracts`.
+7. Một `feature` không import `feature` khác, trừ thành phần dùng lại đã đưa lên `core/ui`.
+
+`npm run typecheck` kiểm cả backend (`tsconfig.test.json`) và giao diện (`tsconfig.app.json`) ở chế độ strict; CI chạy bước này trước kiểm thử.
+
+## 5. Hai luồng mẫu
+
+### 5.1 Command: chuyên viên nhập tay tỷ giá (`POST /api/rates/manual`)
+
+```
+http-app.ts ─► router: kiểm tra phiên và quyền editRates
+   └─► manual-entry.manual(user, body)
+         ├─ zod: ManualQuote / FreeValue; kiểm ngày, lý do, lệch >20% thì trả 409 để xác nhận
+         └─ db.tx(t):
+              ├─ rates.commands.writeManual(t, key, quote)   → rate.repository: upsert flag='manual', thêm rate_tick
+              ├─ EditRepository.insert(t, …)                  → rate_edit (số cũ, số mới, lý do)
+              ├─ events.publish(RateManuallyEdited, t)        → alerts: đóng cảnh báo "Chưa có số"
+              └─ audit.record(t, …)                           → audit_log
+```
+
+Mọi bước trong một giao dịch: lỗi ở đâu thì huỷ hết.
+
+Bot đi luồng tương tự qua `rates.commands.recordBotReading`: luật miền `botMayWrite` chỉ cho ghi khi dòng chưa có hoặc đang là số bot, nên **bot không bao giờ đè số nhập tay hay số lịch sử**. Sau đó phát `RateRecorded` để module cảnh báo đóng cảnh báo thiếu số và xét biến động lớn.
+
+> Đang chờ victor quyết: `recordBotReading` vẫn ghi `rate_tick` (nến trong ngày) khi dòng là số nhập tay, nên biểu đồ trong phiên có thể lệch bảng điện. Lần tái cấu trúc này giữ nguyên hành vi đó.
+
+### 5.2 Query: bảng điện (`GET /api/rates/today`)
+
+```
+router ─► rates.queries.today()
+   ├─ waitUntil(scheduler.tickIfStale())     chạy bù bot ở nền, không chặn phản hồi
+   ├─ catalog snapshot (1 câu)               thị trường, nguồn, ngày nghỉ, tham số
+   ├─ tính ngày làm việc từng thị trường theo múi giờ nước sở tại
+   └─ rate.repository.boardCells(keys) (1 câu) số hôm nay, số tham chiếu, các lần đổi trong ngày, cảnh báo
+```
+
+Hai lượt tới CSDL cho cả bảng. Giao diện đọc qua hook TanStack Query trong `features/board/live.ts`, tự đọc lại mỗi 10 phút.
+
+## 6. Khi cần tách thành dịch vụ riêng
+
+- Thay `EventBus` bằng outbox + hàng đợi; bên phát và bên nghe giữ nguyên chữ ký.
+- Cổng giữa các module đã là hàm truyền qua `deps`, thay bằng client HTTP mà không đổi tầng application.
+- Mỗi module chỉ ghi bảng của mình (mục 7.2; ngoại lệ duy nhất là seed danh mục nguồn), nên tách CSDL theo module là việc chia lược đồ.
+
+## 7. Cơ sở dữ liệu
+
+### 7.1 Sơ đồ bảng
+
+```mermaid
+erDiagram
+  app_user ||--o{ user_session : "đăng nhập"
+  app_user ||--o{ audit_log : "thao tác"
+  app_user ||--o{ rate_edit : "sửa số"
+  app_user ||--o{ plan_version : "ban hành"
+  app_user ||--o{ parallel_entry : "nhập song song"
+  app_user ||--o{ bot_run : "chạy tay"
+  app_user ||--o{ alert : "xử lý"
+  market ||--o{ source : "có nguồn"
+  market ||--o{ rate : "tỷ giá ngày"
+  market ||--o{ rate_tick : "lần đổi trong ngày"
+  market ||--o{ rate_edit : "vết sửa"
+  market ||--o{ alert : "cảnh báo"
+  market ||--o{ plan_version : "kế hoạch"
+  market ||--o{ parallel_entry : "đối chiếu"
+  market ||--o{ news_item : "tin"
+  bot_run ||--o{ bot_result : "kết quả từng nguồn"
+  setting }o--|| app_user : "người sửa"
+```
+
+Bảng không có khoá ngoài: `holiday` (theo mã thị trường hoặc tất cả), `forecast_version`, `forecast_run`, `import_batch`, `job_lock`.
+
+### 7.2 Bảng thuộc module nào
+
+| Module | Bảng ghi |
+|---|---|
+| identity | `app_user`, `user_session` |
+| audit | `audit_log` |
+| settings | `setting` |
+| catalog | `market`, `holiday` |
+| sources | `source` (catalog ghi dữ liệu ban đầu khi seed), `bot_run`, `bot_result` |
+| rates | `rate`, `rate_tick`, `import_batch` |
+| manual-entry | `rate_edit`, `parallel_entry` (ghi `rate` qua cổng của rates) |
+| alerts | `alert` |
+| news | `news_item` |
+| plans | `plan_version` |
+| forecast | `forecast_version`, `forecast_run` |
+| kernel (khoá job, scheduler dùng) | `job_lock` |
+
+### 7.3 Nội dung bảng
 
 | Bảng | Nội dung |
 |---|---|
@@ -39,7 +219,7 @@ Mọi API đi qua một hàm duy nhất để nằm trong giới hạn số hàm
 | `plan_version`, `forecast_version`, `forecast_run` | Kế hoạch theo phiên bản, kế hoạch dự báo đã chốt, lịch sử chạy dự báo |
 | `parallel_entry`, `import_batch` | Số nhập song song để đối chiếu (ĐX2), các lần nạp dữ liệu lịch sử |
 
-## 4. Quy tắc nghiệp vụ chính
+## 8. Quy tắc nghiệp vụ chính
 
 - **QT06:** ngày nguồn không công bố (cuối tuần, ngày lễ nước sở tại) lấy bằng số của ngày công bố gần nhất trước đó, gắn nhãn không niêm yết.
 - Bot không ghi đè số do chuyên viên nhập tay hay số lịch sử đã nạp.
@@ -47,12 +227,12 @@ Mọi API đi qua một hàm duy nhất để nằm trong giới hạn số hàm
 - Nhập tay lệch quá 20% so với ngày có số liền trước phải xác nhận lần hai.
 - Đầu mỗi tháng hệ thống tự chốt một phiên bản dự báo từ dữ liệu trong CSDL.
 
-## 5. Quyết định kiến trúc (ADR)
+## 9. Quyết định kiến trúc (ADR)
 
 ### ADR-01 Một hàm Vercel cho toàn bộ API
 - **Bối cảnh:** gói Hobby giới hạn số hàm; API có khoảng 50 điểm cuối.
-- **Quyết định:** một hàm `api/index.js`, tự định tuyến trong `server/app.js`.
-- **Hệ quả:** khởi động lạnh một lần cho mọi API; dễ chạy cùng mã trên máy cá nhân (`server/dev.js`).
+- **Quyết định:** một hàm `api/index.js`, tự định tuyến trong `server/main/http-app.ts`.
+- **Hệ quả:** khởi động lạnh một lần cho mọi API; dễ chạy cùng mã trên máy cá nhân (`server/dev.ts`).
 
 ### ADR-02 PostgreSQL, PGlite cho máy cá nhân và kiểm thử
 - **Bối cảnh:** cần CSDL quan hệ miễn phí, có ràng buộc và trigger cho nhật ký bất biến.
@@ -75,11 +255,25 @@ Mọi API đi qua một hàm duy nhất để nằm trong giới hạn số hàm
 ### ADR-06 Tham số không viết cứng
 - **Quyết định:** giờ chốt phiên, chu kỳ bot, số năm dự báo, ngưỡng, lãi suất và lạm phát USD, chính sách mật khẩu lưu ở bảng `setting`, sửa ở Quản trị › Tham số hệ thống; năm, tháng, quý tính từ ngày dữ liệu.
 
-## 6. Bảo mật (rà soát theo OWASP Top 10)
+### ADR-07 Modular monolith, Clean/Hexagonal, CQRS nhẹ
+- **Bối cảnh:** mã cũ để SQL trong route, JavaScript thuần, hai tệp giao diện lớn; khó kiểm thử và khó giao cho nhiều người.
+- **Quyết định:** chia 14 module, tầng domain/application/infrastructure/http, TypeScript strict + zod, giao diện theo từng màn với TanStack Query. Giữ một hàm Vercel và một CSDL.
+- **Hệ quả:** hành vi và hiệu năng giữ nguyên (64 điểm API trả kết quả giống hệt bản cũ, 28 bước kiểm thử giao diện đạt); có kiểm thử use case riêng; tách dịch vụ sau này theo mục 6.
+
+## 10. Kiểm thử
+
+| Lệnh | Nội dung |
+|---|---|
+| `npm run typecheck` | TypeScript strict cho backend và giao diện |
+| `npm test` | 19 kiểm thử API và 10 kiểm thử use case trên PGlite |
+| `npm run test:pg` | Cùng bộ kiểm thử trên PostgreSQL thật (CI) |
+| `npm run e2e` | 28 bước giao diện bằng Playwright |
+
+## 11. Bảo mật (rà soát theo OWASP Top 10)
 
 | Hạng mục | Cách xử lý |
 |---|---|
-| Kiểm soát truy cập | Ma trận quyền ở `server/auth.js`; mỗi route khai báo quyền; giao diện chỉ ẩn nút |
+| Kiểm soát truy cập | Ma trận quyền ở `server/modules/identity/domain/user.ts`; mỗi route khai báo quyền; giao diện chỉ ẩn nút |
 | Mật mã | scrypt có salt; mã phiên ngẫu nhiên 32 byte, chỉ lưu băm; cookie Secure trên HTTPS |
 | Chèn mã | Mọi truy vấn dùng tham số; JSON truyền qua `$n::text::jsonb` |
 | Thiết kế | Nhật ký bất biến bằng trigger; giữ ít nhất một Quản trị hoạt động |
