@@ -62,7 +62,7 @@ export default function TechChart({ m, fc, height = 380 }) {
   const c = useSer(), mode = dark ? 'dark' : 'light', up = UPC[mode], dn = DNC[mode], ovc = OVC[mode];
   const [range, setRange] = useState(126);
   const [ivSel, setIv] = useState('D');
-  const [type, setType] = useState('candle');
+  const [type, setType] = useState('line'); // mặc định biểu đồ đường: xem được theo ngày ở mọi thị trường
   const [ov, setOv] = useState(['ma20', 'ma50']);
   const [panes, setPanes] = useState(['rsi']);
   const [fcH, setFcH] = useState(3);
