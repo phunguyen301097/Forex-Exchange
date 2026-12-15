@@ -31,7 +31,7 @@
 | Trang báo "Hệ thống chưa được nối cơ sở dữ liệu" (503) | Thiếu `DATABASE_URL` trên nhánh đó | Đặt biến rồi Redeploy |
 | Một nguồn liên tục "Bị chặn" hoặc "Lỗi định dạng" | Quản trị › Nguồn và bot › Cấu hình › Nhật ký chạy | Trang nguồn đổi giao diện: sửa bộ đọc trong `server/bots/ratesReaders.js`; trong lúc chờ, chuyên viên nhập tay |
 | Bot không chạy đều | Bảng điều khiển › Lượt bot gần nhất | Bật lịch ngoài, kiểm tra `CRON_SECRET` hai phía trùng nhau |
-| Quên mật khẩu Quản trị duy nhất | — | Một Quản trị khác đặt lại; nếu không còn ai: tạm đặt `ADMIN_EMAIL` mới và xoá người dùng cũ bằng SQL trên CSDL (ghi lại lý do) |
+| Quên mật khẩu Quản trị duy nhất | — | Một Quản trị khác đặt lại. Nếu không còn Quản trị nào đăng nhập được: trên CSDL chạy `update app_user set role = 'viewer' where role = 'admin'`, đặt `ADMIN_EMAIL`, `ADMIN_PASSWORD` mới rồi Redeploy để hệ thống tạo Quản trị mới; sau đó trả vai trò cho tài khoản cũ và ghi lại lý do |
 | Tài khoản bị khoá do sai mật khẩu | Quản trị › Người dùng (nhãn Đang bị khoá) | Bấm Mở khoá, hoặc chờ hết thời gian khoá |
 
 ## Sao lưu
