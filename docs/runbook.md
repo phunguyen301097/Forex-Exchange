@@ -1,0 +1,43 @@
+# Sổ tay vận hành
+
+## Dựng một môi trường (dev hoặc uat) trên Vercel
+
+1. **CSDL:** tạo một PostgreSQL (đề xuất Neon gói miễn phí qua Vercel Marketplace; mỗi môi trường một nhánh CSDL riêng). Lấy chuỗi kết nối có `sslmode=require`.
+2. **Biến môi trường** (Vercel › Project › Settings › Environment Variables, phạm vi *Preview*, chọn đúng nhánh `dev` hoặc `uat`):
+   - `DATABASE_URL`: chuỗi kết nối của môi trường đó
+   - `ADMIN_EMAIL`, `ADMIN_PASSWORD`: tài khoản Quản trị đầu tiên (chỉ dùng khi CSDL chưa có người dùng)
+   - `CRON_SECRET`: chuỗi ngẫu nhiên dài (ví dụ `openssl rand -hex 32`)
+   - `APP_ENV`: `dev` hoặc `uat`
+3. **Tên miền cố định:** Project › Settings › Domains, thêm `forex-exchange-dev.vercel.app` gắn nhánh `dev`, `forex-exchange-uat.vercel.app` gắn nhánh `uat` (tên miền gắn dự án nên không bị chặn bởi Vercel Authentication của bản preview).
+4. Đẩy mã lên nhánh; Vercel tự build. Lần gọi API đầu tiên tự chạy migration và tạo dữ liệu danh mục.
+5. Đăng nhập bằng `ADMIN_EMAIL`, đổi mật khẩu. Với dev/uat: Quản trị › Dữ liệu lịch sử › Nạp dữ liệu mẫu, hoặc nạp file lịch sử thật.
+
+## Lịch chạy bot
+
+- Có lịch ngoài: gọi `GET https://<miền>/api/cron/tick` với tiêu đề `Authorization: Bearer <CRON_SECRET>` mỗi 10 phút. Bản nháp GitHub Actions ở `docs/ops/bot-cron.yml` (phải nằm trên `main` mới chạy).
+- Chưa có lịch ngoài: bot tự chạy khi có người mở ứng dụng nếu lượt trước đã quá chu kỳ trong Tham số hệ thống.
+- Chạy tay: Quản trị › Nguồn và bot › Chạy ngay (từng nguồn hoặc tất cả).
+
+## Kiểm tra sức khoẻ
+
+- `GET /api/health` trả `{ ok, db }`, không cần đăng nhập.
+- Quản trị › Bảng điều khiển: nguồn lỗi, lượt bot gần nhất, dung lượng CSDL, cảnh báo đang mở.
+- Log máy chủ: Vercel › Deployments › Functions › Logs.
+
+## Sự cố thường gặp
+
+| Hiện tượng | Kiểm tra | Xử lý |
+|---|---|---|
+| Trang báo "Hệ thống chưa được nối cơ sở dữ liệu" (503) | Thiếu `DATABASE_URL` trên nhánh đó | Đặt biến rồi Redeploy |
+| Một nguồn liên tục "Bị chặn" hoặc "Lỗi định dạng" | Quản trị › Nguồn và bot › Cấu hình › Nhật ký chạy | Trang nguồn đổi giao diện: sửa bộ đọc trong `server/bots/ratesReaders.js`; trong lúc chờ, chuyên viên nhập tay |
+| Bot không chạy đều | Bảng điều khiển › Lượt bot gần nhất | Bật lịch ngoài, kiểm tra `CRON_SECRET` hai phía trùng nhau |
+| Quên mật khẩu Quản trị duy nhất | — | Một Quản trị khác đặt lại; nếu không còn ai: tạm đặt `ADMIN_EMAIL` mới và xoá người dùng cũ bằng SQL trên CSDL (ghi lại lý do) |
+| Tài khoản bị khoá do sai mật khẩu | Quản trị › Người dùng (nhãn Đang bị khoá) | Bấm Mở khoá, hoặc chờ hết thời gian khoá |
+
+## Sao lưu
+
+Neon giữ lịch sử để khôi phục theo thời điểm (gói miễn phí giới hạn số ngày). Trước khi đưa lên production nên đặt sao lưu định kỳ `pg_dump` ra kho riêng.
+
+## Đưa bản mới lên
+
+`dev` → (CI xanh, `npm run e2e` đạt) → hợp nhất vào `uat` → người dùng nghiệm thu → hợp nhất vào `main` (chỉ khi victor duyệt). Migration mới chỉ thêm, không sửa file migration đã chạy.

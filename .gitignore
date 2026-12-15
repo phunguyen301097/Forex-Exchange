@@ -6,3 +6,4 @@ dist-test
 .env
 .env.*
 test-results
+!.env.example

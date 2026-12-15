@@ -1,0 +1,72 @@
+# Kế hoạch kiểm thử nghiệm thu (UAT)
+
+**Môi trường:** forex-exchange-uat.vercel.app (nhánh `uat`). **Người kiểm thử:** P.ĐTTC (Người xem, Chuyên viên), P.KTCN (Quản trị). **Dữ liệu:** dữ liệu mẫu hoặc file lịch sử thật do P.ĐTTC cung cấp.
+
+Ghi kết quả từng ca: Đạt / Không đạt (kèm ảnh chụp, bước tái hiện).
+
+## A. Đăng nhập và phân quyền (TN15)
+
+| Mã | Vai trò | Bước | Kết quả mong đợi |
+|---|---|---|---|
+| A1 | Quản trị | Đăng nhập bằng tài khoản được cấp lần đầu | Bắt đổi mật khẩu; mật khẩu ngắn hơn quy định bị từ chối |
+| A2 | Quản trị | Thêm người dùng Chuyên viên | Hiện mật khẩu tạm một lần; nhật ký ghi "Thêm người dùng" |
+| A3 | Bất kỳ | Nhập sai mật khẩu quá số lần quy định | Tài khoản bị khoá tạm; Quản trị thấy nhãn "Đang bị khoá" và mở khoá được |
+| A4 | Người xem | Mở Cảnh báo và nhập tay, Tỷ giá kế hoạch | Thấy số; nút Nhập, Tạo phiên bản bị khoá |
+| A5 | Chuyên viên | Mở `#qt-nguoi-dung` | Báo không có quyền vào khu Quản trị |
+| A6 | Quản trị | Đổi vai trò hoặc khoá tài khoản một người đang đăng nhập | Người đó bị đăng xuất |
+| A7 | Quản trị | Khoá chính mình khi là Quản trị duy nhất | Bị từ chối |
+
+## B. Tỷ giá và bảng điện (TN01–TN04, QT06)
+
+| Mã | Bước | Kết quả mong đợi |
+|---|---|---|
+| B1 | Mở Bảng điện, chuyển giữa các phiên | Số theo giờ chốt phiên của nước sở tại; giờ quy đổi giờ VN đúng |
+| B2 | Xem thị trường chưa công bố số hôm nay | Nhãn "Chờ công bố", giữ số ngày trước (mờ), không tính +/− |
+| B3 | Xem ngày lễ của một nước (thêm ngày nghỉ ở Quản trị) | Nhãn "Không niêm yết", số bằng ngày công bố gần nhất |
+| B4 | Mở Biểu đồ, Báo cáo cho từng thị trường | Đường dẫn ghi mã thị trường (`#bieu-do/la`); số khớp Bảng điện |
+| B5 | Xuất Excel báo cáo | File mở được, số khớp màn hình; nhật ký ghi "Xuất file" |
+| B6 | Người dùng nghiệp vụ | Không thấy mã lỗi, tên bot hay thông tin kỹ thuật ở bất kỳ màn nghiệp vụ nào |
+
+## C. Nhập tay và cảnh báo (TN13, ĐX1)
+
+| Mã | Bước | Kết quả mong đợi |
+|---|---|---|
+| C1 | Chuyên viên nhập tỷ giá cho thị trường "Chưa có số" | Lưu được; cảnh báo liên quan tự đóng; lịch sử sửa số có người, số cũ, số mới, lý do |
+| C2 | Nhập số lệch hơn 20% so với ngày trước | Hỏi xác nhận; huỷ thì không lưu |
+| C3 | Nhập giá bán thấp hơn giá mua | Bị từ chối |
+| C4 | Bot đọc lại nguồn sau khi đã nhập tay | Số nhập tay giữ nguyên |
+| C5 | Đóng cảnh báo bằng tay | Chuyển sang "Đã đóng" |
+
+## D. Kế hoạch, so sánh, dự báo (TN05–TN12)
+
+| Mã | Bước | Kết quả mong đợi |
+|---|---|---|
+| D1 | Tạo phiên bản kế hoạch, lưu nháp rồi ban hành | Phiên bản mới có ngày hiệu lực; số cũ giữ để đối chiếu |
+| D2 | Lập kế hoạch năm sau | Chọn "Năm sau" thấy phiên bản vừa tạo |
+| D3 | So sánh kế hoạch | Màu lệch theo ngưỡng ở Quản trị › Ngưỡng cảnh báo; đổi ngưỡng thì màn đổi theo |
+| D4 | Dự báo: chạy lại, tải Excel | Có dải tin cậy 80%, 95%; lịch sử chạy ghi người chạy |
+| D5 | Chốt dự báo làm kế hoạch dự báo | Phiên bản mới xuất hiện ở So sánh kế hoạch |
+
+## E. Quản trị (TN14, TN15.3, TN04)
+
+| Mã | Bước | Kết quả mong đợi |
+|---|---|---|
+| E1 | Sửa giờ chạy, số lần thử của một nguồn | Lưu được; nhật ký ghi trường thay đổi (số cũ, số mới) |
+| E2 | Chạy ngay một nguồn | Hiện kết quả đọc; Nhật ký chạy của nguồn có dòng mới |
+| E3 | Thêm, xoá ngày nghỉ (lặp hằng năm và theo ngày) | Bảng điện, nhập tay hằng ngày đổi theo |
+| E4 | Đổi Tham số hệ thống (giờ chốt phiên, số năm dự báo) | Các màn dùng ngay tham số mới, không cần sửa mã |
+| E5 | Nhật ký thao tác: lọc theo người, loại, ngày; xuất Excel | Kết quả đúng bộ lọc; không có nút sửa, xoá |
+| E6 | Tải file mẫu, nạp file lịch sử có dòng lỗi | Báo từng dòng lỗi, chưa nạp; chọn bỏ qua dòng lỗi thì nạp phần đúng |
+| E7 | Bot tin tức: Chạy ngay | Trang Tin tức có tin mới; không trùng tin |
+
+## F. Phi chức năng
+
+| Mã | Kiểm tra | Mong đợi |
+|---|---|---|
+| F1 | Mở trên điện thoại | Bố cục không vỡ, bảng cuộn ngang |
+| F2 | Thời gian mở Tổng quan | Dưới 5 giây sau khi đăng nhập |
+| F3 | Chế độ tối | Đọc được mọi màn |
+
+## Tiêu chí đạt UAT
+
+Toàn bộ ca nhóm A, B, C đạt; không còn lỗi mức nghiêm trọng ở nhóm D, E; các điểm còn treo (giả định D2–D6, kênh email/SMS) được P.ĐTTC chấp nhận bằng văn bản.

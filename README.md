@@ -1,36 +1,56 @@
-# Hệ thống tỷ giá – bản demo giao diện
+# Hệ thống tỷ giá
 
-Bản demo bấm thử được của hệ thống tự động lấy, so sánh và dự báo tỷ giá USD cho 9 thị trường (P.KTCN làm cho P.ĐTTC). Toàn bộ số liệu là **dữ liệu mẫu giả lập**, không phải tỷ giá thật; các ngưỡng, giờ chạy và lịch nghỉ là giả định chờ P.ĐTTC chốt.
+Hệ thống tự động lấy, lưu, so sánh và dự báo tỷ giá USD cho 9 thị trường (P.KTCN làm cho P.ĐTTC): bot đọc tỷ giá và tin tức, cơ sở dữ liệu PostgreSQL, đăng nhập và phân quyền ba vai trò, nhật ký thao tác không sửa được.
 
-## Stack
+## Nhánh và môi trường
 
-| Thành phần | Phiên bản |
-|---|---|
-| React | 19.3.1 |
-| Ant Design | 6.7.3 (kèm @ant-design/icons 6.3.4) |
-| Recharts | 3.11.3 |
-| dayjs | 1.11.23 |
-| Vite | 8.4.2 |
+| Nhánh | Môi trường | Ghi chú |
+|---|---|---|
+| `main` | Production (forex-exchange-sable.vercel.app) | Hiện là bản mockup giao diện, giữ để tham khảo; chỉ cập nhật khi UAT đạt |
+| `uat` | UAT (forex-exchange-uat.vercel.app) | Bản đưa người dùng nghiệm thu |
+| `dev` | Dev (forex-exchange-dev.vercel.app) | Bản tích hợp mới nhất |
 
-## Chạy thử
+Quy trình: làm trên nhánh tính năng → `dev` (CI xanh, smoke test đạt) → `uat` (người dùng nghiệm thu theo `docs/uat-test-plan.md`) → `main`.
+
+## Kiến trúc tóm tắt
+
+- **Giao diện:** React 19 + Ant Design 6 + Recharts, build bằng Vite. Điều hướng bằng hash `#<trang>/<mã thị trường>`.
+- **API:** một hàm Node trên Vercel (`api/index.js`), toàn bộ định tuyến ở `server/app.js` và `server/routes/*`.
+- **CSDL:** PostgreSQL (Neon hoặc bất kỳ Postgres nào qua `DATABASE_URL`); máy cá nhân và kiểm thử dùng PGlite (Postgres chạy trong Node). Lược đồ ở `server/migrations/*.sql`, tự chạy khi khởi động.
+- **Bot:** `server/bots/*`. Mỗi lượt (`/api/cron/tick`) chỉ đọc những nguồn đã đến giờ, thử lại theo cấu hình từng nguồn, mở cảnh báo nghiệp vụ khi hết lượt thử. Khi chưa có lịch chạy ngoài, bot tự chạy lúc có người mở ứng dụng.
+- **Bảo mật:** mật khẩu băm scrypt, cookie phiên HttpOnly (chỉ lưu băm của mã phiên), chống CSRF bằng tiêu đề riêng, khoá tài khoản khi sai nhiều lần, buộc đổi mật khẩu lần đầu, máy chủ kiểm tra quyền trên từng API.
+
+Chi tiết: `docs/architecture.md`. Vận hành: `docs/runbook.md`.
+
+## Chạy trên máy cá nhân
 
 ```bash
 npm install
-npx vite          # chạy dev
-npm run build     # build ra thư mục dist (đường dẫn tương đối, mở được như trang tĩnh)
+cp .env.example .env      # sửa ADMIN_EMAIL, ADMIN_PASSWORD
+npm run dev               # API ở :3001 (dữ liệu PGlite trong .data/), giao diện ở :5173
 ```
 
-## Cấu trúc
+Đăng nhập bằng tài khoản trong `.env`, đổi mật khẩu, rồi vào Quản trị › Dữ liệu lịch sử › **Nạp dữ liệu mẫu** để có số liệu thử.
 
-- `src/data.js`: dữ liệu mẫu (9 thị trường, lịch sử từ 01/01/2016, kế hoạch, dự báo, cảnh báo, người dùng).
-- `src/App.jsx`: khung app, điều hướng bằng hash, đổi vai trò, chặn quyền vào khu Quản trị.
-- `src/pages/biz.jsx`, `src/pages/board.jsx`: khu nghiệp vụ.
-- `src/pages/admin.jsx`: khu Quản trị.
+## Kiểm thử
 
-## Màn hình
+```bash
+npm test                  # kiểm thử API trên PGlite
+DATABASE_URL=postgres://... npm test   # trên PostgreSQL thật
+npm run e2e               # smoke test giao diện bằng Playwright (tự bật API và Vite)
+```
 
-**Khu nghiệp vụ (P.ĐTTC, người xem):** Tổng quan · Bảng điện tỷ giá (trực tiếp và phát lại) · Biểu đồ và báo cáo · So sánh kế hoạch · Tỷ giá kế hoạch · Dự báo · Cảnh báo và nhập tay · Đối chiếu chạy song song.
+CI (`.github/workflows/ci.yml`) chạy build và kiểm thử trên PGlite và PostgreSQL 16 mỗi lần đẩy lên `dev`, `uat`.
 
-**Khu Quản trị (chỉ vai trò Quản trị P.KTCN):** Bảng điều khiển · Nguồn và bot · Lịch chạy và ngày nghỉ · Ngưỡng cảnh báo · Người dùng và quyền · Nhật ký thao tác · Dữ liệu lịch sử.
+## Biến môi trường
 
-Ba vai trò: Người xem, Chuyên viên P.ĐTTC, Quản trị P.KTCN. Quản trị xem được khu nghiệp vụ nhưng không sửa số liệu.
+| Biến | Bắt buộc | Ý nghĩa |
+|---|---|---|
+| `DATABASE_URL` hoặc `POSTGRES_URL` | Có (trên Vercel) | Chuỗi kết nối PostgreSQL |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Lần đầu | Tạo tài khoản Quản trị đầu tiên khi CSDL chưa có ai; phải đổi mật khẩu ở lần đăng nhập đầu |
+| `CRON_SECRET` | Nên có | Khoá để lịch chạy ngoài gọi `/api/cron/tick` |
+| `APP_ENV` | Nên có | `dev`, `uat` hoặc `production`; production không cho nạp dữ liệu mẫu |
+| `PGLITE_DIR` | Không | Thư mục dữ liệu PGlite trên máy cá nhân (mặc định `.data/pglite`) |
+| `BOT_CONTACT_URL` | Không | Địa chỉ liên hệ ghi trong User-Agent của bot |
+
+Không đưa bí mật vào mã nguồn; đặt trên Vercel (Project › Settings › Environment Variables) theo từng nhánh.

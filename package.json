@@ -9,7 +9,8 @@
     "build": "vite build",
     "test": "PGLITE_DIR=memory node --test --test-concurrency=1 test/*.test.js",
     "db:migrate": "node --env-file-if-exists=.env server/cli.js migrate",
-    "bot:tick": "node --env-file-if-exists=.env server/cli.js tick"
+    "bot:tick": "node --env-file-if-exists=.env server/cli.js tick",
+    "e2e": "node e2e/smoke.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "6.3.4",
