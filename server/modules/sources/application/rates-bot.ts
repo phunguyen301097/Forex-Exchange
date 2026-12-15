@@ -24,6 +24,15 @@ export interface RatesBotDeps {
 
 export interface RunOptions { trigger?: string; user?: { id: number } | null; sourceIds?: string[] | null; force?: boolean; now?: Date; read?: RateReader }
 
+/** Lần chạy thứ 2 đến hạn khi: dòng hôm nay là số bot, đã qua giờ run_at2, và chưa có lượt thử nào kể từ run_at2.
+ *  hm: phút trong ngày theo giờ nguồn; minsSinceTry: số phút từ lượt thử gần nhất của nguồn (null nếu chưa thử). */
+export function secondRunDue(runAt2: string | null | undefined, hm: number, minsSinceTry: number | null, have: string | null): boolean {
+  if (have !== 'auto' || !runAt2) return false;
+  const t2 = hmToMin(runAt2);
+  if (hm < t2) return false;
+  return minsSinceTry == null || minsSinceTry > hm - t2;
+}
+
 export class RatesBot {
   constructor(private readonly repo: SourceRepository, private readonly deps: RatesBotDeps) {}
 
@@ -51,8 +60,10 @@ export class RatesBot {
         if (hm < hmToMin(s.run_at)) continue;
         const have = await this.deps.currentFlag(s.market_id, s.kind, dl);
         const keepReading = (s.intra || s.kind === 'free') && hm <= (s.kind === 'free' ? hmToMin(params.p2pSnapshot) : lastSession + params.bot.lastSessionGraceMinutes);
-        if (have && (have !== 'auto' || !keepReading)) continue;
-        const lastTry = await this.repo.minutesSinceLastTry(s.id);
+        const lastTry = have === 'auto' || !have ? await this.repo.minutesSinceLastTry(s.id) : null;
+        // Lần chạy thứ 2 trong ngày (run_at2): đọc lại một lần số bot đã có, để lấy số cập nhật sau giờ công bố đầu.
+        // Số nhập tay hay số lịch sử thì không đọc lại (người nhập quyết định).
+        if (have && (have !== 'auto' || !keepReading) && !secondRunDue(s.run_at2, hm, lastTry?.mins ?? null, have)) continue;
         if (lastTry && lastTry.mins < s.gap - 0.5) continue;
       }
       due.push({ s, dl });

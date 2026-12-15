@@ -112,6 +112,7 @@ export const num = (x: unknown): number | null => {
   const v = parseFloat(s); return isFinite(v) ? v : null;
 };
 const isoLocal = (tz: string, d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+const MOIS: Record<string, number> = { janvier: 1, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, aout: 8, septembre: 9, octobre: 10, novembre: 11, decembre: 12 };
 const MON: Record<string, number> = { enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };
 const p2 = (n: number | string) => String(n).padStart(2, '0');
 
@@ -199,6 +200,10 @@ const LIST: Reader[] = [
       const ref = t.match(/BRH reference rate\s*:?\s*([\d.,]+)/i);
       return { ...r, buy: num(b[1]), sell: num(s[1]), date: null, note: ref ? 'Tỷ giá tham chiếu BRH ' + ref[1] : '' };
     } },
+  { id: 'brh_unibank', name: 'Unibank (qua BRH)', kind: 'Ngân hàng trung ương công bố giá ngân hàng thương mại', tz: 'America/Port-au-Prince', method: 'Đọc trang web',
+    // BRH đăng bảng giá mua, bán mà từng ngân hàng niêm yết (HTML tĩnh); lấy dòng Unibank. Không đọc thẳng unibankhaiti.com vì trang đó có lớp chống bot.
+    url: () => 'https://www.brh.ht/taux-affiches-par-les-banques-et-les-agents-de-change-2/',
+    async read(u) { return { ...parseBrhBanks(await get(u)) }; } },
   { id: 'bancomoc', name: 'Banco de Moçambique', kind: 'Ngân hàng trung ương', tz: 'Africa/Maputo', method: 'File máy đọc (JSON)',
     // bảng "Taxa de Câmbio" trên trang chủ lấy số từ địa chỉ JSON công khai này (cập nhật nhiều lần trong ngày)
     url: () => 'https://www.bancomoc.mz/bmapi/exchangerates',
@@ -227,6 +232,20 @@ const LIST: Reader[] = [
       return { ...r, buy: num(m[1]), sell: num(m[2]), date: d && mo ? `${d[3]}-${p2(mo)}-${p2(d[1])}` : null };
     } },
 ];
+
+/** Đọc dòng Unibank trong bảng "Taux affichés par les banques" của BRH. Tách riêng để kiểm thử bằng HTML mẫu. */
+export function parseBrhBanks(r: { txt: string; http?: number; robots?: string; url?: string }): RawReading {
+  const t = text(r.txt), k = t.search(/\bUnibank\b/i);
+  const m = k < 0 ? null : t.slice(k, k + 200).match(/Unibank\D{0,40}?(\d{2,3}[.,]\d{2,4})\D{1,40}?(\d{2,3}[.,]\d{2,4})/i);
+  if (!m) throw new Stop('format', 'Không tìm thấy dòng Unibank trong bảng giá các ngân hàng của BRH', r.http);
+  // HTG có 2–4 chữ số thập phân (vd 129.5000), không có dấu tách hàng nghìn: đọc thẳng, tránh hiểu nhầm 130.461 là 130461
+  const dec = (x: string) => { const v = parseFloat(x.replace(',', '.')); return isFinite(v) ? v : null; };
+  const buy = dec(m[1]), sell = dec(m[2]);
+  if (buy == null || sell == null || buy > sell) throw new Stop('format', 'Số Unibank trên trang BRH không hợp lệ (mua phải nhỏ hơn bán)', r.http);
+  const plain = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const d = plain.match(/(\d{1,2})\s+(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\s+(20\d\d)/);
+  return { ...r, buy, sell, date: d ? `${d[3]}-${p2(MOIS[d[2]])}-${p2(d[1])}` : null, note: 'Giá Unibank niêm yết, theo bảng công bố của BRH' };
+}
 
 // Binance P2P: giá tự do quy đổi qua USDT. Trung vị giá của 10 quảng cáo đầu mỗi chiều.
 // Mua = chiều người dùng bán USDT (giá thấp), Bán = chiều người dùng mua USDT (giá cao).

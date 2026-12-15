@@ -1,7 +1,7 @@
 // Danh mục khởi tạo: 9 thị trường, nguồn đọc tỷ giá, ngày nghỉ lặp lại hằng năm.
 // Chỉ dùng khi CSDL còn trống; sau đó Quản trị sửa trên giao diện.
 export interface MarketSeed { id: string; ord: number; name: string; cur: string; dec: number; tz: string; i: number; pi: number; intra?: boolean; intra_note?: string; has_free?: boolean; rule: string }
-export interface SourceSeed { id: string; market_id: string; kind: 'listed' | 'free'; name: string; url: string; lvl: string; reader: string; run_at: string; lag: number; retry: number; gap: number; fallback: string; rule: string | null }
+export interface SourceSeed { id: string; market_id: string; kind: 'listed' | 'free'; name: string; url: string; lvl: string; reader: string; run_at: string; run_at2: string | null; lag: number; retry: number; gap: number; fallback: string; rule: string | null }
 export interface HolidaySeed { md: string; markets: string[] | '*'; note: string }
 
 export const MARKETS: MarketSeed[] = [
@@ -16,17 +16,17 @@ export const MARKETS: MarketSeed[] = [
   { id: 'do', ord: 9, name: 'CH Dominica', cur: 'DOP', dec: 2, tz: 'America/Santo_Domingo', i: 0.06, pi: 0.04, rule: 'Chờ P.ĐTTC chốt' },
 ];
 
-const S = (id: string, market_id: string, kind: 'listed' | 'free', name: string, url: string, lvl: string, reader: string, run_at: string, extra: Partial<SourceSeed> = {}): SourceSeed => ({ id, market_id, kind, name, url, lvl, reader, run_at, lag: 0, retry: 3, gap: 10, fallback: 'Nhập tay hằng ngày', rule: null, ...extra });
+const S = (id: string, market_id: string, kind: 'listed' | 'free', name: string, url: string, lvl: string, reader: string, run_at: string, extra: Partial<SourceSeed> = {}): SourceSeed => ({ id, market_id, kind, name, url, lvl, reader, run_at, run_at2: null, lag: 0, retry: 3, gap: 10, fallback: 'Nhập tay hằng ngày', rule: null, ...extra });
 export const SOURCES: SourceSeed[] = [
-  S('vn', 'vn', 'listed', 'Vietcombank', 'vietcombank.com.vn', 'API', 'vcb', '16:00', { rule: 'Mua = Mua chuyển khoản, Bán = Bán' }),
-  S('la', 'la', 'listed', 'BCEL', 'bcel.com.la', 'Đọc trang web', 'bcel', '16:30', { rule: 'Mua = cột BILL, Bán = Sell Rates' }),
-  S('pe', 'pe', 'listed', 'SUNAT', 'sunat.gob.pe', 'Đọc trang web', 'sunat', '09:00', { lag: 1, rule: 'Một giá mua, một giá bán' }),
-  S('bi', 'bi', 'listed', 'BRB', 'brb.bi', 'Đọc trang web', 'brb', '15:00'),
-  S('tz', 'tz', 'listed', 'NMB', 'nmbbank.co.tz', 'Đọc trang web', 'nmb', '15:00', { rule: 'Giá chuyển khoản (non cash)' }),
-  S('ht', 'ht', 'listed', 'Unibank', 'unibankhaiti.com', 'Đọc trang web', 'unibank', '08:00'),
-  S('mz', 'mz', 'listed', 'Banco de Moçambique', 'bancomoc.mz', 'API', 'bancomoc', '15:00'),
-  S('mm', 'mm', 'listed', 'NH Trung ương Myanmar', 'forex.cbm.gov.mm', 'API', 'cbm', '14:00', { rule: 'Một giá (mua = bán = trung bình)' }),
-  S('do', 'do', 'listed', 'Banco Central RD', 'bancentral.gov.do', 'Đọc trang web', 'bcrd', '17:00'),
+  S('vn', 'vn', 'listed', 'Vietcombank', 'vietcombank.com.vn', 'API', 'vcb', '16:00', { run_at2: '18:00',  rule: 'Mua = Mua chuyển khoản, Bán = Bán' }),
+  S('la', 'la', 'listed', 'BCEL', 'bcel.com.la', 'Đọc trang web', 'bcel', '16:30', { run_at2: '18:30',  rule: 'Mua = cột BILL, Bán = Sell Rates' }),
+  S('pe', 'pe', 'listed', 'SUNAT', 'sunat.gob.pe', 'Đọc trang web', 'sunat', '09:00', { run_at2: '12:00',  lag: 1, rule: 'Một giá mua, một giá bán' }),
+  S('bi', 'bi', 'listed', 'BRB', 'brb.bi', 'Đọc trang web', 'brb', '15:00', { run_at2: '17:00' }),
+  S('tz', 'tz', 'listed', 'NMB', 'nmbbank.co.tz', 'Đọc trang web', 'nmb', '15:00', { run_at2: '17:00',  rule: 'Giá chuyển khoản (non cash)' }),
+  S('ht', 'ht', 'listed', 'Unibank', 'brh.ht', 'Đọc trang web', 'brh_unibank', '09:30', { run_at2: '13:00', rule: 'Giá Unibank niêm yết, đọc từ bảng "Taux affichés par les banques" của BRH' }),
+  S('mz', 'mz', 'listed', 'Banco de Moçambique', 'bancomoc.mz', 'API', 'bancomoc', '12:45', { run_at2: '15:45' }),
+  S('mm', 'mm', 'listed', 'NH Trung ương Myanmar', 'forex.cbm.gov.mm', 'API', 'cbm', '16:15', { run_at2: '18:00',  rule: 'Một giá (mua = bán = trung bình)' }),
+  S('do', 'do', 'listed', 'Banco Central RD', 'bancentral.gov.do', 'Đọc trang web', 'bcrd', '17:00', { run_at2: '19:00' }),
   S('la-f', 'la', 'free', 'Binance P2P', 'p2p.binance.com', 'API', 'binance', '10:00', { fallback: 'Nhập tay', rule: 'Trung vị 10 quảng cáo tốt nhất, quy đổi qua USDT' }),
   S('bi-f', 'bi', 'free', 'Binance P2P', 'p2p.binance.com', 'API', 'binance', '10:00', { fallback: 'Nhập tay', rule: 'Trung vị 10 quảng cáo tốt nhất, quy đổi qua USDT' }),
   S('mz-f', 'mz', 'free', 'Binance P2P', 'p2p.binance.com', 'API', 'binance', '10:00', { fallback: 'Nhập tay', rule: 'Trung vị 10 quảng cáo tốt nhất, quy đổi qua USDT' }),

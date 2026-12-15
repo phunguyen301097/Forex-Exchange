@@ -31,7 +31,7 @@ export function Schedule() {
           <Card title="Lịch chạy theo nguồn" extra={<Button size="small" onClick={() => go('qt-nguon')}>Sửa giờ chạy</Button>}>
             <Table size="small" pagination={false} rowKey="id" loading={!list} dataSource={list || []} scroll={{ x: 640 }} columns={[
               { title: 'Nguồn', key: 'n', render: (_, r) => <span><b>{r.market_name}</b> · {r.kind === 'free' ? 'tự do · ' : ''}{r.name}</span> },
-              { title: 'Giờ địa phương', key: 'l', render: (_, r) => <span className="num">{r.run_at}</span> },
+              { title: 'Giờ địa phương', key: 'l', render: (_, r) => <span className="num">{r.run_at}{r.run_at2 ? ' và ' + r.run_at2 : ''}</span> },
               { title: 'Múi giờ', dataIndex: 'tz' },
               { title: 'Thử lại', key: 'r', render: (_, r) => (r.reader === 'manual' ? 'Nhập tay' : `${r.retry} lần, cách ${r.gap} phút`) },
               { title: 'Trạng thái', dataIndex: 'enabled', render: v => (v ? <Tag color="success">Bật</Tag> : <Tag>Tắt</Tag>) },

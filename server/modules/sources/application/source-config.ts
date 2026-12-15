@@ -20,6 +20,7 @@ export class SourceConfig {
       lvl: ['API', 'Đọc trang web', 'Nhập tay'].includes(body.lvl) ? body.lvl : s.lvl,
       rule: body.rule == null ? s.rule : String(body.rule).slice(0, 500),
       run_at: body.run_at == null ? s.run_at : (HM.test(body.run_at) ? body.run_at : (() => { throw bad('Giờ chạy dạng HH:MM'); })()),
+      run_at2: body.run_at2 === undefined ? (s.run_at2 ?? null) : body.run_at2 === null || body.run_at2 === '' ? null : (HM.test(body.run_at2) ? body.run_at2 : (() => { throw bad('Giờ chạy lần 2 dạng HH:MM'); })()),
       lag: body.lag == null ? s.lag : intIn(body.lag, 0, 3, 'Lệch ngày'),
       retry: body.retry == null ? s.retry : intIn(body.retry, 0, 10, 'Số lần thử lại'),
       gap: body.gap == null ? s.gap : intIn(body.gap, 1, 120, 'Khoảng cách thử lại'),

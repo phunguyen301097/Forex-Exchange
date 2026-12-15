@@ -13,9 +13,9 @@ export class SourceRepository {
   listForAdmin() { return this.db.query(`select s.*, m.name as market_name, m.tz from source s join market m on m.id = s.market_id order by m.ord, s.kind`); }
   byId(id: string) { return one<Row>(this.db, `select * from source where id = $1`, [id]); }
   async exists(id: string) { return !!(await one(this.db, 'select 1 as x from source where id = $1', [id])); }
-  async update(id: string, v: { name: string; lvl: string; rule: string | null; run_at: string; lag: number; retry: number; gap: number; fallback: string; enabled: boolean }) {
-    await this.db.query(`update source set name=$2, lvl=$3, rule=$4, run_at=$5, lag=$6, retry=$7, gap=$8, fallback=$9, enabled=$10, updated_at=now() where id=$1`,
-      [id, v.name, v.lvl, v.rule, v.run_at, v.lag, v.retry, v.gap, v.fallback, v.enabled]);
+  async update(id: string, v: { name: string; lvl: string; rule: string | null; run_at: string; run_at2: string | null; lag: number; retry: number; gap: number; fallback: string; enabled: boolean }) {
+    await this.db.query(`update source set name=$2, lvl=$3, rule=$4, run_at=$5, lag=$6, retry=$7, gap=$8, fallback=$9, enabled=$10, run_at2=$11, updated_at=now() where id=$1`,
+      [id, v.name, v.lvl, v.rule, v.run_at, v.lag, v.retry, v.gap, v.fallback, v.enabled, v.run_at2]);
   }
 
   /* ---------- Lượt chạy và kết quả ---------- */

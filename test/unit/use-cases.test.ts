@@ -159,3 +159,25 @@ test('định tuyến và phân quyền: 404, 405, tham số đường dẫn', (
   assert.equal(can('cv', 'editRates'), true);
   assert.equal(can('cv', 'users'), false);
 });
+
+test('lịch bot: lần chạy thứ 2 chỉ đến hạn khi số là của bot, đã qua giờ và chưa thử từ giờ đó', async () => {
+  const { secondRunDue } = await import('../../server/modules/sources/application/rates-bot.js');
+  const at = (h: number, m = 0) => h * 60 + m;
+  assert.equal(secondRunDue('15:45', at(15, 0), 120, 'auto'), false, 'chưa tới giờ');
+  assert.equal(secondRunDue('15:45', at(16, 0), 30, 'auto'), true, 'lượt thử gần nhất trước 15:45');
+  assert.equal(secondRunDue('15:45', at(16, 0), 10, 'auto'), false, 'đã thử lúc 15:50');
+  assert.equal(secondRunDue('15:45', at(16, 0), null, 'auto'), true);
+  assert.equal(secondRunDue('15:45', at(16, 0), 30, 'manual'), false, 'không đọc lại số nhập tay');
+  assert.equal(secondRunDue(null, at(16, 0), 30, 'auto'), false, 'nguồn không đặt lần 2');
+});
+
+test('bộ đọc BRH: lấy giá Unibank và ngày từ bảng giá các ngân hàng', async () => {
+  const { parseBrhBanks } = await import('../../server/modules/sources/infrastructure/rate-readers.js');
+  const html = `<h2>Taux affichés par les banques</h2><p>Taux du Jour : 15 Décembre 2026</p><table>
+    <tr><th>Banques</th><th>Achat</th><th>Vente</th></tr>
+    <tr><td>Sogebank</td><td>129.0000</td><td>132.5000</td></tr>
+    <tr><td>Unibank</td><td>129.5000</td><td>132.0000</td></tr></table>`;
+  const r = parseBrhBanks({ txt: html, http: 200 });
+  assert.equal(r.buy, 129.5); assert.equal(r.sell, 132); assert.equal(r.date, '2026-12-15');
+  assert.throws(() => parseBrhBanks({ txt: '<p>Sogebank 129.0000 132.5000</p>', http: 200 }), /Unibank/);
+});

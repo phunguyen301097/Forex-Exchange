@@ -246,7 +246,7 @@ Bảng không có khoá ngoài: `holiday` (theo mã thị trường hoặc tất
 
 ### ADR-04 Lịch chạy bot: gọi từ ngoài, kèm tự chạy khi có người dùng
 - **Bối cảnh:** Vercel Cron chỉ chạy trên production; lịch GitHub Actions chỉ chạy từ nhánh mặc định (main), mà main đang giữ bản mockup.
-- **Quyết định:** điểm cuối `/api/cron/tick` có khoá `CRON_SECRET`; khi chưa có lịch ngoài, bootstrap và bảng điện tự gọi tick nếu lượt gần nhất đã cũ. Bản nháp lịch GitHub ở `docs/ops/bot-cron.yml`.
+- **Quyết định:** điểm cuối `/api/cron/tick` có khoá `CRON_SECRET`; khi chưa có lịch ngoài, bootstrap và bảng điện tự gọi tick nếu lượt gần nhất đã cũ. Lịch GitHub ở `.github/workflows/bot-cron.yml` trên nhánh main: mỗi 30 phút gọi dev và uat. Mỗi nguồn có giờ chạy lần 1 (ngay sau giờ công bố) và lần 2 (đọc lại một lần), sửa ở Quản trị › Nguồn và bot; thị trường có nến trong ngày vẫn đọc liên tục từ lần 1 đến hết phiên.
 - **Hệ quả:** dev và uat vẫn có số khi có người dùng; muốn đều đặn thì cần bật lịch ngoài (chờ victor duyệt).
 
 ### ADR-05 Dự báo chạy trong trình duyệt, chốt trên máy chủ

@@ -29,6 +29,8 @@ export interface Source {
   lvl: string;
   rule: string | null;
   run_at: string;
+  /** Giờ chạy lần 2 trong ngày (giờ địa phương của nguồn), không bắt buộc. */
+  run_at2?: string | null;
   lag: number;
   retry: number;
   gap: number;

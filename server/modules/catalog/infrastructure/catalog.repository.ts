@@ -46,8 +46,8 @@ export class CatalogRepository {
         [m.id, m.ord, m.name, m.cur, m.dec, m.tz, m.i, m.pi, !!m.intra, m.intra_note || null, !!m.has_free, m.rule]);
     }
     for (const s of SOURCES) {
-      await t.query(`insert into source(id, market_id, kind, name, url, lvl, reader, rule, run_at, lag, retry, gap, fallback) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-        [s.id, s.market_id, s.kind, s.name, s.url, s.lvl, s.reader, s.rule, s.run_at, s.lag, s.retry, s.gap, s.fallback]);
+      await t.query(`insert into source(id, market_id, kind, name, url, lvl, reader, rule, run_at, run_at2, lag, retry, gap, fallback) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$14,$10,$11,$12,$13)`,
+        [s.id, s.market_id, s.kind, s.name, s.url, s.lvl, s.reader, s.rule, s.run_at, s.lag, s.retry, s.gap, s.fallback, s.run_at2]);
     }
     const all = MARKETS.map(m => m.id);
     for (const h of HOLIDAYS) await t.query('insert into holiday(md, markets, note) values ($1,$2,$3)', [h.md, h.markets === '*' ? all : h.markets, h.note]);

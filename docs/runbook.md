@@ -14,7 +14,7 @@
 
 ## Lịch chạy bot
 
-- Có lịch ngoài: gọi `GET https://<miền>/api/cron/tick` với tiêu đề `Authorization: Bearer <CRON_SECRET>` mỗi 10 phút. Bản nháp GitHub Actions ở `docs/ops/bot-cron.yml` (phải nằm trên `main` mới chạy).
+- Có lịch ngoài: gọi `GET https://<miền>/api/cron/tick` với tiêu đề `Authorization: Bearer <CRON_SECRET>` mỗi 30 phút. Lịch GitHub Actions ở `.github/workflows/bot-cron.yml` trên nhánh `main` (GitHub chỉ chạy lịch từ nhánh mặc định), cần secret `CRON_SECRET_DEV`, `CRON_SECRET_UAT`.
 - Chưa có lịch ngoài: bot tự chạy khi có người mở ứng dụng nếu lượt trước đã quá chu kỳ trong Tham số hệ thống.
 - Chạy tay: Quản trị › Nguồn và bot › Chạy ngay (từng nguồn hoặc tất cả).
 
