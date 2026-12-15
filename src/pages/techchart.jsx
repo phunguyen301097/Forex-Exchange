@@ -198,7 +198,7 @@ export default function TechChart({ m, fc, height = 380 }) {
       )}
       <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: '8px 0 0' }}>
         {hasDayCandle(m)
-          ? <>{m.intra}, nên có nến ngày: giá đầu ngày là mở, giá chốt là đóng, cao, thấp lấy từ các lần cập nhật. Trong demo, mở, cao, thấp là số mô phỏng quanh giá đóng.</>
+          ? <>{m.intra}, nên có nến ngày: giá đầu ngày là mở, giá chốt là đóng, cao, thấp lấy từ các lần cập nhật.</>
           : <>{m.src} chỉ công bố 1 giá mỗi ngày nên không có nến ngày. Nến tuần lấy giá ngày đầu tuần làm mở, ngày cuối tuần làm đóng, giá ngày cao nhất và thấp nhất trong tuần làm cao, thấp; nến tháng làm tương tự.{m.intraTest ? ' Nguồn này đang chờ đọc thử xem có cập nhật trong ngày không; nếu có sẽ bật nến ngày.' : ''}</>}
         {' '}<Tooltip title="Tỷ giá tăng nghĩa là nội tệ yếu đi so với USD"><Tag>Nến xanh: tỷ giá tăng</Tag></Tooltip>
       </Typography.Paragraph>

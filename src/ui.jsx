@@ -43,8 +43,10 @@ export function DevTag({ v }) {
   const c = a >= t.planBad ? 'error' : a >= t.planWarn ? 'warning' : 'success';
   return <Tag color={c} className="num">{(v > 0 ? '+' : '') + v.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</Tag>;
 }
-export const FlagTag = ({ f }) => f === 'Không niêm yết'
-  ? <Tooltip title={QT06}><Tag color={flagColor(f)}>{f}</Tag></Tooltip>
+// Nhãn hiển thị cho người dùng nghiệp vụ; lý do kỹ thuật chỉ ở khu Quản trị.
+const FLAG_LBL = { 'Lỗi nguồn': 'Chưa có số' };
+export const FlagTag = ({ f }) => f === 'Không niêm yết' || f === 'Lỗi nguồn'
+  ? <Tooltip title={f === 'Lỗi nguồn' ? 'Nguồn chưa có số hôm nay; giữ số ngày gần nhất theo QT06 cho tới khi chuyên viên nhập bù' : QT06}><Tag color={f === 'Lỗi nguồn' ? 'warning' : flagColor(f)}>{FLAG_LBL[f] || f}</Tag></Tooltip>
   : <Tag color={flagColor(f)}>{f}</Tag>;
 
 export const canEdit = role => role === 'cv';

@@ -5,6 +5,9 @@ import dayjs from 'dayjs';
 import { CFG, CFG_KEY, TODAY, START, QN, dmy, ymd, at } from '../config.js';
 import { M, MP, L, N, S, SRC, RN, ME, srcStatus, srcLog, I0612, dstr, D, fmt, HIST_TO_S, AUTO_FROM_S, toVN } from '../data.js';
 import { PageHead, useStore, go, logAct } from '../ui.jsx';
+import { LiveCheck } from './livesrc.jsx';
+import { NewsSourceCheck } from './news.jsx';
+import { useLive, hasNum } from '../live.js';
 
 const hm = x => String(Math.floor(x / 60) % 24).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0');
 const at7 = r => (r.free ? r.run : hm(toVN(r.m, r.run)));
@@ -13,6 +16,7 @@ const TYPE = { 'Cấu hình': 'purple', 'Sửa số liệu': 'orange', 'Xuất f
 
 /* ---------------- Bảng điều khiển ---------------- */
 export function AdminDash() {
+  const lv = useLive(), lr = lv.data?.results || [];
   const st = SRC.map(srcStatus);
   const ok = st.filter(s => s[0] === 'success' || s[0] === 'processing').length, bad = st.filter(s => s[0] === 'error').length, wait = st.filter(s => s[0] === 'warning').length;
   const tl = [...SRC].sort((a, b) => at7(a).localeCompare(at7(b)));
@@ -36,6 +40,13 @@ export function AdminDash() {
           </Card>
         </Col>
         <Col xs={24} xl={12}>
+          <Card title="Bot đọc số thật (bản thử)" style={{ marginBottom: 16 }} extra={<Button size="small" onClick={() => go('qt-nguon/kiem-tra')}>Xem chi tiết</Button>}>
+            <Flex gap={24} wrap>
+              <Statistic title="Có số" value={lv.data ? lr.filter(hasNum).length : '–'} suffix={lv.data ? '/ 9' : ''} />
+              <Statistic title="Chưa có số" value={lv.data ? lr.filter(r => !hasNum(r)).length : '–'} styles={{ content: { color: lr.some(r => !hasNum(r)) ? '#cf1322' : undefined } }} />
+            </Flex>
+            {lv.data && lr.some(r => !hasNum(r)) && <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: '8px 0 0' }}>{lr.filter(r => !hasNum(r)).map(r => r.name + ': ' + (r.reason || 'không đọc được')).join(' · ')}</Typography.Paragraph>}
+          </Card>
           <Card title="Sức khoẻ hệ thống" extra={<Tag>Số liệu giả định</Tag>}>
             <Descriptions column={1} size="small" items={[
               { label: 'Máy chủ ứng dụng', children: <Tag color="success">Hoạt động</Tag> },
@@ -57,7 +68,8 @@ export function AdminDash() {
 
 /* ---------------- Nguồn và bot (TN14.1, ĐX5, ĐX6) ---------------- */
 export function Sources() {
-  const { role, bump } = useStore();
+  const { role, bump, param } = useStore();
+  const tab = ['kiem-tra', 'tin-tuc'].includes(param) ? param : 'cau-hinh';
   const { message } = AntApp.useApp();
   const [ed, setEd] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -83,9 +95,11 @@ export function Sources() {
     <>
       <PageHead title="Nguồn và bot" tn="TN14.1 · ĐX5 · ĐX6" desc="Mỗi nguồn có cấu hình riêng: địa chỉ, cách đọc số, mức tự động, giờ chạy, số lần thử lại và phương án dự phòng."
         extra={[<Button key="n" type="primary" icon={<PlusOutlined />} onClick={() => message.info('Bản demo chưa có màn thêm nguồn mới; dùng Cấu hình để xem các trường.')}>Thêm nguồn</Button>]} />
-      <Card>
-        <Table size="middle" rowKey="k" columns={cols} dataSource={SRC} pagination={false} scroll={{ x: 1150 }} />
-      </Card>
+      <Tabs activeKey={tab} onChange={k => go(k === 'cau-hinh' ? 'qt-nguon' : 'qt-nguon/' + k)} items={[
+        { key: 'cau-hinh', label: 'Cấu hình nguồn', children: <Card><Table size="middle" rowKey="k" columns={cols} dataSource={SRC} pagination={false} scroll={{ x: 1150 }} /></Card> },
+        { key: 'kiem-tra', label: 'Bot đọc tỷ giá (trực tiếp)', children: <LiveCheck /> },
+        { key: 'tin-tuc', label: 'Bot đọc tin tức', children: <NewsSourceCheck /> },
+      ]} />
       <Drawer open={!!ed} onClose={() => setEd(null)} size={560} title={ed ? `Cấu hình nguồn · ${ed.m.name} · ${ed.free ? 'giá tự do' : 'niêm yết'}` : ''}
         extra={<Button type="primary" onClick={save}>Lưu</Button>}>
         {ed && <Tabs items={[

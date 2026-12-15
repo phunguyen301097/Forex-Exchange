@@ -1,5 +1,5 @@
 import React from 'react';
-import { Card, Table, Tag, Button, Flex, Alert, Typography, Select, Row, Col, Statistic } from 'antd';
+import { Card, Table, Tag, Button, Flex, Alert, Typography, Select, Statistic, Tooltip } from 'antd';
 import { ReloadOutlined, LinkOutlined } from '@ant-design/icons';
 import { M, MP } from '../data.js';
 import { CFG } from '../config.js';
@@ -24,11 +24,31 @@ export default function NewsPage() {
   const mk = MP[param] ? param : null;
   const s = useNews();
   const live = newsItems(s);
-  const g = s.data?.gdelt;
   const useSample = !s.loading && !live.length;
   const list = (useSample ? SAMPLE : live).filter(n => !mk || n.m === mk);
   const cnt = id => live.filter(n => n.m === id).length;
+  return (
+    <>
+      <PageHead title="Tin tức tác động tỷ giá"
+        desc={`Tin ${CFG.news.lookbackHours} giờ gần nhất về tỷ giá, ngân hàng trung ương, lãi suất của 9 thị trường, cập nhật mỗi ${CFG.news.refreshMinutes} phút.`}
+        extra={[
+          <Select key="m" value={mk || 'all'} style={{ width: 230 }} onChange={v => go(v === 'all' ? 'tin-tuc' : 'tin-tuc/' + v)}
+            options={[{ value: 'all', label: `Cả 9 thị trường${live.length ? ' (' + live.length + ')' : ''}` }, ...M.map(m => ({ value: m.id, label: `${m.name}${live.length ? ' (' + cnt(m.id) + ')' : ''}` }))]} />,
+          <Button key="r" icon={<ReloadOutlined />} loading={s.loading} onClick={() => loadNews(true)}>Làm mới</Button>,
+        ]} />
+      <Card title={mk ? 'Tin về ' + MP[mk].name : 'Tin mới nhất'}
+        extra={useSample ? <Tooltip title="Chưa có tin mới trong khoảng thời gian này; đang hiện tin minh hoạ của bản demo"><Tag color="default">Tin minh hoạ</Tag></Tooltip>
+          : s.data && <Typography.Text type="secondary" style={{ fontSize: 12 }}>Cập nhật {whenVN({ at: s.data.readAt })}</Typography.Text>}>
+        <ItemList empty={mk ? `Chưa có tin về ${MP[mk].name} trong ${CFG.news.lookbackHours} giờ qua` : 'Chưa có tin'} items={list.map(newsRow)} />
+      </Card>
+    </>
+  );
+}
 
+// Màn kỹ thuật: bot đọc tin từ đâu, nguồn nào lỗi. Chỉ nằm trong khu Quản trị › Nguồn và bot.
+export function NewsSourceCheck() {
+  const s = useNews();
+  const g = s.data?.gdelt;
   const cbRows = [
     ...(g ? [{ key: 'gdelt', m: null, name: 'GDELT DOC 2.0 (tin đa ngôn ngữ, miễn phí)', status: g.status, rss: '–', note: g.status === 'ok' ? `${g.raw} bài khớp từ khóa, ${g.items.length} bài gắn được thị trường` : g.reason }] : []),
     ...(s.data?.cb || []).map(c => ({ key: c.id, m: c.id, name: c.name, url: c.url, status: c.status,
@@ -45,43 +65,24 @@ export default function NewsPage() {
 
   return (
     <>
-      <PageHead title="Tin tức tác động tỷ giá" tn="G5.5"
-        desc={`Tin ${CFG.news.lookbackHours} giờ gần nhất về tỷ giá, ngân hàng trung ương, lãi suất của 9 thị trường. Tự đọc lại sau mỗi ${CFG.news.refreshMinutes} phút.`}
-        extra={[
-          <Select key="m" value={mk || 'all'} style={{ width: 230 }} onChange={v => go(v === 'all' ? 'tin-tuc' : 'tin-tuc/' + v)}
-            options={[{ value: 'all', label: `Cả 9 thị trường${live.length ? ' (' + live.length + ')' : ''}` }, ...M.map(m => ({ value: m.id, label: `${m.name}${live.length ? ' (' + cnt(m.id) + ')' : ''}` }))]} />,
-          <Button key="r" icon={<ReloadOutlined />} loading={s.loading} onClick={() => loadNews(true)}>Đọc lại</Button>,
-        ]} />
-      {useSample && <Alert type="warning" showIcon style={{ marginBottom: 16 }}
-        title="Đang hiện tin mẫu vì bot chưa đọc được tin thật"
-        description={s.err ? 'Không gọi được bot: ' + s.err : g && g.status !== 'ok' ? 'GDELT: ' + g.reason : 'Chưa có tin nào khớp trong khoảng thời gian đã chọn.'} />}
-      <Row gutter={[16, 16]}>
-        <Col xs={24} xl={15}>
-          <Card title={mk ? 'Tin về ' + MP[mk].name : 'Tin mới nhất'} extra={s.data && <Typography.Text type="secondary" style={{ fontSize: 12 }}>Đọc lúc {whenVN({ at: s.data.readAt })} · giờ máy bạn</Typography.Text>}>
-            <ItemList empty={mk ? `Chưa có tin về ${MP[mk].name} trong ${CFG.news.lookbackHours} giờ qua` : 'Chưa có tin'} items={list.map(newsRow)} />
-          </Card>
-        </Col>
-        <Col xs={24} xl={9}>
-          <Card title="Đang đọc từ đâu" size="small" style={{ marginBottom: 16 }}>
-            <Flex gap={12} wrap>
-              <Statistic title="Trang NHTW mở được" value={s.data ? s.data.cb.filter(c => c.status === 'ok').length : '–'} suffix={s.data ? '/ 9' : ''} />
-              <Statistic title="Có RSS" value={s.data ? s.data.cb.filter(c => c.rss).length : '–'} suffix={s.data ? '/ 9' : ''} />
-              <Statistic title="Tin GDELT" value={g ? g.items.length : '–'} />
-            </Flex>
-            <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: '12px 0 0' }}>
-              Bot chỉ đọc địa chỉ cố định, xưng tên rõ ràng, làm theo robots.txt, không lưu tin và không vượt lớp chặn. Máy chủ giữ kết quả 15 phút.
-            </Typography.Paragraph>
-          </Card>
-          <Card title="Chưa nối (theo mục G5.5)" size="small">
-            <Typography.Paragraph style={{ fontSize: 13, margin: 0 }}>
-              Reuters, Bloomberg chỉ dùng được nếu VTG có bản quyền. Trang chính phủ Mỹ (thuế quan), IMF và tin ngành bán dẫn để giai đoạn sau.
-              Việc đọc tin rồi đề xuất thành sự kiện (mục G6.4) cũng để giai đoạn sau.
-            </Typography.Paragraph>
-          </Card>
-        </Col>
-      </Row>
-      <Card title="Kết quả thử từng nguồn" size="small" style={{ marginTop: 16 }}>
+      <Flex justify="space-between" align="center" wrap gap={8} style={{ marginBottom: 12 }}>
+        <Typography.Text type="secondary">Bot chỉ đọc địa chỉ cố định, xưng tên rõ ràng, làm theo robots.txt, không lưu tin và không vượt lớp chặn. Máy chủ giữ kết quả 15 phút.</Typography.Text>
+        <Button icon={<ReloadOutlined />} loading={s.loading} onClick={() => loadNews(true)}>Đọc lại</Button>
+      </Flex>
+      {s.err && <Alert type="error" showIcon style={{ marginBottom: 12 }} title={'Không gọi được bot tin tức: ' + s.err} />}
+      <Flex gap={12} wrap style={{ marginBottom: 12 }}>
+        <Card size="small" style={{ minWidth: 160 }}><Statistic title="Trang NHTW mở được" value={s.data ? s.data.cb.filter(c => c.status === 'ok').length : '–'} suffix={s.data ? '/ 9' : ''} /></Card>
+        <Card size="small" style={{ minWidth: 160 }}><Statistic title="Có RSS" value={s.data ? s.data.cb.filter(c => c.rss).length : '–'} suffix={s.data ? '/ 9' : ''} /></Card>
+        <Card size="small" style={{ minWidth: 160 }}><Statistic title="Tin GDELT" value={g ? g.items.length : '–'} /></Card>
+      </Flex>
+      <Card size="small" title="Kết quả thử từng nguồn tin" style={{ marginBottom: 12 }}>
         <Table size="small" columns={cols} dataSource={cbRows} loading={s.loading && !cbRows.length} pagination={false} scroll={{ x: 800 }} />
+      </Card>
+      <Card size="small" title="Chưa nối (theo mục G5.5 SUPER STAR)">
+        <Typography.Paragraph style={{ fontSize: 13, margin: 0 }}>
+          Reuters, Bloomberg chỉ dùng được nếu VTG có bản quyền. Trang chính phủ Mỹ (thuế quan), IMF và tin ngành bán dẫn để giai đoạn sau.
+          Việc đọc tin rồi đề xuất thành sự kiện (mục G6.4) cũng để giai đoạn sau.
+        </Typography.Paragraph>
       </Card>
     </>
   );

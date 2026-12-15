@@ -2,13 +2,14 @@ import React from 'react';
 import { Card, Table, Tag, Button, Flex, Alert, Typography, Tooltip, Statistic } from 'antd';
 import { ReloadOutlined, LinkOutlined } from '@ant-design/icons';
 import { MP, fmt, p2 } from '../data.js';
-import { PageHead, go } from '../ui.jsx';
+import { go } from '../ui.jsx';
 import { useLive, loadLive, ST, hasNum } from '../live.js';
 
 const hm = iso => { if (!iso) return '–'; const d = new Date(iso); return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ' ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1); };
 const dmy = s => (s ? s.split('-').reverse().join('/') : '–');
 
-export default function LiveSources() {
+// Màn kỹ thuật: kết quả bot đọc số thật từ 9 nguồn. Chỉ nằm trong khu Quản trị › Nguồn và bot.
+export function LiveCheck() {
   const s = useLive();
   const rows = (s.data?.results || []).map(r => ({ ...r, key: r.id, m: MP[r.id] }));
   const cnt = k => rows.filter(r => r.status === k).length;
@@ -26,11 +27,10 @@ export default function LiveSources() {
   ];
   return (
     <>
-      <PageHead title="Kiểm tra nguồn trực tiếp" tn="Bản thử"
-        desc="Bot đọc thẳng 9 trang nguồn ngay lúc này để xem nguồn nào đọc được, nguồn nào chặn. Không lưu số vào đâu cả."
-        extra={<Button icon={<ReloadOutlined />} loading={s.loading || s.refreshing} onClick={() => loadLive(true)}>Đọc lại</Button>} />
-      <Alert type="info" showIcon style={{ marginBottom: 16 }}
-        title="Kết quả được giữ 10 phút rồi mới đọc lại nguồn, để không gửi yêu cầu dày lên trang của ngân hàng. Bot xưng tên rõ ràng, làm theo robots.txt của từng trang và không vượt qua bất kỳ lớp chặn nào." />
+      <Flex justify="space-between" align="center" wrap gap={8} style={{ marginBottom: 12 }}>
+        <Typography.Text type="secondary">Bot đọc thẳng 9 trang nguồn, không lưu số. Kết quả giữ 10 phút; bot xưng tên rõ ràng, làm theo robots.txt và không vượt lớp chặn nào.</Typography.Text>
+        <Button icon={<ReloadOutlined />} loading={s.loading || s.refreshing} onClick={() => loadLive(true)}>Đọc lại</Button>
+      </Flex>
       {s.err && <Alert type="error" showIcon style={{ marginBottom: 16 }} title={'Không gọi được bot: ' + s.err} />}
       <Flex gap={12} wrap style={{ marginBottom: 16 }}>
         {[['ok', 'Đọc được'], ['stale', 'Có số nhưng chưa phải hôm nay'], ['blocked', 'Bị chặn'], ['format', 'Lỗi định dạng'], ['browser', 'Cần trình duyệt'], ['error', 'Lỗi kết nối']].map(([k, t]) => (
@@ -41,7 +41,7 @@ export default function LiveSources() {
         <Table size="small" columns={columns} dataSource={rows} loading={s.loading && !rows.length} pagination={false} scroll={{ x: 1100 }} />
       </Card>
       <Typography.Paragraph type="secondary" style={{ marginTop: 12, fontSize: 12 }}>
-        Mua, Bán là số đọc thẳng từ nguồn theo cách đọc tạm của bản thử; quy tắc lấy cột nào vẫn chờ P.ĐTTC chốt. Cột Số mẫu là số giả lập của demo để so. Trong 9 nguồn có 4 ngân hàng thương mại, 1 cơ quan thuế và 4 ngân hàng trung ương.
+        Mua, Bán là số đọc thẳng từ nguồn; quy tắc lấy cột nào vẫn chờ P.ĐTTC chốt. Cột Số mẫu là số giả lập của demo để so. Nguồn nào không có số thì người dùng thấy nhãn Chưa có số trên Bảng điện; lý do chi tiết chỉ hiện ở đây.
       </Typography.Paragraph>
     </>
   );

@@ -14,7 +14,6 @@ import ChartPage from './pages/chart.jsx';
 import { ReportPage, ForecastPage } from './pages/mpages.jsx';
 import { isMktPage } from './pages/mhead.jsx';
 import Board from './pages/board.jsx';
-import LiveSources from './pages/livesrc.jsx';
 import NewsPage from './pages/news.jsx';
 import { AdminDash, Sources, Schedule, Thresholds, Params, Users, Audit, History } from './pages/admin.jsx';
 
@@ -29,7 +28,6 @@ const BIZ = [
   { key: 'ke-hoach', icon: <CalendarOutlined />, label: 'Tỷ giá kế hoạch', el: Plan },
   { key: 'canh-bao', icon: <BellOutlined />, label: 'Cảnh báo và nhập tay', el: Alerts, badge: true },
   { key: 'doi-chieu', icon: <DiffOutlined />, label: 'Đối chiếu chạy song song', el: Recon },
-  { key: 'nguon-that', icon: <ExperimentOutlined />, label: 'Kiểm tra nguồn', el: LiveSources, tag: true },
 ];
 // Đường dẫn cũ #thi-truong/<mã> chuyển sang trang Biểu đồ của đúng thị trường.
 function OldMarket() {
@@ -37,7 +35,9 @@ function OldMarket() {
   useEffect(() => { window.location.replace('#bieu-do/' + (param || 'vn')); }, [param]);
   return null;
 }
-const HIDDEN = { 'thi-truong': { key: 'thi-truong', el: OldMarket, menu: 'bieu-do' } };
+// Màn kiểm tra nguồn đã chuyển vào Quản trị › Nguồn và bot; link cũ chuyển hướng tới đó.
+function ToLiveCheck() { useEffect(() => { window.location.replace('#qt-nguon/kiem-tra'); }, []); return null; }
+const HIDDEN = { 'thi-truong': { key: 'thi-truong', el: OldMarket, menu: 'bieu-do' }, 'nguon-that': { key: 'nguon-that', el: ToLiveCheck, menu: 'qt-nguon' } };
 const ADM = [
   { key: 'qt-tong-quan', icon: <AppstoreOutlined />, label: 'Bảng điều khiển', el: AdminDash },
   { key: 'qt-nguon', icon: <ApiOutlined />, label: 'Nguồn và bot', el: Sources },
@@ -137,7 +137,7 @@ function Frame({ collapsed, setCollapsed }) {
             </Layout.Header>
             <Layout.Content style={{ padding: 20 }}>
               <Alert type="info" showIcon closable style={{ marginBottom: 16 }}
-                title="Bản demo dùng dữ liệu mẫu giả lập, riêng Bảng điện ở chế độ Số thật đọc thử từ nguồn công khai. Đổi vai trò ở góc trên để xem quyền khác nhau; khu Quản trị chỉ mở cho vai trò Quản trị." />
+                title="Bản demo dùng dữ liệu mẫu giả lập; riêng Bảng điện ở chế độ Số thật lấy số từ nguồn công khai. Đổi vai trò ở góc trên để xem quyền khác nhau; khu Quản trị chỉ mở cho vai trò Quản trị." />
               {isAdm && role !== 'admin' ? (
                 <Result status="403" title="Không có quyền vào khu Quản trị"
                   subTitle={'Vai trò hiện tại là ' + RN[role] + '. Khu Quản trị (nguồn, lịch chạy, ngưỡng, người dùng, nhật ký) chỉ dành cho Quản trị P.KTCN.'}

@@ -65,7 +65,7 @@ export function ForecastTab({ m }) {
   return (
     <>
       <Alert type="info" showIcon style={{ marginBottom: 16 }}
-        title="Dự báo chỉ để tham khảo. Giá trị chính nằm ở dải tin cậy, nhất là các mốc xa. Số trong demo tính trên dữ liệu mẫu."
+        title="Dự báo chỉ để tham khảo. Giá trị chính nằm ở dải tin cậy, nhất là các mốc xa."
         description={<span>{ASSUME_BS}{m.fr ? ' ' + ASSUME_FREE : ''}</span>} />
       <Card style={{ marginBottom: 16 }}>
         <Flex gap={12} wrap align="center">

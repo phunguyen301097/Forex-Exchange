@@ -85,7 +85,7 @@ export function Overview() {
         <Col xs={12} lg={6}><Card hoverable onClick={() => go('so-sanh')} style={{ height: '100%' }}><Statistic title={<Tooltip title={`Tỷ giá trung bình mới nhất so với tỷ giá kế hoạch VTG cuối ${monthLabel(MO).toLowerCase()}`}>Lệch kế hoạch lớn nhất · {maxDev.m.name}</Tooltip>} value={signedPct(maxDev.dev)} />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>So kế hoạch cuối {monthLabel(MO).toLowerCase()}</Typography.Text></Card></Col>
         <Col xs={12} lg={6}><Card hoverable onClick={() => go('tin-tuc')} style={{ height: '100%' }}><Statistic title="Tin tức 24 giờ qua" value={newsSample ? SAMPLE.length : news24} suffix="tin" />
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>{newsSample ? 'Tin mẫu, bot chưa đọc được tin thật' : 'GDELT và trang NHTW, 9 thị trường'}</Typography.Text></Card></Col>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>{newsSample ? 'Tin minh hoạ' : '9 thị trường'}</Typography.Text></Card></Col>
       </Row>
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={15}>
@@ -127,12 +127,12 @@ export function Overview() {
                 .map(({ h, w }) => fcCol(h, 'Đến cuối ' + w.join(', ') + (w.includes('năm') ? ' nay' : ' này'))),
             ]} />
             <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: '8px 0 0' }}>
-              {same ? `Cuối tháng, cuối quý và cuối năm nay cùng là ${hM.date} nên gộp một cột. ` : ''}Số Ensemble trên dữ liệu mẫu; dải tin cậy, các mốc xa hơn và file Excel ở trang Dự báo.
+              {same ? `Cuối tháng, cuối quý và cuối năm nay cùng là ${hM.date} nên gộp một cột. ` : ''}Số theo mô hình Ensemble; dải tin cậy, các mốc xa hơn và file Excel ở trang Dự báo.
             </Typography.Paragraph>
           </Card>
         </Col>
         <Col xs={24} xl={9}>
-          <Card title="Tin tức tác động tỷ giá" extra={<>{newsSample && <Tag color="warning">Tin mẫu</Tag>}<a onClick={() => go('tin-tuc')}>Xem tất cả ›</a></>} style={{ marginBottom: 16 }}>
+          <Card title="Tin tức tác động tỷ giá" extra={<>{newsSample && <Tag>Tin minh hoạ</Tag>}<a onClick={() => go('tin-tuc')}>Xem tất cả ›</a></>} style={{ marginBottom: 16 }}>
             <ItemList empty="Chưa có tin" items={(newsSample ? SAMPLE : newsLive).slice(0, CFG.news.overviewItems).map(newsRow)} />
           </Card>
           <Card title="Việc cần xử lý hôm nay">
@@ -188,7 +188,6 @@ export function ReportTab({ m }) {
         {shown.length ? <RateChart m={m} data={data} keys={shown} height={340} /> : <Empty description="Chọn ít nhất một chuỗi" />}
       </Card>
       <Card title="Bảng số liệu theo ngày" extra={<Typography.Text type="secondary">{m.id === 'vn' ? `Trước ${AUTO_FROM_S} là số lịch sử của MB Bank · ` : ''}Cuối tuần, ngày lễ lấy tỷ giá ngày công bố gần nhất trước đó (QT06)</Typography.Text>}>
-        <Alert type="info" showIcon style={{ marginBottom: 12 }} title={QT06} />
         <Table size="small" dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 1100 }} columns={[
           { title: 'Ngày', dataIndex: 'd' },
           { title: 'Mua', dataIndex: 'b', align: 'right', render: v => <span className="num">{fmt(v, m.dec)}</span> },
