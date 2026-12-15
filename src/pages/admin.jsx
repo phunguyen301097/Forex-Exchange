@@ -220,12 +220,12 @@ export function Params() {
   const { role } = useStore();
   const { modal } = AntApp.useApp();
   const [form] = Form.useForm();
-  const init = { asOf: dayjs(ymd(TODAY)), sessions: CFG.sessions.map(s => dayjs(ymd(TODAY) + ' ' + s.time)), p2pSnapshot: dayjs(ymd(TODAY) + ' ' + CFG.p2pSnapshot), yearsAhead: CFG.forecast.yearsAhead, chartYearsDefault: CFG.forecast.chartYearsDefault, freeAfterMonths: CFG.forecast.freeAfterMonths, historyYears: CFG.historyYears };
+  const init = { asOf: dayjs(ymd(TODAY)), sessions: CFG.sessions.map(s => dayjs(ymd(TODAY) + ' ' + s.time)), p2pSnapshot: dayjs(ymd(TODAY) + ' ' + CFG.p2pSnapshot), yearsAhead: CFG.forecast.yearsAhead, chartYearsDefault: CFG.forecast.chartYearsDefault, freeAfterMonths: CFG.forecast.freeAfterMonths, historyYears: CFG.historyYears, newsHours: CFG.news.lookbackHours, newsRefresh: CFG.news.refreshMinutes };
   const apply = o => { try { localStorage.setItem(CFG_KEY, JSON.stringify(o)); } catch { /* trình duyệt chặn lưu */ } location.reload(); };
   const save = () => form.validateFields().then(v => modal.confirm({
     title: 'Áp dụng tham số mới?', okText: 'Áp dụng', cancelText: 'Huỷ',
     content: 'Bản demo lưu vào trình duyệt này rồi tải lại trang để mọi màn tính lại. Hệ thống thật lưu vào cơ sở dữ liệu, có nhật ký.',
-    onOk: () => { logAct(ME[role], 'Cấu hình', 'Cập nhật tham số hệ thống'); apply({ asOf: v.asOf.format('YYYY-MM-DD'), sessions: v.sessions.filter(Boolean).map(t => t.format('HH:mm')), p2pSnapshot: v.p2pSnapshot.format('HH:mm'), yearsAhead: v.yearsAhead, chartYearsDefault: Math.min(v.chartYearsDefault, v.yearsAhead), freeAfterMonths: v.freeAfterMonths, historyYears: v.historyYears }); },
+    onOk: () => { logAct(ME[role], 'Cấu hình', 'Cập nhật tham số hệ thống'); apply({ asOf: v.asOf.format('YYYY-MM-DD'), sessions: v.sessions.filter(Boolean).map(t => t.format('HH:mm')), p2pSnapshot: v.p2pSnapshot.format('HH:mm'), yearsAhead: v.yearsAhead, chartYearsDefault: Math.min(v.chartYearsDefault, v.yearsAhead), freeAfterMonths: v.freeAfterMonths, historyYears: v.historyYears, newsHours: v.newsHours, newsRefresh: v.newsRefresh }); },
   }));
   const reset = () => { try { localStorage.removeItem(CFG_KEY); } catch { /* bỏ qua */ } location.href = location.pathname + location.hash; };
   const Y0 = TODAY.getFullYear();
@@ -270,6 +270,12 @@ export function Params() {
               <Form.Item name="chartYearsDefault" label="Biểu đồ dự báo mặc định vẽ đến" extra="0 là cuối năm nay, 1 là cuối năm sau…"><InputNumber min={0} max={10} style={{ width: '100%' }} prefix="cuối năm +" /></Form.Item>
               <Form.Item name="freeAfterMonths" label="Dự báo giá tự do khi đã thu đủ (giả định D4)"><InputNumber min={1} max={24} style={{ width: '100%' }} suffix="tháng" /></Form.Item>
               <Descriptions size="small" column={1} bordered items={[{ label: 'Chốt kế hoạch dự báo', children: 'Tự động đầu mỗi tháng; chuyên viên chốt thêm ở So sánh kế hoạch' }]} />
+            </Card>
+            <Card title="Tin tức" style={{ marginTop: 16 }}>
+              <Flex gap={12} wrap>
+                <Form.Item name="newsHours" label="Lấy tin trong" style={{ flex: 1, minWidth: 150 }}><InputNumber min={6} max={168} style={{ width: '100%' }} suffix="giờ gần nhất" /></Form.Item>
+                <Form.Item name="newsRefresh" label="Tự đọc lại sau" extra="Máy chủ giữ kết quả 15 phút" style={{ flex: 1, minWidth: 150 }}><InputNumber min={15} max={240} style={{ width: '100%' }} suffix="phút" /></Form.Item>
+              </Flex>
             </Card>
             <Card title="Tham số khác đặt ở đúng màn của nó" style={{ marginTop: 16 }}>
               <Flex vertical gap={6}>

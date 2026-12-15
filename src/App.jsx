@@ -4,7 +4,7 @@ import viVN from 'antd/locale/vi_VN';
 import {
   DashboardOutlined, FundOutlined, LineChartOutlined, BarChartOutlined, CalendarOutlined, RiseOutlined, BellOutlined,
   DiffOutlined, ApiOutlined, FileTextOutlined, ScheduleOutlined, AlertOutlined, TeamOutlined, FileSearchOutlined, DatabaseOutlined,
-  SunOutlined, MoonOutlined, ExperimentOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined, ControlOutlined,
+  SunOutlined, MoonOutlined, ExperimentOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined, ControlOutlined, ReadOutlined,
 } from '@ant-design/icons';
 import { Ctx, go } from './ui.jsx';
 import { RN, ME, S, WD } from './data.js';
@@ -15,6 +15,7 @@ import { ReportPage, ForecastPage } from './pages/mpages.jsx';
 import { isMktPage } from './pages/mhead.jsx';
 import Board from './pages/board.jsx';
 import LiveSources from './pages/livesrc.jsx';
+import NewsPage from './pages/news.jsx';
 import { AdminDash, Sources, Schedule, Thresholds, Params, Users, Audit, History } from './pages/admin.jsx';
 
 const BIZ = [
@@ -23,6 +24,7 @@ const BIZ = [
   { key: 'bieu-do', icon: <LineChartOutlined />, label: 'Biểu đồ', el: ChartPage },
   { key: 'bao-cao', icon: <FileTextOutlined />, label: 'Báo cáo', el: ReportPage },
   { key: 'du-bao', icon: <RiseOutlined />, label: 'Dự báo', el: ForecastPage },
+  { key: 'tin-tuc', icon: <ReadOutlined />, label: 'Tin tức', el: NewsPage },
   { key: 'so-sanh', icon: <BarChartOutlined />, label: 'So sánh kế hoạch', el: Compare },
   { key: 'ke-hoach', icon: <CalendarOutlined />, label: 'Tỷ giá kế hoạch', el: Plan },
   { key: 'canh-bao', icon: <BellOutlined />, label: 'Cảnh báo và nhập tay', el: Alerts, badge: true },

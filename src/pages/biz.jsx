@@ -6,6 +6,8 @@ import dayjs from 'dayjs';
 import { CFG, TODAY, Y, MO, dmy, dm, at, monthLabel } from '../config.js';
 import { M, MP, L, D, N, fmt, pct, dstr, buy, sell, planAt, freeDev, srcAt, verAt, monthAvg, firstOf, S, RD, RC, dayIdx, isWk, ME, RN, QT06, endOf, actualEnd, vtgPlanEnd, fvDefault, fvPlanEnd, AUTO_FROM_S, PAR_FROM_S } from '../data.js';
 import { fcNow, useForecast } from '../fcStore.js';
+import { useNews, newsItems, SAMPLE } from '../newsLive.js';
+import { newsRow } from './news.jsx';
 import { PageHead, DevTag, FlagTag, useStore, useSer, EditBtn, canEdit, go, logAct, ItemList, chCol, signedPct } from '../ui.jsx';
 
 const mOpts = M.map(m => ({ value: m.id, label: `${m.name} (${m.cur})` }));
@@ -42,13 +44,6 @@ function RateChart({ m, data, keys, height = 300 }) {
 /* ---------------- Tổng quan ---------------- */
 // Theo đề xuất P.ĐTTC: 4 ô số (đã có số hôm nay, tăng mạnh nhất, lệch kế hoạch lớn nhất, tin tức trong ngày),
 // bảng biến động thực tế, bảng dự báo tóm tắt (chi tiết ở trang Dự báo), biểu đồ biến động và tin tức.
-// Tin tức là dữ liệu mẫu cho tới khi P.ĐTTC gửi file .md (câu D1).
-const NEWS = [
-  { m: 'la', t: '09:15', ti: '[Tin mẫu] Ngân hàng Trung ương Lào công bố biên độ tỷ giá tham chiếu tuần mới', tag: 'Chính sách' },
-  { m: 'mz', t: '10:40', ti: '[Tin mẫu] Banco de Moçambique giữ nguyên lãi suất điều hành sau cuộc họp tháng này', tag: 'Lãi suất' },
-  { m: 'bi', t: '14:05', ti: '[Tin mẫu] Burundi điều chỉnh tỷ giá chính thức, chênh lệch với thị trường tự do thu hẹp', tag: 'Tỷ giá' },
-  { m: 'mm', t: '15:30', ti: '[Tin mẫu] Myanmar siết quy định chuyển ngoại tệ qua kênh không chính thức', tag: 'Quản lý ngoại hối' },
-];
 const CHG = [{ value: 'd', label: 'Hôm trước' }, { value: 'mo', label: 'Đầu tháng' }, { value: 'y', label: 'Đầu năm' }];
 const chgRow = m => {
   const mid = m.mid[L], prevI = (() => { let i = L - 1; while (i > 0 && isWk(i)) i--; return i; })();
@@ -58,6 +53,10 @@ const chgRow = m => {
 const firstKind = (hz, k) => hz.find(z => z.kinds.includes(k));
 export function Overview() {
   const c = useSer();
+  const ns = useNews();
+  const newsLive = newsItems(ns);
+  const newsSample = !ns.loading && !newsLive.length;
+  const news24 = newsLive.filter(n => n.at && Date.now() - new Date(n.at) < 864e5).length;
   const [up, setUp] = useState('d');
   const [cm, setCm] = useState('vn');
   const { fc } = useForecast();
@@ -85,8 +84,8 @@ export function Overview() {
         </Card></Col>
         <Col xs={12} lg={6}><Card hoverable onClick={() => go('so-sanh')} style={{ height: '100%' }}><Statistic title={<Tooltip title={`Tỷ giá trung bình mới nhất so với tỷ giá kế hoạch VTG cuối ${monthLabel(MO).toLowerCase()}`}>Lệch kế hoạch lớn nhất · {maxDev.m.name}</Tooltip>} value={signedPct(maxDev.dev)} />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>So kế hoạch cuối {monthLabel(MO).toLowerCase()}</Typography.Text></Card></Col>
-        <Col xs={12} lg={6}><Card style={{ height: '100%' }}><Statistic title="Tin tức trong ngày" value={NEWS.length} suffix="tin" />
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>Dữ liệu mẫu, chờ file .md (D1)</Typography.Text></Card></Col>
+        <Col xs={12} lg={6}><Card hoverable onClick={() => go('tin-tuc')} style={{ height: '100%' }}><Statistic title="Tin tức 24 giờ qua" value={newsSample ? SAMPLE.length : news24} suffix="tin" />
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>{newsSample ? 'Tin mẫu, bot chưa đọc được tin thật' : 'GDELT và trang NHTW, 9 thị trường'}</Typography.Text></Card></Col>
       </Row>
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={15}>
@@ -133,8 +132,8 @@ export function Overview() {
           </Card>
         </Col>
         <Col xs={24} xl={9}>
-          <Card title="Tin tức tác động tỷ giá" extra={<Tag color="warning">Dữ liệu mẫu · chờ file .md</Tag>} style={{ marginBottom: 16 }}>
-            <ItemList empty="Chưa có tin" items={NEWS.map((n, k) => ({ key: k, icon: <Tag style={{ marginInlineEnd: 0 }}>{n.t}</Tag>, title: MP[n.m].name + ' · ' + n.tag, desc: n.ti }))} />
+          <Card title="Tin tức tác động tỷ giá" extra={<>{newsSample && <Tag color="warning">Tin mẫu</Tag>}<a onClick={() => go('tin-tuc')}>Xem tất cả ›</a></>} style={{ marginBottom: 16 }}>
+            <ItemList empty="Chưa có tin" items={(newsSample ? SAMPLE : newsLive).slice(0, CFG.news.overviewItems).map(newsRow)} />
           </Card>
           <Card title="Việc cần xử lý hôm nay">
             <ItemList empty="Không còn việc nào" items={openA.map(a => ({ key: a.id,

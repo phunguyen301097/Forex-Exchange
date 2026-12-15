@@ -47,6 +47,13 @@ export const CFG = {
     { md: '12-31', m: ['vn'], n: 'Nghỉ cuối năm (giả định)' },
   ],
 
+  // Tin tức (mục G5.5): bot đọc GDELT và trang NHTW. Máy chủ giữ kết quả 15 phút để không gọi nguồn dày.
+  news: {
+    lookbackHours: 72, // lấy tin trong số giờ gần nhất
+    refreshMinutes: 30, // trang đang mở tự đọc lại sau số phút này
+    overviewItems: 5, // số tin hiện ở Tổng quan; xem hết ở trang Tin tức
+  },
+
   // Ngưỡng cảnh báo mặc định (Quản trị › Ngưỡng cảnh báo sửa được ngay trong demo)
   thr: { planWarn: 2, planBad: 5, day: 2, mape: 5, match: 0.01, retry: 3, gap: 10, alertMin: 30 },
 };
@@ -68,9 +75,11 @@ try {
     if (int(o.chartYearsDefault, 0, 10)) CFG.forecast.chartYearsDefault = Math.min(o.chartYearsDefault, CFG.forecast.yearsAhead);
     if (int(o.freeAfterMonths, 1, 24)) CFG.forecast.freeAfterMonths = o.freeAfterMonths;
     if (int(o.historyYears, 3, 30)) CFG.historyYears = o.historyYears;
+    if (int(o.newsHours, 6, 168)) CFG.news.lookbackHours = o.newsHours;
+    if (int(o.newsRefresh, 15, 240)) CFG.news.refreshMinutes = o.newsRefresh;
   }
 } catch { /* bỏ qua cấu hình hỏng */ }
-export const CFG_DEFAULT = { asOf: DEMO_AS_OF, sessions: ['11:30', '16:30'], p2pSnapshot: '23:59', yearsAhead: 4, chartYearsDefault: 1, freeAfterMonths: 3, historyYears: 11 };
+export const CFG_DEFAULT = { asOf: DEMO_AS_OF, sessions: ['11:30', '16:30'], p2pSnapshot: '23:59', yearsAhead: 4, chartYearsDefault: 1, freeAfterMonths: 3, historyYears: 11, newsHours: 72, newsRefresh: 30 };
 
 // Các kỳ tính từ ngày dữ liệu. Mọi màn dùng các giá trị này, không dùng số năm, số tháng viết tay.
 export const TODAY = CFG.asOf;
