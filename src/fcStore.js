@@ -2,7 +2,7 @@
 // Mỗi thị trường có chuỗi dự báo giá niêm yết trung bình (khóa "vn") và, nếu có, giá tự do (khóa "la:fr").
 import { useEffect, useState } from 'react';
 import { M, MP, D, N, isWk, historyReady, loadHistory } from './data.js';
-import { runForecast } from './forecast.js';
+import { runForecast } from '../shared/forecast/engine.js';
 import { CFG } from './config.js';
 
 export function inputFor(m, kind = 'mid') {

@@ -4,27 +4,37 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node --env-file-if-exists=.env server/dev.js & vite",
-    "dev:api": "node --env-file-if-exists=.env server/dev.js",
-    "build": "vite build",
-    "test": "PGLITE_DIR=memory node --test --test-concurrency=1 test/*.test.js",
-    "db:migrate": "node --env-file-if-exists=.env server/cli.js migrate",
-    "bot:tick": "node --env-file-if-exists=.env server/cli.js tick",
+    "dev": "node --import tsx --env-file-if-exists=.env server/dev.ts & vite",
+    "dev:api": "node --import tsx --env-file-if-exists=.env server/dev.ts",
+    "build:server": "tsc -p tsconfig.server.json && node scripts/copy-migrations.mjs",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "build": "npm run build:server && vite build",
+    "test": "PGLITE_DIR=memory node --import tsx --test --test-concurrency=1 test/*.test.js test/unit/*.test.ts",
+    "test:pg": "node --import tsx --test --test-concurrency=1 test/*.test.js test/unit/*.test.ts",
+    "db:migrate": "node --import tsx --env-file-if-exists=.env server/cli.ts migrate",
+    "bot:tick": "node --import tsx --env-file-if-exists=.env server/cli.ts tick",
     "e2e": "node e2e/smoke.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "6.3.4",
+    "@tanstack/react-query": "5.108.7",
     "@vercel/functions": "^4.0.1",
     "antd": "6.7.3",
     "dayjs": "1.11.23",
     "postgres": "^3.4.11",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "recharts": "3.11.3"
+    "recharts": "3.11.3",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
     "vite": "8.4.2"
   },
   "engines": {

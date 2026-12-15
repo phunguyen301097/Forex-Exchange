@@ -27,11 +27,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Kiểm tra kiểu TypeScript
+        run: npm run typecheck
       - run: npm run build
       - name: Kiểm thử API (PGlite)
         run: npm test
       - name: Kiểm thử API (PostgreSQL 16)
-        run: node --test --test-concurrency=1 test/*.test.js
+        run: npm run test:pg
         env:
           DATABASE_URL: postgres://tygia:tygia@localhost:5432/tygia_test
           DB_POOL_MAX: '4'

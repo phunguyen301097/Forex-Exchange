@@ -3,7 +3,7 @@
 // gần nhất trước đó (QT06). Mọi mốc lấy từ config.js, không viết cứng.
 import { CFG, TODAY, START, Y, MO, ymd, dmy, parseYmd, setStart, applyConfig, hmToMin, vnTime } from './config.js';
 import { get } from './api.js';
-import { US } from './forecast.js';
+import { US } from '../shared/forecast/engine.js';
 export { TODAY, START, Y, MO } from './config.js';
 
 export const p2 = n => String(n).padStart(2, '0');

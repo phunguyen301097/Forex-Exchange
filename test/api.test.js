@@ -2,9 +2,12 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { call, login, cookieOf } from './helpers.js';
-import { q } from '../server/db.js';
-import { runRates } from '../server/bots/ratesBot.js';
-import { runNews } from '../server/bots/newsBot.js';
+import { container } from '../server/main/container.js';
+
+const app = container();
+const q = (text, params) => app.db.query(text, params);
+const runRates = o => app.sources.bot.run(o);
+const runNews = o => app.news.run(o);
 
 process.env.ADMIN_EMAIL = 'admin@test.local';
 process.env.ADMIN_PASSWORD = 'KhoiTao2026x';
@@ -190,7 +193,7 @@ test('đăng xuất thì phiên hết hiệu lực', async () => {
 });
 
 test('đầu tháng tự chốt kế hoạch dự báo từ dữ liệu trong CSDL', async () => {
-  const { autoLockForecast } = await import('../server/jobs.js');
+  const autoLockForecast = () => app.forecast.autoLock();
   await q(`delete from forecast_version`);
   const r = await autoLockForecast();
   assert.ok(r.locked >= 1, JSON.stringify(r));

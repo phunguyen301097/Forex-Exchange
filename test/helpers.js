@@ -1,6 +1,6 @@
 // Gọi thẳng bộ xử lý API (không mở cổng mạng), dùng PGlite trong bộ nhớ.
 import { Readable } from 'node:stream';
-import { handle } from '../server/app.js';
+import { handle } from '../server/main/http-app.js';
 
 export async function call(method, path, { body, cookie, headers = {} } = {}) {
   const payload = body === undefined ? '' : JSON.stringify(body);

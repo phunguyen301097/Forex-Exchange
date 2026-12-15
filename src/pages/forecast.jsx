@@ -6,7 +6,7 @@ import { M, L, D, fmt, pct, S, isWk } from '../data.js';
 import { useStore, useSer, EditBtn, logExport, useAction, go } from '../ui.jsx';
 import { post } from '../api.js';
 import { useForecast } from '../fcStore.js';
-import { MODELS } from '../forecast.js';
+import { MODELS } from '../../shared/forecast/engine.js';
 import { downloadForecast, halfSpread, ASSUME_BS, ASSUME_FREE } from '../fcExport.js';
 import { CFG, TODAY, dmy, vnTime } from '../config.js';
 

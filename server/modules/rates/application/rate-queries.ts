@@ -1,0 +1,87 @@
+// Query của module tỷ giá: bảng điện hôm nay, lịch sử cũ hơn khoảng tải ban đầu, độ phủ dữ liệu.
+import { addDaysYmd, hmToMin, isWorkday, lastWorkday, localDate, localHM, VN_TZ, zonedInstant } from '../../../kernel/time.js';
+import { kindsOf } from '../../../../shared/contracts/catalog.js';
+import type { CatalogSnapshot } from '../../catalog/index.js';
+import type { Settings } from '../../../../shared/contracts/settings.js';
+import type { HolidayRow, Market } from '../../../../shared/contracts/catalog.js';
+import { groupRates, windows } from '../domain/rate.js';
+import type { RateRepository } from '../infrastructure/rate.repository.js';
+
+/** Cổng sang module khác mà query cần. */
+export interface RateQueryDeps {
+  catalog(): Promise<CatalogSnapshot>;
+  settings(): Promise<Settings>;
+  markets(): Promise<Market[]>;
+  holidays(): Promise<HolidayRow[]>;
+  /** Chạy bù bot ở nền khi lần chạy trước đã quá hạn (dự phòng khi lịch ngoài không gọi). */
+  tickIfStale(): Promise<unknown>;
+}
+
+const js = (v: any) => (typeof v === 'string' ? JSON.parse(v) : v);
+
+export class RateQueries {
+  constructor(private readonly repo: RateRepository, private readonly deps: RateQueryDeps) {}
+
+  /** Bảng điện: số hôm nay, tham chiếu (số ngày có số liền trước), các lần số đổi trong ngày, giờ chốt phiên theo giờ nước sở tại.
+   *  Hai lượt tới CSDL: danh mục (một câu), rồi MỘT câu lấy cùng lúc dữ liệu của mọi thị trường. */
+  async today(waitUntil: (p: Promise<unknown>) => void) {
+    waitUntil(this.deps.tickIfStale().catch(e => console.error('[tick]', e)));
+    const { params, holidays, markets, sources, lastRatesRun } = await this.deps.catalog();
+    const now = new Date();
+    const keys: { market_id: string; kind: 'listed' | 'free'; d: string; akind: string }[] = [], rows: { m: Market; work: boolean; row: any }[] = [];
+    for (const m of markets) {
+      const dl = localDate(m.tz, now), work = isWorkday(holidays, m.id, dl), d = lastWorkday(holidays, m.id, dl);
+      rows.push({ m, work, row: { id: m.id, localDate: dl, day: d, workday: work, sessions: params.sessions.map(s => ({ time: s, at: zonedInstant(d, s, m.tz).toISOString() })) } });
+      for (const kind of kindsOf(m)) keys.push({ market_id: m.id, kind, d, akind: kind === 'free' ? 'free_missing' : 'missing' });
+    }
+    const cells = keys.length ? await this.repo.boardCells(keys) : [];
+    const cell = new Map(cells.map(c => [c.market_id + '|' + c.kind, c]));
+    const out = [];
+    for (const { m, work, row } of rows) {
+      for (const kind of kindsOf(m)) {
+        const s = sources.find(x => x.market_id === m.id && x.kind === kind);
+        const c: any = cell.get(m.id + '|' + kind) || {};
+        const cur = js(c.cur) || null, ref = js(c.ref) || null, ticks = (js(c.ticks) || []).map((t: any) => ({ ...t, at: new Date(t.at).toISOString() }));
+        if (cur?.updated_at) cur.updated_at = new Date(cur.updated_at).toISOString();
+        const st = !work && cur ? 'noquote' : cur ? (cur.flag === 'manual' ? 'manual' : 'ok') : c.missing ? 'missing' : !work ? 'noquote'
+          : hmToMin(localHM(m.tz, now)) < hmToMin(s?.run_at || '00:00') ? 'pending' : s?.reader === 'manual' ? 'wait_manual' : 'pending';
+        row[kind] = { status: st, cur, ref, ticks, source: s?.name || null, runAt: s?.run_at || null };
+      }
+      out.push(row);
+    }
+    return { now: now.toISOString(), lastRun: lastRatesRun ? new Date(lastRatesRun).toISOString() : null, refreshMinutes: params.liveRefreshMinutes, markets: out };
+  }
+
+  /** Tỷ giá cũ hơn khoảng tải ban đầu (từ đầu khoảng lịch sử tới trước bootFrom), cho Biểu đồ, Báo cáo, Dự báo. */
+  async history() {
+    const { params } = await this.deps.settings();
+    const { start, bootFrom } = windows(params, localDate(VN_TZ));
+    return { from: start, to: bootFrom, rates: groupRates(bootFrom > start ? await this.repo.range(start, bootFrom) : []) };
+  }
+
+  /** Quản trị › Dữ liệu lịch sử: độ phủ theo thị trường và số ngày làm việc thiếu số trong 365 ngày. */
+  async coverage(sampleAllowed: boolean) {
+    const today = localDate(VN_TZ);
+    const markets = await this.deps.markets();
+    const holidays = await this.deps.holidays();
+    const cov = await this.repo.coverage();
+    const days = await this.repo.daysSince(addDaysYmd(today, -366));
+    const have = new Set(days.map(r => r.market_id + '|' + r.kind + '|' + r.d));
+    const out = [];
+    for (const m of markets) for (const kind of kindsOf(m)) {
+      const c = cov.find(x => x.market_id === m.id && x.kind === kind);
+      let miss = 0;
+      if (c) for (let d = c.d0 > addDaysYmd(today, -365) ? c.d0 : addDaysYmd(today, -365); d < today; d = addDaysYmd(d, 1)) if (isWorkday(holidays, m.id, d) && !have.has(m.id + '|' + kind + '|' + d)) miss++;
+      out.push({ market_id: m.id, kind, d0: c?.d0 || null, d1: c?.d1 || null, n: c?.n || 0, hist: c?.hist || 0, auto: c?.auto || 0, manual: c?.manual || 0, miss365: c ? miss : null });
+    }
+    const imports = await this.repo.imports();
+    return { coverage: out, imports, sampleAllowed };
+  }
+
+  range(from: string, to: string) { return this.repo.range(from, to); }
+  series(marketId: string, kind: 'listed' | 'free' = 'listed') { return this.repo.series(marketId, kind); }
+  autoListedSince(from: string) { return this.repo.autoListedSince(from); }
+  flagsSince(from: string) { return this.repo.flagsSince(from); }
+  exists(market_id: string, kind: 'listed' | 'free', d: string) { return this.repo.exists({ market_id, kind, d }); }
+  async flagOf(market_id: string, kind: 'listed' | 'free', d: string) { return (await this.repo.current({ market_id, kind, d }))?.flag ?? null; }
+}

@@ -2,7 +2,7 @@
 // cuối tháng, cuối quý, cuối năm nay và N năm tiếp theo (theo cấu hình), đủ 4 loại giá.
 import { M, L, D, buy, sell, dstr } from './data.js';
 import { fcNow } from './fcStore.js';
-import { dmy } from './forecast.js';
+import { dmy } from '../shared/forecast/engine.js';
 import { makeXlsx, download } from './xlsx.js';
 import { CFG } from './config.js';
 

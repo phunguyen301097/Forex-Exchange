@@ -19,7 +19,7 @@ const waitFor = async (url, ms = 30000) => { const t = Date.now(); while (Date.n
 const stop = () => kids.forEach(k => k.kill());
 process.on('exit', stop);
 
-run('node', ['server/dev.js'], { API_PORT: String(API_PORT), PGLITE_DIR: 'memory', ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.pw, APP_ENV: 'e2e' });
+run('node', ['--import', 'tsx', 'server/dev.ts'], { API_PORT: String(API_PORT), PGLITE_DIR: 'memory', ADMIN_EMAIL: ADMIN.email, ADMIN_PASSWORD: ADMIN.pw, APP_ENV: 'e2e' });
 run('npx', ['vite', '--port', String(WEB_PORT), '--strictPort'], { API_PORT: String(API_PORT) });
 await waitFor(`http://localhost:${API_PORT}/api/health`);
 await waitFor(B);

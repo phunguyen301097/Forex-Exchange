@@ -4,7 +4,7 @@ import { ResponsiveContainer, ComposedChart, LineChart, Line, Bar, Area, XAxis, 
 import { fmt, pct } from '../data.js';
 import { useStore, useSer } from '../ui.jsx';
 import { dailyBars, hasDayCandle, resample, heikin, sma, ema, boll, rsi, macd } from '../ta.js';
-import { addSessions } from '../forecast.js';
+import { addSessions } from '../../shared/forecast/engine.js';
 
 const RANGE = [
   { value: 21, label: '1T' }, { value: 63, label: '3T' }, { value: 126, label: '6T' }, { value: 252, label: '1N' },
