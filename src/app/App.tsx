@@ -3,7 +3,8 @@ import { ConfigProvider, theme, Layout, Menu, Segmented, Button, Result, Flex, T
 import viVN from 'antd/locale/vi_VN';
 import { DashboardOutlined, FundOutlined, LineChartOutlined, BarChartOutlined, CalendarOutlined, RiseOutlined, BellOutlined, DiffOutlined, ApiOutlined, FileTextOutlined, ScheduleOutlined, AlertOutlined, TeamOutlined, FileSearchOutlined, DatabaseOutlined, SunOutlined, MoonOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined, ControlOutlined, ReadOutlined, LogoutOutlined, KeyOutlined } from '@ant-design/icons';
 import { Ctx, go, useStore } from '../core/ui/kit.tsx';
-import { RN, S, WD, refresh, historyReady, loadHistory, onHistory } from '../core/store/data.ts';
+import { RN, S, WD, refresh, historyReady, loadHistory, onHistory, PUBLIC_PAGES } from '../core/store/data.ts';
+import type { Me } from '../../shared/contracts/auth.ts';
 import { CFG, TODAY, dmy } from '../core/config.ts';
 import { post } from '../core/api/client.ts';
 import { resetFc } from '../features/forecast/fc-store.ts';
@@ -64,8 +65,8 @@ const ADM: PageDef[] = [
 const ALL: Record<string, PageDef> = { ...Object.fromEntries([...BIZ, ...ADM].map(r => [r.key, r])), ...HIDDEN };
 
 // đường dẫn dạng #trang hoặc #trang/tham-so, ví dụ #bieu-do/vn
-function useHash() {
-  const get = (): [string, string | null] => { const [h, p] = window.location.hash.slice(1).split('/'); return ALL[h] ? [h, p || null] : ['tong-quan', null]; };
+function useHash(guest: boolean) {
+  const get = (): [string, string | null] => { const [h, p] = window.location.hash.slice(1).split('/'); return ALL[h] ? [h, p || null] : [guest ? 'bang-dien' : 'tong-quan', null]; };
   const [h, setH] = useState(get);
   useEffect(() => { const f = () => setH(get()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   return h;
@@ -85,9 +86,12 @@ function HistGate() {
     : <Flex vertical align="center" justify="center" gap={12} style={{ minHeight: 320 }}><Spin size="large" /><Typography.Text type="secondary">Đang tải dữ liệu lịch sử…</Typography.Text></Flex>;
 }
 
-function Shell({ onLogout }: { onLogout: () => void }) {
-  const [route, param] = useHash();
-  const me = S.me!, role = me.role;
+// Người xem không đăng nhập: quyền như Người xem, không sửa được gì (máy chủ cũng chỉ mở API public/*).
+const GUEST_ME: Me = { id: 0, name: 'Khách', email: '', unit: '', role: 'viewer' };
+
+function Shell({ onLogout, onLogin, guest }: RootProps) {
+  const [route, param] = useHash(guest);
+  const me = S.me || GUEST_ME, role = me.role;
   const [dark, setDark] = useState(initDark);
   const [collapsed, setCollapsed] = useState(false);
   const [, setTick] = useState(0);
@@ -97,25 +101,28 @@ function Shell({ onLogout }: { onLogout: () => void }) {
   // lịch sử tỷ giá cũ tải xong: tính lại dự báo và vẽ lại
   useEffect(() => { const off = onHistory(() => { resetFc(); setTick(t => t + 1); }); return () => { off(); }; }, []);
   const isAdm = route.startsWith('qt-');
-  const ctx = useMemo(() => ({ role, me, dark, bump, reload, route, param, onLogout }), [role, dark, bump, reload, route, param, onLogout]);
+  const ctx = useMemo(() => ({ role, me, dark, bump, reload, route, param, onLogout, onLogin, guest }), [role, dark, bump, reload, route, param, onLogout, onLogin, guest]);
+  // trang nội bộ khi chưa đăng nhập: chuyển sang màn đăng nhập (đăng nhập xong mở đúng trang này)
+  const locked = guest && !PUBLIC_PAGES.includes(route);
+  useEffect(() => { if (locked) onLogin(); }, [locked, onLogin]);
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; }, [dark]);
   useEffect(() => { window.scrollTo(0, 0); }, [route, param]);
   return (
     <Ctx.Provider value={{ ...ctx, setDark }}>
       <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { colorPrimary: isAdm ? '#722ed1' : '#1677ff', borderRadius: 8 } }}>
-        <AntApp><Frame collapsed={collapsed} setCollapsed={setCollapsed} /></AntApp>
+        <AntApp>{locked ? null : <Frame collapsed={collapsed} setCollapsed={setCollapsed} />}</AntApp>
       </ConfigProvider>
     </Ctx.Provider>
   );
 }
 
 function Frame({ collapsed, setCollapsed }: { collapsed: boolean; setCollapsed: (v: boolean) => void }) {
-  const { role, me, dark, route, param, setDark, onLogout } = useStore();
+  const { role, me, dark, route, param, setDark, onLogout, onLogin, guest } = useStore();
   const [pwOpen, setPwOpen] = useState(false);
   const logout = async () => { try { await post('auth/logout'); } finally { window.location.hash = ''; onLogout(); } };
   const { token } = theme.useToken();
   const isAdm = route.startsWith('qt-');
-  const items = isAdm ? ADM : BIZ;
+  const items = guest ? BIZ.filter(r => PUBLIC_PAGES.includes(r.key)) : isAdm ? ADM : BIZ;
   const openAlerts = S.alerts.filter(a => a.open).length;
   const Page = ALL[route].el;
 
@@ -131,7 +138,7 @@ function Frame({ collapsed, setCollapsed }: { collapsed: boolean; setCollapsed: 
             style={{ borderRight: dark || isAdm ? 'none' : '1px solid ' + token.colorBorderSecondary, background: isAdm ? '#1d1233' : undefined }}>
             <div style={{ padding: collapsed ? '18px 8px' : '18px 20px', color: dark || isAdm ? '#fff' : token.colorText }}>
               <div style={{ fontWeight: 700, fontSize: collapsed ? 13 : 17 }}>{collapsed ? 'TG' : 'Hệ thống tỷ giá'}</div>
-              {!collapsed && <div style={{ fontSize: 12, opacity: .65 }}>{isAdm ? 'Khu Quản trị · P.KTCN' : 'Khu nghiệp vụ · P.ĐTTC'}</div>}
+              {!collapsed && <div style={{ fontSize: 12, opacity: .65 }}>{guest ? 'Tỷ giá công bố' : isAdm ? 'Khu Quản trị · P.KTCN' : 'Khu nghiệp vụ · P.ĐTTC'}</div>}
             </div>
             <Menu mode="inline" theme={dark || isAdm ? 'dark' : 'light'} selectedKeys={[ALL[route].menu || route]} items={menuItems} onClick={e => go(isMktPage(e.key) && isMktPage(route) && param ? e.key + '/' + param : e.key)}
               style={{ borderInlineEnd: 'none', background: isAdm ? '#1d1233' : undefined }} />
@@ -140,7 +147,9 @@ function Frame({ collapsed, setCollapsed }: { collapsed: boolean; setCollapsed: 
             <Layout.Header style={{ background: token.colorBgContainer, padding: '0 20px', borderBottom: '1px solid ' + token.colorBorderSecondary, position: 'sticky', top: 0, zIndex: 10, height: 'auto', lineHeight: 'normal', paddingBlock: 10 }}>
               <Flex justify="space-between" align="center" wrap gap={12}>
                 <Flex align="center" gap={12} wrap>
-                  {role === 'admin' ? (
+                  {guest ? (
+                    <Tooltip title="Đăng nhập để xem báo cáo, dự báo, kế hoạch và các phần nội bộ"><Tag icon={<LockOutlined />} variant="filled">Đang xem không đăng nhập</Tag></Tooltip>
+                  ) : role === 'admin' ? (
                     <Segmented value={isAdm ? 'adm' : 'biz'} onChange={v => go(v === 'adm' ? 'qt-tong-quan' : 'tong-quan')}
                       options={[{ value: 'biz', label: 'Nghiệp vụ', icon: <LineChartOutlined /> }, { value: 'adm', label: 'Quản trị', icon: <SettingOutlined /> }]} />
                   ) : (
@@ -153,6 +162,7 @@ function Frame({ collapsed, setCollapsed }: { collapsed: boolean; setCollapsed: 
                   <Tooltip title={dark ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối'}>
                     <Button icon={dark ? <SunOutlined /> : <MoonOutlined />} onClick={() => setDark(!dark)} />
                   </Tooltip>
+                  {guest ? <Button type="primary" icon={<UserOutlined />} onClick={() => onLogin()}>Đăng nhập</Button> : <>
                   <Dropdown trigger={['click']} menu={{ items: [{ key: 'pw', icon: <KeyOutlined />, label: 'Đổi mật khẩu' }, { key: 'out', icon: <LogoutOutlined />, label: 'Đăng xuất' }], onClick: e => (e.key === 'out' ? logout() : setPwOpen(true)) }}>
                     <Flex align="center" gap={8} style={{ cursor: 'pointer' }} role="button" aria-label="Tài khoản">
                       <Avatar style={{ background: isAdm ? '#722ed1' : '#1677ff' }} icon={<UserOutlined />} />
@@ -165,6 +175,7 @@ function Frame({ collapsed, setCollapsed }: { collapsed: boolean; setCollapsed: 
                   <Modal open={pwOpen} onCancel={() => setPwOpen(false)} footer={null} title="Đổi mật khẩu" destroyOnHidden>
                     <ChangePasswordForm onDone={() => { setPwOpen(false); }} onCancel={() => setPwOpen(false)} />
                   </Modal>
+                  </>}
                 </Flex>
               </Flex>
             </Layout.Header>
@@ -180,10 +191,11 @@ function Frame({ collapsed, setCollapsed }: { collapsed: boolean; setCollapsed: 
   );
 }
 
-export default function Root({ onLogout }: { onLogout: () => void }) {
+interface RootProps { onLogout: () => void; onLogin: () => void; guest: boolean }
+export default function Root(p: RootProps) {
   return (
     <ConfigProvider locale={viVN}>
-      <Shell onLogout={onLogout} />
+      <Shell {...p} />
     </ConfigProvider>
   );
 }

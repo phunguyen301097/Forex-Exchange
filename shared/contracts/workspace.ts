@@ -17,7 +17,8 @@ export interface RateEditRow {
 export interface ForecastRunRow { id: number; at: string; user_name: string; ms: number; scope: string; horizon: number }
 
 export interface Bootstrap {
-  me: Me;
+  /** null: đang xem không đăng nhập (giao diện dựng từ public/bootstrap) */
+  me: Me | null;
   env: string;
   serverNow: string;
   today: string;

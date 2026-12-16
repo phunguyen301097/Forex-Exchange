@@ -20,20 +20,25 @@ const iso = (rows: Row[], ...keys: string[]) => rows.map(r => { for (const k of 
 export class WorkspaceQueries {
   constructor(private readonly rm: BootstrapReadModel, private readonly deps: WorkspaceDeps) {}
 
+  /** Nến trong ngày (thị trường -> ngày -> [mở, cao, thấp, đóng]), chỉ ngày có từ hai lần đổi số. */
+  async candles(from: string): Promise<Record<string, Record<string, number[]>>> {
+    const O: Record<string, Record<string, number[]>> = {};
+    for (const t of await this.rm.dayCandles(from)) if (t.n > 1) (O[t.market_id] ||= {})[t.d] = [t.o, t.h, t.l, t.c];
+    return O;
+  }
+
   async bootstrap(user: CurrentUser, waitUntil: (p: Promise<unknown>) => void) {
     waitUntil(this.deps.tickIfStale().catch(e => console.error('[tick]', e)));
     const cat = await this.deps.catalog();
     const { params, thr } = cat;
     const today = localDate(VN_TZ);
     const { start, bootFrom } = windows(params, today);
-    const [rates, ticks, plans, meta] = await Promise.all([
+    const [rates, O, plans, meta] = await Promise.all([
       this.deps.range(bootFrom, '9999-12-31'),
-      this.rm.dayCandles(addDaysYmd(today, -400)),
+      this.candles(addDaysYmd(today, -400)),
       this.rm.plans(Number(today.slice(0, 4)) - 1),
       this.rm.meta(),
     ]);
-    const O: Record<string, Record<string, number[]>> = {};
-    for (const t of ticks) if (t.n > 1) (O[t.market_id] ||= {})[t.d] = [t.o, t.h, t.l, t.c];
     return {
       me: { id: user.id, name: user.name, email: user.email, unit: user.unit, role: user.role },
       env: process.env.APP_ENV || process.env.VERCEL_ENV || 'local',

@@ -4,6 +4,7 @@ import type { SystemParams, Thresholds, Channel } from '../../../../shared/contr
 import { HM, YMD } from '../../../kernel/time.js';
 import { bad } from '../../../kernel/http/errors.js';
 import { parse, optInt, optNum, optMatch, looseObject } from '../../../kernel/validation.js';
+import { optFlag } from '../../../../shared/contracts/schema-kit.js';
 
 const ParamsPatch = looseObject({
   sessions: z.unknown().transform((v, ctx) => {
@@ -48,6 +49,12 @@ const ParamsPatch = looseObject({
     lockMinutes: optInt(1, 1440, 'Thời gian khoá'),
     minPasswordLength: optInt(8, 64, 'Độ dài mật khẩu'),
   }),
+  publicView: looseObject({
+    enabled: optFlag.optional(),
+    showFree: optFlag.optional(),
+    perMinute: optInt(10, 1000, 'Số lần xem tối đa mỗi phút'),
+    keepDays: optInt(7, 3650, 'Số ngày giữ thống kê lượt xem'),
+  }),
 });
 
 /** Gộp phần chỉ định (bỏ khoá undefined) vào bản hiện tại. */
@@ -56,10 +63,11 @@ const over = <T extends object>(cur: T, patch: Partial<T> | undefined): T =>
 
 export function applyParamsPatch(cur: SystemParams, body: unknown): SystemParams {
   const p = parse(ParamsPatch, body) || {};
-  const { forecast, news, bot, auth, ...top } = p;
+  const { forecast, news, bot, auth, publicView, ...top } = p;
   const next: SystemParams = {
     ...over(cur, top as Partial<SystemParams>),
     forecast: over(cur.forecast, forecast), news: over(cur.news, news), bot: over(cur.bot, bot), auth: over(cur.auth, auth),
+    publicView: over(cur.publicView, publicView),
   };
   next.forecast.chartYearsDefault = Math.min(next.forecast.chartYearsDefault, next.forecast.yearsAhead);
   return next;

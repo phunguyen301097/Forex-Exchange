@@ -10,6 +10,8 @@ import type { HolidayRow, Source } from '../../../shared/contracts/catalog.ts';
 import type { Me } from '../../../shared/contracts/auth.ts';
 import type { Thresholds } from '../../../shared/contracts/settings.ts';
 import type { GroupedRates, RateTuple, RatesHistory } from '../../../shared/contracts/rates.ts';
+import type { PublicBootstrap, PublicRateTuple } from '../../../shared/contracts/public.ts';
+import type { SystemParams } from '../../../shared/contracts/settings.ts';
 
 type Num = number | null;
 /** Một phiên bản kế hoạch VTG của thị trường (giá trị theo 12 tháng). */
@@ -76,14 +78,31 @@ export const RN: Record<string, string> = { viewer: 'Người xem', cv: 'Chuyên
 export const S: Store = { me: null, env: '', alerts: [], log: [], runs: [], thr: {}, holidays: [], lastImport: null };
 export const FLAG: Record<string, string> = { auto: 'Tự động', manual: 'Thủ công', history: 'Lịch sử' };
 
-function buildSeries(rows: RateTuple[], idx: Map<string, number>) {
+// Xem không cần đăng nhập: dữ liệu đọc qua API public/* (chỉ Bảng điện, Biểu đồ), số không kèm cờ và nguồn.
+export let GUEST = false;
+/** Trang mở được khi xem không đăng nhập (đường dẫn cũ #thi-truong chuyển sang Biểu đồ). */
+export const PUBLIC_PAGES = ['bang-dien', 'bieu-do', 'thi-truong'];
+export const setGuest = (v: boolean) => { GUEST = v; };
+/** Đường dẫn API đọc tỷ giá theo chế độ đang dùng. */
+export const ratesPath = (p: 'rates/today' | 'rates/history') => (GUEST ? 'public/' + p : p);
+/** Dữ liệu ban đầu khi xem không đăng nhập: dựng thành dạng Bootstrap, các phần nội bộ để trống.
+ *  Tham số không có trong bản công khai lấy giá trị đang có ở CFG (giao diện chỉ dùng tham số Bảng điện và Biểu đồ). */
+export function guestBootstrap(p: PublicBootstrap): Bootstrap {
+  const params = { ...p.params, parallelFrom: null, forecast: { ...CFG.forecast }, news: { ...CFG.news } } as SystemParams;
+  return {
+    ...p, me: null, params, thr: { remind: CFG.freeReminder } as Thresholds, sources: [], plans: [], fcVersions: [], alerts: [], edits: [], runs: [], firstAuto: {}, lastImport: null,
+    rates: p.rates as unknown as GroupedRates, // bộ dựng chuỗi đọc được bộ số không cờ (xem buildSeries)
+  };
+}
+
+function buildSeries(rows: (RateTuple | PublicRateTuple)[], idx: Map<string, number>) {
   const n = D.length, mid: Num[] = new Array(n).fill(null), b: Num[] = new Array(n).fill(null), s: Num[] = new Array(n).fill(null), flag: (string | null)[] = new Array(n).fill(null), src: (string | null)[] = new Array(n).fill(null);
   const has: boolean[] = new Array(n).fill(false);
-  for (const [d, buy, sell, md, f, so] of rows) { const i = idx.get(d); if (i == null) continue; mid[i] = md; b[i] = buy ?? md; s[i] = sell ?? md; flag[i] = FLAG[f] || f; src[i] = so; has[i] = true; }
+  for (const [d, buy, sell, md, f, so] of rows as RateTuple[]) { const i = idx.get(d); if (i == null) continue; mid[i] = md; b[i] = buy ?? md; s[i] = sell ?? md; flag[i] = f ? FLAG[f] || f : 'Đã công bố'; src[i] = so ?? null; has[i] = true; }
   // số trước ngày đầu của khoảng xem: lấy dòng cuối trước START để nối tiếp
-  let last: RateTuple | null = null;
+  let last: RateTuple | PublicRateTuple | null = null;
   for (const r of rows) { if (r[0] < ymd(D[0])) last = r; else break; }
-  let pm: Num = last ? last[3] : null, pb: Num = last ? last[1] ?? last[3] : null, ps: Num = last ? last[2] ?? last[3] : null, psrc: string | null = last ? last[5] : null;
+  let pm: Num = last ? last[3] : null, pb: Num = last ? last[1] ?? last[3] : null, ps: Num = last ? last[2] ?? last[3] : null, psrc: string | null = last ? (last as RateTuple)[5] ?? null : null;
   return { mid, b, s, flag, src, has, fill: (id: string, alertMissing: boolean) => {
     for (let i = 0; i < n; i++) {
       if (has[i]) { pm = mid[i]; pb = b[i]; ps = s[i]; psrc = src[i]; continue; }
@@ -102,7 +121,7 @@ export const historyReady = () => !LAST_BOOT?.loaded?.hasOlder || !!HIST;
 export const onHistory = (f: () => void) => { histSubs.add(f); return () => histSubs.delete(f); };
 export function loadHistory(): Promise<void> {
   if (historyReady()) return Promise.resolve();
-  if (!histP) histP = queryClient.fetchQuery({ queryKey: qk.history, queryFn: () => get<RatesHistory>('rates/history'), staleTime: Infinity })
+  if (!histP) histP = queryClient.fetchQuery({ queryKey: qk.history, queryFn: () => get<RatesHistory>(ratesPath('rates/history')), staleTime: Infinity })
     .then(h => { HIST = h; initData(LAST_BOOT as Bootstrap); histSubs.forEach(f => f()); })
     .catch(e => { histP = null; throw e; });
   return histP;

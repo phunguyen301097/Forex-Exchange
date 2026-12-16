@@ -10,7 +10,7 @@ const Box = ({ children }: { children: React.ReactNode }) => (
   </Flex>
 );
 
-export function LoginPage({ onDone }: { onDone: () => void }) {
+export function LoginPage({ onDone, onBack }: { onDone: () => void; onBack?: () => void }) {
   const [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false);
   const submit = async (v: { email: string; password: string }) => {
     setBusy(true); setErr(null);
@@ -27,6 +27,7 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
         <Button type="primary" htmlType="submit" block loading={busy}>Đăng nhập</Button>
       </Form>
       <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: 16, marginBottom: 0 }}>Quên mật khẩu: liên hệ Quản trị P.KTCN để đặt lại.</Typography.Paragraph>
+      {onBack && <Button type="link" block onClick={onBack} style={{ marginTop: 8 }}>Xem tỷ giá không cần đăng nhập</Button>}
     </Box>
   );
 }

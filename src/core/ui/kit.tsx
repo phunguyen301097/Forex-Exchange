@@ -26,6 +26,10 @@ export interface AppCtx {
   route: string;
   param: string | null;
   onLogout: () => void;
+  /** đang xem không đăng nhập: chỉ Bảng điện và Biểu đồ, ẩn phần nội bộ (cờ nhập tay, nguồn, cảnh báo, kế hoạch, dự báo) */
+  guest: boolean;
+  /** mở màn đăng nhập (khi đang xem không đăng nhập) */
+  onLogin: () => void;
 }
 export const Ctx = createContext<AppCtx | null>(null);
 export const useStore = (): AppCtx => useContext(Ctx) as AppCtx;

@@ -16,7 +16,7 @@ Vercel ── trang tĩnh (dist/)
       └─ một hàm Node: api/index.js ─► build/server/main/http-app.js  (biên dịch từ server/**/*.ts)
                                          │  composition root: server/main/container.ts
                                          ▼
-                                    14 module nghiệp vụ ──► PostgreSQL (Neon, Singapore; mỗi nhánh dev/uat một CSDL)
+                                    15 module nghiệp vụ ──► PostgreSQL (Neon, Singapore; mỗi nhánh dev/uat một CSDL)
                                          └─ bot đọc nguồn ngoài (sources, news)
 ```
 
@@ -42,7 +42,7 @@ Chọn monolith vì gói Vercel miễn phí giới hạn số hàm và đội nh
 ```
 server/
 ├─ main/
-│  ├─ container.ts        composition root: tạo 14 module, nối cổng, danh sách route, seed
+│  ├─ container.ts        composition root: tạo 15 module, nối cổng, danh sách route, seed
 │  └─ http-app.ts         điểm vào HTTP: đo Server-Timing, migrate khi khởi động lạnh, định tuyến
 ├─ kernel/                hạ tầng dùng chung, không chứa nghiệp vụ
 │  ├─ db/                 database.ts (postgres.js hoặc PGlite), migrator.ts, readiness.ts, job-lock.ts, timing.ts, migrations/*.sql
@@ -63,6 +63,7 @@ server/
 │  ├─ scheduler/          /api/cron/tick, khoá job, dọn dữ liệu cũ
 │  ├─ monitoring/         bảng điều khiển Quản trị
 │  ├─ workspace/          bootstrap: dữ liệu đầu phiên cho giao diện
+│  ├─ public-view/        xem không cần đăng nhập: GET public/* (Bảng điện, Biểu đồ đã lọc), giới hạn lượt đọc, thống kê lượt xem
 │  └─ audit/              nhật ký thao tác, xuất Excel
 ├─ dev.ts                 chạy API trên máy cá nhân
 └─ cli.ts                 migrate, tick bằng dòng lệnh
@@ -79,7 +80,7 @@ modules/<tên>/
 └─ index.ts         createXxxModule(deps): nhận cổng của module khác, trả về route và cổng của mình
 ```
 
-Cả 14 module đều theo khuôn này; `index.ts` chỉ nối các tầng và là lối vào công khai duy nhất (module khác import `modules/<tên>/index.js`, không import sâu hơn). Sự kiện của module nằm ở `domain/events.ts`, bên nghe ở `application/listeners.ts` (hoặc `commands.ts` với audit).
+Cả 15 module đều theo khuôn này; `index.ts` chỉ nối các tầng và là lối vào công khai duy nhất (module khác import `modules/<tên>/index.js`, không import sâu hơn). Sự kiện của module nằm ở `domain/events.ts`, bên nghe ở `application/listeners.ts` (hoặc `commands.ts` với audit).
 
 ### 3.2 Dùng chung (`shared/`)
 
@@ -228,6 +229,7 @@ Bảng không có khoá ngoài: `holiday` (theo mã thị trường hoặc tất
 | news | `news_item` |
 | plans | `plan_version` |
 | forecast | `forecast_version`, `forecast_run` |
+| public-view | `public_hit` (lượt đọc theo phút, mã người xem ẩn danh đổi mỗi ngày) |
 | kernel (khoá job, scheduler dùng) | `job_lock` |
 
 ### 7.3 Nội dung bảng
@@ -289,7 +291,7 @@ Bảng không có khoá ngoài: `holiday` (theo mã thị trường hoặc tất
 
 ### ADR-07 Modular monolith, Clean/Hexagonal, CQRS nhẹ
 - **Bối cảnh:** mã cũ để SQL trong route, JavaScript thuần, hai tệp giao diện lớn; khó kiểm thử và khó giao cho nhiều người.
-- **Quyết định:** chia 14 module, tầng domain/application/infrastructure/http, TypeScript strict + zod, giao diện theo từng màn với TanStack Query. Giữ một hàm Vercel và một CSDL.
+- **Quyết định:** chia 15 module, tầng domain/application/infrastructure/http, TypeScript strict + zod, giao diện theo từng màn với TanStack Query. Giữ một hàm Vercel và một CSDL.
 - **Hệ quả:** hành vi và hiệu năng giữ nguyên (64 điểm API trả kết quả giống hệt bản cũ, 28 bước kiểm thử giao diện đạt); có kiểm thử use case riêng; tách dịch vụ sau này theo mục 6.
 - **Số đo Server-Timing** (CSDL 37.141 dòng tỷ giá, trung vị 4 lượt, đo qua bộ xử lý API thật):
 
@@ -308,7 +310,7 @@ Bảng không có khoá ngoài: `holiday` (theo mã thị trường hoặc tất
 | Lệnh | Nội dung |
 |---|---|
 | `npm run typecheck` | TypeScript strict cho backend và giao diện |
-| `npm test` | 19 kiểm thử API và 27 kiểm thử use case / module (zod, sự kiện, giao dịch, cảnh báo, nhập tay, dự báo, nguồn, lịch) trên PGlite |
+| `npm test` | 62 kiểm thử API và use case / module (zod, sự kiện, giao dịch, cảnh báo, nhập tay, dự báo, nguồn, lịch, xem không cần đăng nhập) trên PGlite |
 | `npm run test:pg` | Cùng bộ kiểm thử trên PostgreSQL thật (CI) |
 | `npm run e2e` | 28 bước giao diện bằng Playwright |
 
@@ -326,3 +328,4 @@ Bảng không có khoá ngoài: `holiday` (theo mã thị trường hoặc tất
 | Toàn vẹn | Chống CSRF bằng tiêu đề `x-requested-with`; SameSite=Lax |
 | Ghi log | Đăng nhập, sửa số, cấu hình, xuất file đều ghi `audit_log` |
 | SSRF | Bot chỉ gọi địa chỉ cố định trong mã, không nhận địa chỉ từ người dùng |
+| Xem không đăng nhập | API riêng `public/*`, mặc định tắt (Tham số › `publicView.enabled`); chỉ trả tỷ giá (ngày, mua, bán, trung bình), không cờ nhập tay, nguồn, người nhập, cảnh báo, kế hoạch, dự báo, tham số nội bộ; giới hạn số lần đọc mỗi phút theo người xem (429); không lưu IP, chỉ băm IP kèm ngày; mở trang không kích hoạt bot |

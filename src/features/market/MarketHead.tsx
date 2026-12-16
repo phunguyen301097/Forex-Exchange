@@ -26,7 +26,7 @@ export function useMarket() {
 
 // Đầu trang dùng chung cho ba trang: tên thị trường, giá mới nhất, đổi thị trường, nút sang hai trang còn lại.
 export default function MarketHead({ page, children }: { page: string; children?: React.ReactNode }) {
-  const { dark } = useStore();
+  const { dark, guest } = useStore();
   const m = useMarket();
   const P = MKT_PAGES.find(p => p.key === page) || MKT_PAGES[0];
   const b = dailyBars(m), a = b[b.length - 1], p = b[b.length - 2], ch = a && p ? a.c - p.c : null, chp = a && p ? (a.c / p.c - 1) * 100 : null;
@@ -38,8 +38,8 @@ export default function MarketHead({ page, children }: { page: string; children?
           <Flex align="center" gap={8} wrap>
             <Typography.Title level={3} style={{ margin: 0 }}>{P.label} USD/{m.cur}</Typography.Title>
             <Typography.Text type="secondary">{m.name}</Typography.Text>
-            <FlagTag f={m.flag[L]} />
-            <Tag>Nguồn {srcAt(m, L)}</Tag>
+            {!guest && <FlagTag f={m.flag[L]} />}
+            {!guest && <Tag>Nguồn {srcAt(m, L)}</Tag>}
           </Flex>
           <Flex align="baseline" gap={10} wrap style={{ marginTop: 4 }}>
             <span className="num" style={{ fontSize: 26, fontWeight: 700, color: col }}>{fmt(a?.c, m.dec)}</span>
@@ -49,7 +49,7 @@ export default function MarketHead({ page, children }: { page: string; children?
         </div>
         <Flex gap={8} wrap>
           <Select value={m.id} onChange={id => go(page + '/' + id)} options={opts()} style={{ width: 230 }} showSearch optionFilterProp="label" aria-label="Chọn thị trường" />
-          {MKT_PAGES.filter(x => x.key !== page).map(x => <Button key={x.key} icon={x.icon} onClick={() => go(x.key + '/' + m.id)}>Xem {x.label.toLowerCase()}</Button>)}
+          {!guest && MKT_PAGES.filter(x => x.key !== page).map(x => <Button key={x.key} icon={x.icon} onClick={() => go(x.key + '/' + m.id)}>Xem {x.label.toLowerCase()}</Button>)}
         </Flex>
       </Flex>
       {children}

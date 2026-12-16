@@ -1,5 +1,5 @@
 import React from 'react';
-import { Card, Row, Col, Flex, Button, Form, InputNumber, DatePicker, TimePicker, Typography, Descriptions } from 'antd';
+import { Card, Row, Col, Flex, Button, Form, InputNumber, DatePicker, TimePicker, Typography, Descriptions, Switch, Table, Alert } from 'antd';
 import { PlusOutlined, MinusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
@@ -8,7 +8,8 @@ import { AUTO_FROM_S } from '../../../core/store/data.ts';
 import { PageHead, go, useAction } from '../../../core/ui/kit.tsx';
 import { put } from '../../../core/api/client.ts';
 
-import { hmT } from '../shared.tsx';
+import { hmT, useGet, dmyS } from '../shared.tsx';
+import type { PublicViewStats } from '../../../../shared/contracts/public.ts';
 
 /* ---------------- Tham số hệ thống ---------------- */
 // Một chỗ duy nhất cho mốc thời gian, giờ chốt, chu kỳ bot và tham số dự báo. Lưu vào CSDL, có nhật ký.
@@ -100,6 +101,7 @@ export function Params() {
                 <div style={{ flex: 1, minWidth: 150 }}>{num(['auth', 'minPasswordLength'], 'Mật khẩu tối thiểu', 8, 64, 'ký tự')}</div>
               </Flex>
             </Card>
+            <PublicViewCard />
             <Card title="Tham số khác đặt ở đúng màn của nó" style={{ marginTop: 16 }}>
               <Flex vertical gap={6}>
                 <a onClick={() => go('qt-nguong')}>Ngưỡng cảnh báo, giờ nhắc nhập tay ›</a>
@@ -111,5 +113,40 @@ export function Params() {
         </Row>
       </Form>
     </>
+  );
+}
+
+/* Xem không cần đăng nhập: công tắc, giới hạn, lượt xem. Chỉ Bảng điện và Biểu đồ được mở; máy chủ lọc bỏ phần nội bộ. */
+function PublicViewCard() {
+  const on = Form.useWatch(['publicView', 'enabled']);
+  const [stats, , err] = useGet<PublicViewStats>('admin/public-view/stats?days=7');
+  const days = stats?.days || [];
+  const sum = (k: 'opens' | 'visitors' | 'limited') => days.reduce((a, d) => a + d[k], 0);
+  return (
+    <Card title="Xem không cần đăng nhập" style={{ marginTop: 16 }}>
+      <Form.Item name={['publicView', 'enabled']} label="Cho xem tỷ giá không cần đăng nhập" valuePropName="checked"
+        extra="Bật thì ai có đường dẫn cũng xem được Bảng điện và Biểu đồ. Báo cáo, dự báo, kế hoạch, cảnh báo, tin tức và Quản trị vẫn phải đăng nhập.">
+        <Switch checkedChildren="Bật" unCheckedChildren="Tắt" />
+      </Form.Item>
+      <Form.Item name={['publicView', 'showFree']} label="Hiện giá tự do cho người xem không đăng nhập" valuePropName="checked" extra="Tắt thì chỉ hiện tỷ giá niêm yết.">
+        <Switch checkedChildren="Hiện" unCheckedChildren="Ẩn" />
+      </Form.Item>
+      <Flex gap={12} wrap>
+        <div style={{ flex: 1, minWidth: 150 }}><Form.Item name={['publicView', 'perMinute']} label="Số lần đọc tối đa mỗi phút, mỗi người xem" rules={[{ required: true }]}><InputNumber min={10} max={1000} style={{ width: '100%' }} suffix="lần" /></Form.Item></div>
+        <div style={{ flex: 1, minWidth: 150 }}><Form.Item name={['publicView', 'keepDays']} label="Giữ thống kê lượt xem" rules={[{ required: true }]}><InputNumber min={7} max={3650} style={{ width: '100%' }} suffix="ngày" /></Form.Item></div>
+      </Flex>
+      {!on && <Alert type="info" showIcon title="Đang tắt: người chưa đăng nhập chỉ thấy màn đăng nhập." style={{ marginBottom: 12 }} />}
+      {err ? <Typography.Text type="secondary">Chưa đọc được thống kê lượt xem: {err}</Typography.Text> : (
+        <>
+          <Typography.Text type="secondary">7 ngày gần nhất: {sum('opens')} lượt mở trang, khoảng {sum('visitors')} người xem theo ngày{sum('limited') ? `, ${sum('limited')} lần bị chặn vì đọc quá nhanh` : ''}. Không lưu địa chỉ IP, chỉ lưu mã ẩn danh đổi mỗi ngày.</Typography.Text>
+          {days.length > 0 && <Table size="small" style={{ marginTop: 8 }} pagination={false} rowKey="d" dataSource={days} columns={[
+            { title: 'Ngày', dataIndex: 'd', render: (v: string) => dmyS(v) },
+            { title: 'Lượt mở', dataIndex: 'opens', align: 'right' as const },
+            { title: 'Người xem', dataIndex: 'visitors', align: 'right' as const },
+            { title: 'Bị chặn', dataIndex: 'limited', align: 'right' as const },
+          ]} />}
+        </>
+      )}
+    </Card>
   );
 }

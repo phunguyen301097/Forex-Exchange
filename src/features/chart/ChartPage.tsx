@@ -14,7 +14,7 @@ import MarketHead, { useMarket } from '../market/MarketHead.tsx';
 const back = (bars: Bar[], n: number) => bars[Math.max(0, bars.length - 1 - n)];
 
 export default function ChartPage() {
-  const { dark } = useStore();
+  const { dark, guest } = useStore();
   const m = useMarket();
   const bars = dailyBars(m), lastB = bars[bars.length - 1];
   if (!lastB) return <><MarketHead page="bieu-do" /><Card><Typography.Text type="secondary">Chưa có số liệu của {m.name}.</Typography.Text></Card></>;
@@ -37,7 +37,7 @@ export default function ChartPage() {
           {stat('1 tháng', pct(ret(21)), col(ret(21)))}
           {stat('Từ đầu năm', pct(ytd), col(ytd))}
           {stat('1 năm', pct(ret(252)), col(ret(252)))}
-          {m.fr && stat('Giá tự do', fdev == null ? 'Chờ nhập tay' : n(m.fr[L]) + ' (' + pct(fdev, 1) + ')')}
+          {m.fr && stat('Giá tự do', fdev == null ? (guest ? 'Chưa có' : 'Chờ nhập tay') : n(m.fr[L]) + ' (' + pct(fdev, 1) + ')')}
         </Flex>
       </MarketHead>
       <Card title="Biểu đồ kỹ thuật" extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>Số liệu {dstr(new Date(bars[0].t))} – {dstr(D[L])}</Typography.Text>}>

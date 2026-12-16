@@ -23,9 +23,10 @@ export class RateQueries {
   constructor(private readonly repo: RateRepository, private readonly deps: RateQueryDeps) {}
 
   /** Bảng điện: số hôm nay, tham chiếu (số ngày có số liền trước), các lần số đổi trong ngày, giờ chốt phiên theo giờ nước sở tại.
-   *  Hai lượt tới CSDL: danh mục (một câu), rồi MỘT câu lấy cùng lúc dữ liệu của mọi thị trường. */
-  async today(waitUntil: (p: Promise<unknown>) => void) {
-    waitUntil(this.deps.tickIfStale().catch(e => console.error('[tick]', e)));
+   *  Hai lượt tới CSDL: danh mục (một câu), rồi MỘT câu lấy cùng lúc dữ liệu của mọi thị trường.
+   *  tick = false: không chạy bù bot (lượt xem không đăng nhập không được làm bot đọc nguồn ngoài). */
+  async today(waitUntil: (p: Promise<unknown>) => void, tick = true) {
+    if (tick) waitUntil(this.deps.tickIfStale().catch(e => console.error('[tick]', e)));
     const { params, holidays, markets, sources, lastRatesRun } = await this.deps.catalog();
     const now = new Date();
     const keys: { market_id: string; kind: 'listed' | 'free'; d: string; akind: string }[] = [], rows: { m: Market; work: boolean; row: any }[] = [];

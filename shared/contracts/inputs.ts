@@ -139,6 +139,8 @@ export const RunBotInput = body({
   kind: z.unknown().transform(v => (v === 'news' ? 'news' as const : 'rates' as const)),
   sourceId: z.unknown().transform(v => (v ? String(v) : null)),
 });
+/** GET admin/public-view/stats: số ngày gần nhất (mặc định 7). */
+export const PublicViewStatsQuery = body({ days: intOr(7, 1, 90) });
 export const BotResultsQuery = body({ days: intOr(2, 1, 30), source: z.unknown().transform(v => (v ? String(v) : null)) });
 
 /* ---------- Tin tức ---------- */
