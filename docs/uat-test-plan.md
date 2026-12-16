@@ -34,7 +34,8 @@ Ghi kết quả từng ca: Đạt / Không đạt (kèm ảnh chụp, bước t�
 | C1 | Chuyên viên nhập tỷ giá cho thị trường "Chưa có số" | Lưu được; cảnh báo liên quan tự đóng; lịch sử sửa số có người, số cũ, số mới, lý do |
 | C2 | Nhập số lệch hơn 20% so với ngày trước | Hỏi xác nhận; huỷ thì không lưu |
 | C3 | Nhập giá bán thấp hơn giá mua | Bị từ chối |
-| C4 | Bot đọc lại nguồn sau khi đã nhập tay | Số nhập tay giữ nguyên |
+| C4 | Bot đọc lại nguồn sau khi đã nhập tay, nguồn chưa đổi số (hoặc giờ công bố trước lúc nhập) | Số nhập tay giữ nguyên |
+| C4b | Sau khi nhập tay, nguồn ra số mới (giờ công bố sau lúc nhập, hoặc số khác số bot đọc trước đó) | Bảng điện hiện số mới của bot; nến trong ngày khớp; Nhật ký có dòng "Bot thay số nhập tay" |
 | C5 | Đóng cảnh báo bằng tay | Chuyển sang "Đã đóng" |
 
 ## D. Kế hoạch, so sánh, dự báo (TN05–TN12)

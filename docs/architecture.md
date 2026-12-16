@@ -72,7 +72,7 @@ Một module đầy đủ có dạng:
 
 ```
 modules/<tên>/
-├─ domain/          quy tắc thuần, không I/O (vd botMayWrite: bot không ghi đè số nhập tay)
+├─ domain/          quy tắc thuần, không I/O (vd botDecision: luật số mới nhất thắng giữa bot và nhập tay)
 ├─ application/     use case: Command và Query, chỉ gọi cổng
 ├─ infrastructure/  repository (SQL), bộ đọc nguồn ngoài, mã hoá
 ├─ http/routes.ts   khai báo route, quyền, kiểm tra đầu vào bằng zod
@@ -141,9 +141,8 @@ http-app.ts ─► router: kiểm tra phiên và quyền editRates
 
 Mọi bước trong một giao dịch: lỗi ở đâu thì huỷ hết.
 
-Bot đi luồng tương tự qua `rates.commands.recordBotReading`, cũng trong một giao dịch: luật miền `botMayWrite` chỉ cho ghi khi dòng chưa có hoặc đang là số bot, nên **bot không bao giờ đè số nhập tay hay số lịch sử**. Sau đó phát `RateRecorded` (cùng giao dịch) để ghi nến, đóng cảnh báo thiếu số và xét biến động lớn.
+Bot đi luồng tương tự qua `rates.commands.recordBotReading`, cũng trong một giao dịch, theo luật miền `botDecision` (mục 8). Sau đó phát `RateRecorded` (cùng giao dịch, kèm `shown`: số có lên bảng điện không) để ghi nến, đóng cảnh báo thiếu số, xét biến động lớn và ghi nhật ký khi bot thay số nhập tay. Nến và cảnh báo biến động chỉ tính số đã lên bảng điện, nên bảng điện, biểu đồ và cảnh báo luôn cùng một số.
 
-> Đang chờ victor quyết: `recordBotReading` vẫn ghi `rate_tick` (nến trong ngày) khi dòng là số nhập tay, nên biểu đồ trong phiên có thể lệch bảng điện. Lần tái cấu trúc này giữ nguyên hành vi đó.
 
 ### 5.2 Query: bảng điện (`GET /api/rates/today`)
 
@@ -161,7 +160,7 @@ Hai lượt tới CSDL cho cả bảng. Giao diện đọc qua hook TanStack Que
 
 | Sự kiện | Bên phát | Bên nghe |
 |---|---|---|
-| `RateRecorded` | rates (bot ghi số) | rates: nến trong ngày khi số đổi; alerts: đóng "Chưa có số", mở cảnh báo biến động theo ngưỡng |
+| `RateRecorded` | rates (bot đọc được số) | rates: nến trong ngày khi số lên bảng điện và đổi; alerts: đóng "Chưa có số", mở cảnh báo biến động (chỉ số lên bảng điện); audit: khi bot thay số nhập tay |
 | `RateManuallyEdited` | manual-entry | rates: nến; alerts: đóng cảnh báo; audit |
 | `RateMissing` | sources (nhắc lần 2, bot bỏ cuộc) | alerts: mở cảnh báo thiếu số |
 | `HistoryImported`, `SampleLoaded` | rates | audit |
@@ -239,7 +238,7 @@ Bảng không có khoá ngoài: `holiday` (theo mã thị trường hoặc tất
 | `audit_log` | Nhật ký thao tác; trigger chặn UPDATE và DELETE |
 | `setting` | Tham số hệ thống (`params`) và ngưỡng (`thr`) dạng JSON |
 | `market`, `source`, `holiday` | Danh mục thị trường (múi giờ, lãi suất, lạm phát), nguồn và cấu hình bot, ngày nghỉ (lặp hằng năm hoặc theo ngày) |
-| `rate` | Tỷ giá theo ngày: thị trường, loại (niêm yết / tự do), mua, bán, trung bình, cờ `auto` / `manual` / `history` |
+| `rate` | Tỷ giá theo ngày: thị trường, loại (niêm yết / tự do), mua, bán, trung bình, cờ `auto` / `manual` / `history`; số bot đọc gần nhất (`bot_mid`, `bot_src_time`) để xét số mới |
 | `rate_tick`, `rate_edit` | Các lần cập nhật trong ngày (dựng nến, chốt phiên); lịch sử sửa số |
 | `bot_run`, `bot_result`, `job_lock` | Lượt chạy bot, kết quả từng nguồn, khoá chống chạy chồng |
 | `alert` | Cảnh báo nghiệp vụ (thiếu số, biến động lớn), duy nhất theo thị trường, loại, ngày |
@@ -250,7 +249,12 @@ Bảng không có khoá ngoài: `holiday` (theo mã thị trường hoặc tất
 ## 8. Quy tắc nghiệp vụ chính
 
 - **QT06:** ngày nguồn không công bố (cuối tuần, ngày lễ nước sở tại) lấy bằng số của ngày công bố gần nhất trước đó, gắn nhãn không niêm yết.
-- Bot không ghi đè số do chuyên viên nhập tay hay số lịch sử đã nạp.
+- Số mới nhất thắng (chốt 16/12/2026). Mỗi ngày của một thị trường có một dòng số, cờ auto (bot), manual (nhập tay) hoặc history (nạp lịch sử):
+  - chưa có số hoặc đang là số bot: bot ghi;
+  - số lịch sử: bot không bao giờ đè;
+  - số nhập tay: bot chỉ thay khi nguồn đã ra số mới sau lúc nhập. Nguồn có giờ công bố: giờ công bố sau lúc nhập (theo giờ nguồn). Nguồn không có giờ: số bot khác số bot đã đọc trước đó (bot chưa đọc lần nào thì số đầu tiên là số mới). Nhờ vậy bot không đè số chuyên viên vừa sửa bằng đúng số sai cũ;
+  - số bot không lên bảng điện vẫn được nhớ (`rate.bot_mid`, `bot_src_time`) để lần sau so; bot thay số nhập tay thì nhật ký ghi "Bot thay số nhập tay …" kèm số cũ, số mới;
+  - nhập tay khi bot chưa đọc được số thì bot vẫn thử tiếp như chưa có số; lần chạy thứ 2 trong ngày đọc lại cả dòng nhập tay.
 - Hết số lần thử của một nguồn thì mở cảnh báo "Chưa có số" cho chuyên viên; lý do kỹ thuật chỉ hiện ở khu Quản trị.
 - Nhập tay lệch quá 20% so với ngày có số liền trước phải xác nhận lần hai.
 - Đầu mỗi tháng hệ thống tự chốt một phiên bản dự báo từ dữ liệu trong CSDL.

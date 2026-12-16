@@ -85,5 +85,13 @@ export class RateQueries {
   previous(market_id: string, kind: 'listed' | 'free', d: string) { return this.repo.previous({ market_id, kind, d }); }
   flagsSince(from: string) { return this.repo.flagsSince(from); }
   exists(market_id: string, kind: 'listed' | 'free', d: string) { return this.repo.exists({ market_id, kind, d }); }
-  async flagOf(market_id: string, kind: 'listed' | 'free', d: string) { return (await this.repo.current({ market_id, kind, d }))?.flag ?? null; }
+  /** Trạng thái dòng số với lịch đọc của bot: null nếu bot chưa đọc được số cho ngày đó (kể cả khi đã có số nhập tay tạm),
+   *  'history' nếu là số lịch sử (bot không đọc), 'auto' nếu bot đã đọc được (số nhập tay sau đó vẫn có thể bị số mới thay). */
+  async botStateOf(market_id: string, kind: 'listed' | 'free', d: string): Promise<'auto' | 'history' | null> {
+    const cur = await this.repo.current({ market_id, kind, d });
+    if (!cur) return null;
+    if (cur.flag === 'history') return 'history';
+    if (cur.flag === 'manual' && cur.bot_mid == null) return null;
+    return 'auto';
+  }
 }

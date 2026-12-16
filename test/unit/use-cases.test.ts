@@ -1,7 +1,7 @@
 // Kiểm thử đơn vị cho quy tắc miền và use case, chạy với cổng giả (không cần CSDL).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { botMayWrite, deviation, windows, groupRates } from '../../server/modules/rates/domain/rate.js';
+import { botDecision, deviation, windows, groupRates } from '../../server/modules/rates/domain/rate.js';
 import { RateCommands } from '../../server/modules/rates/application/rate-commands.js';
 import { listenForTicks } from '../../server/modules/rates/application/listeners.js';
 import type { RateRepository } from '../../server/modules/rates/infrastructure/rate.repository.js';
@@ -26,11 +26,21 @@ const fakeDb = (): Database & { txs: number } => {
   return d;
 };
 
-test('quy tắc: bot chỉ ghi khi chưa có số hoặc số đang có do bot ghi', () => {
-  assert.equal(botMayWrite(null), true);
-  assert.equal(botMayWrite({ flag: 'auto' }), true);
-  assert.equal(botMayWrite({ flag: 'manual' }), false);
-  assert.equal(botMayWrite({ flag: 'history' }), false);
+test('quy tắc số mới nhất thắng: bot ghi số bot, không đè số lịch sử, thay số nhập tay khi nguồn có số mới', () => {
+  const read = (mid: number, srcTime: string | null = null, d = '2026-12-16') => ({ d, mid, srcTime });
+  const manual = (bot_mid: number | null, manualAt = { d: '2026-12-16', hm: '10:00' }) => ({ flag: 'manual' as const, mid: 25350, bot_mid, bot_src_time: null, manualAt });
+  assert.equal(botDecision(null, read(25300)), 'write');
+  assert.equal(botDecision({ flag: 'auto', mid: 25300, bot_mid: 25300, bot_src_time: null }, read(25310)), 'write');
+  assert.equal(botDecision({ flag: 'history', mid: 25300, bot_mid: null, bot_src_time: null }, read(25310)), 'keep');
+  // Nguồn không có giờ công bố: so với số bot đọc trước lúc nhập tay
+  assert.equal(botDecision(manual(25300), read(25310)), 'replaceManual', 'nguồn đã đổi số');
+  assert.equal(botDecision(manual(25300), read(25300)), 'keep', 'đúng số cũ chuyên viên vừa sửa');
+  assert.equal(botDecision(manual(null), read(25300)), 'replaceManual', 'bot chưa đọc được lần nào: số đầu tiên là số mới');
+  // Nguồn có giờ công bố: so với lúc nhập tay theo giờ nguồn
+  assert.equal(botDecision(manual(25300), read(25300, '10:45')), 'replaceManual', 'công bố sau lúc nhập, dù trùng số');
+  assert.equal(botDecision(manual(null), read(25310, '08:30')), 'keep', 'công bố trước lúc nhập');
+  assert.equal(botDecision(manual(25300, { d: '2026-12-17', hm: '08:00' }), read(25310, '16:00', '2026-12-16')), 'keep', 'nhập bù ngày hôm sau');
+  assert.equal(botDecision(manual(25300), read(25310, 'không rõ')), 'replaceManual', 'giờ không đúng dạng thì so số');
 });
 
 test('quy tắc: độ lệch, khoảng dữ liệu tải ban đầu, gom số theo thị trường', () => {
@@ -42,41 +52,83 @@ test('quy tắc: độ lệch, khoảng dữ liệu tải ban đầu, gom số t
   assert.deepEqual(g.vn.free, []);
 });
 
-/** Kho số giả trong bộ nhớ, đủ cho RateCommands.recordBotReading. */
-function fakeRates(initialFlag: 'auto' | 'manual' | null) {
-  const store = { row: initialFlag ? { flag: initialFlag, buy: 10, sell: 12, mid: 11 } : null as any, ticks: [] as number[], upserts: 0 };
+/** Kho số giả trong bộ nhớ, đủ cho RateCommands.recordBotReading (giữ đúng điều kiện where của upsertAuto). */
+type FakeRow = { flag: string; buy: number; sell: number; mid: number; bot_mid: number | null; bot_src_time: string | null; stamp: string; at_ms: number };
+function fakeRates(initial: Partial<FakeRow> & { flag: string } | null) {
+  let seq = 0;
+  const stamp = () => `t${++seq}`;
+  const store = { row: initial ? { buy: 10, sell: 12, mid: 11, bot_mid: null, bot_src_time: null, stamp: stamp(), at_ms: Date.parse('2026-12-16T03:00:00Z'), ...initial } as FakeRow : null, ticks: [] as number[], upserts: 0 };
   const repo = {
-    current: async () => store.row,
-    upsertAuto: async (_k: unknown, q: { buy: number; sell: number; mid: number }) => { store.upserts++; store.row = { flag: 'auto', ...q }; },
+    current: async () => (store.row ? { ...store.row } : null),
+    upsertAuto: async (_k: unknown, q: { buy: number; sell: number; mid: number }, _s: string, srcTime: string | null, _ex: unknown, replaceManualAt: string | null) => {
+      const r = store.row;
+      if (r && !(r.flag === 'auto' || (r.flag === 'manual' && r.stamp === replaceManualAt))) return false;
+      store.upserts++; store.row = { flag: 'auto', ...q, bot_mid: q.mid, bot_src_time: srcTime, stamp: stamp(), at_ms: Date.now() }; return true;
+    },
+    noteBotReading: async (_k: unknown, q: { mid: number }, srcTime: string | null) => { if (store.row?.flag === 'manual') Object.assign(store.row, { bot_mid: q.mid, bot_src_time: srcTime }); },
+    upsertManual: async (_ex: unknown, _k: unknown, q: { buy: number; sell: number; mid: number }) => { store.row = { ...(store.row || { bot_mid: null, bot_src_time: null }), flag: 'manual', ...q, stamp: stamp(), at_ms: Date.parse('2026-12-16T03:00:00Z') } as FakeRow; },
     lastTickMid: async () => (store.ticks.length ? { mid: store.ticks.at(-1)! } : null),
     insertTick: async (_k: unknown, q: { mid: number }) => { store.ticks.push(q.mid); },
     previous: async () => ({ mid: 100, d: '2026-12-14' }),
   } as unknown as RateRepository;
   return { store, repo };
 }
+const vnSrc = { market_id: 'vn', kind: 'listed' as const, tz: 'Asia/Ho_Chi_Minh', name: 'Vietcombank', market_name: 'Việt Nam' };
 
-test('use case ghi số bot: số nhập tay giữ nguyên, sự kiện RateRecorded vẫn phát trong giao dịch', async () => {
-  const { store, repo } = fakeRates('manual');
+test('use case ghi số bot: số nhập tay giữ nguyên khi nguồn chưa có số mới; vẫn nhớ số bot đọc; RateRecorded phát trong giao dịch', async () => {
+  const { store, repo } = fakeRates({ flag: 'manual', bot_mid: 131 });
   const events = new EventBus<RateEvent>();
   const seen: string[] = [];
-  events.on('RateRecorded', async e => { seen.push(`${e.key.market_id}:${e.quote.mid}:${e.prev?.mid}`); });
+  events.on('RateRecorded', async e => { seen.push(`${e.key.market_id}:${e.quote.mid}:${e.prev?.mid}:${e.shown}:${!!e.audit}`); });
   const db = fakeDb();
   const d = await new RateCommands(repo, events, db).recordBotReading(
     { market_id: 'ht', kind: 'listed', tz: 'America/Port-au-Prince', name: 'Unibank', market_name: 'Haiti' },
     { buy: 130, sell: 132, srcDate: '2026-12-15' });
   assert.equal(d, '2026-12-15');
   assert.equal(store.upserts, 0);
-  assert.equal(store.row.flag, 'manual');
-  assert.deepEqual(seen, ['ht:131:100']);
+  assert.equal(store.row!.flag, 'manual');
+  assert.deepEqual(seen, ['ht:131:100:false:false']);
   assert.equal(db.txs, 1);
+});
+
+test('kịch bản tự động → nhập tay → tự động cùng ngày: số mới của nguồn thay số nhập tay; nến và nhật ký khớp bảng điện', async () => {
+  const { store, repo } = fakeRates(null);
+  const bus = new EventBus<RateEvent>();
+  listenForTicks(bus, repo);
+  const audits: string[] = [];
+  bus.on('RateRecorded', async e => { if (e.audit) audits.push(e.audit.action); });
+  const cmd = new RateCommands(repo, bus, fakeDb());
+  await cmd.recordBotReading(vnSrc, { buy: 25290, sell: 25310, srcDate: '2026-12-16' });              // 9:00 bot 25.300
+  await repo.upsertManual(noDb, { market_id: 'vn', kind: 'listed', d: '2026-12-16' }, { buy: 25340, sell: 25360, mid: 25350 }, 1);
+  await repo.insertTick({ market_id: 'vn', kind: 'listed', d: '2026-12-16' }, { buy: 25340, sell: 25360, mid: 25350 });  // 10:00 nhập tay (module nhập tay ghi nến)
+  await cmd.recordBotReading(vnSrc, { buy: 25290, sell: 25310, srcDate: '2026-12-16' });              // bot đọc lại đúng số cũ: giữ số nhập tay
+  assert.equal(store.row!.flag, 'manual');
+  assert.equal(store.row!.mid, 25350);
+  await cmd.recordBotReading(vnSrc, { buy: 25300, sell: 25320, srcDate: '2026-12-16' });              // 11:00 nguồn ra 25.310: thay
+  assert.equal(store.row!.flag, 'auto');
+  assert.equal(store.row!.mid, 25310);
+  assert.deepEqual(store.ticks, [25300, 25350, 25310]);
+  assert.equal(audits.length, 1);
+  assert.match(audits[0], /Bot thay số nhập tay tỷ giá niêm yết Việt Nam ngày 16\/12\/2026/);
+});
+
+test('ghi số bot: chuyên viên nhập lại đúng lúc bot đang ghi thì số nhập tay mới thắng (điều kiện where)', async () => {
+  const { store, repo } = fakeRates({ flag: 'manual', bot_mid: 1 });
+  const realCurrent = repo.current.bind(repo);
+  (repo as any).current = async (...a: unknown[]) => { const r = await (realCurrent as any)(...a); store.row!.stamp = 'người vừa nhập lại'; return r; };
+  const bus = new EventBus<RateEvent>();
+  let shown: boolean | null = null;
+  bus.on('RateRecorded', async e => { shown = e.shown; });
+  await new RateCommands(repo, bus, fakeDb()).recordBotReading(vnSrc, { buy: 5, sell: 7, srcDate: '2026-12-16' });
+  assert.equal(store.row!.flag, 'manual');
+  assert.equal(shown, false);
 });
 
 test('use case ghi số bot: bộ nghe lỗi thì cả giao dịch lỗi (không có số lưu mà cảnh báo chưa cập nhật)', async () => {
   const { repo } = fakeRates(null);
   const events = new EventBus<RateEvent>();
   events.on('RateRecorded', async () => { throw new Error('cảnh báo lỗi'); });
-  const src = { market_id: 'vn', kind: 'listed' as const, tz: 'Asia/Ho_Chi_Minh', name: 'Vietcombank', market_name: 'Việt Nam' };
-  await assert.rejects(new RateCommands(repo, events, fakeDb()).recordBotReading(src, { buy: 1, sell: 1 }), /cảnh báo lỗi/);
+  await assert.rejects(new RateCommands(repo, events, fakeDb()).recordBotReading(vnSrc, { buy: 1, sell: 1 }), /cảnh báo lỗi/);
 });
 
 test('use case ghi số bot: chưa có số thì ghi; nến trong ngày (nghe RateRecorded) chỉ thêm khi số đổi', async () => {
@@ -84,12 +136,11 @@ test('use case ghi số bot: chưa có số thì ghi; nến trong ngày (nghe Ra
   const bus = new EventBus<RateEvent>();
   listenForTicks(bus, repo);
   const cmd = new RateCommands(repo, bus, fakeDb());
-  const src = { market_id: 'vn', kind: 'listed' as const, tz: 'Asia/Ho_Chi_Minh', name: 'Vietcombank', market_name: 'Việt Nam' };
-  await cmd.recordBotReading(src, { buy: 100, sell: 102 });
-  await cmd.recordBotReading(src, { buy: 100, sell: 102 });
-  await cmd.recordBotReading(src, { buy: 101, sell: 103 });
-  assert.equal(store.row.flag, 'auto');
-  assert.equal(store.row.mid, 102);
+  await cmd.recordBotReading(vnSrc, { buy: 100, sell: 102 });
+  await cmd.recordBotReading(vnSrc, { buy: 100, sell: 102 });
+  await cmd.recordBotReading(vnSrc, { buy: 101, sell: 103 });
+  assert.equal(store.row!.flag, 'auto');
+  assert.equal(store.row!.mid, 102);
   assert.deepEqual(store.ticks, [101, 102]);
 });
 

@@ -11,18 +11,31 @@ export class RateRepository {
   constructor(private readonly db: Executor) {}
 
   current(k: RateKey, ex: Executor = this.db) {
-    return one<{ flag: RateFlag; buy: number; sell: number; mid: number }>(ex, `select flag, buy, sell, mid from rate where market_id = $1 and kind = $2 and d = $3`, [k.market_id, k.kind, k.d]);
+    // stamp: updated_at tính bằng micro giây, dạng chữ, để so khớp đúng khi ghi (Date của JS chỉ tới mili giây,
+    // và postgres.js tự đổi tham số kiểu timestamptz thành Date nên không so bằng timestamptz được)
+    return one<{ flag: RateFlag; buy: number; sell: number; mid: number; bot_mid: number | null; bot_src_time: string | null; stamp: string; at_ms: number }>(ex,
+      `select flag, buy, sell, mid, bot_mid, bot_src_time, (extract(epoch from updated_at) * 1000000)::bigint::text as stamp, (extract(epoch from updated_at) * 1000)::float8 as at_ms
+       from rate where market_id = $1 and kind = $2 and d = $3`, [k.market_id, k.kind, k.d]);
   }
   async exists(k: RateKey) { return !!(await one(this.db, `select 1 as x from rate where market_id = $1 and kind = $2 and d = $3`, [k.market_id, k.kind, k.d])); }
   previous(k: RateKey, ex: Executor = this.db) {
     return one<{ mid: number; d: string }>(ex, `select mid, d::text as d from rate where market_id = $1 and kind = $2 and d < $3 order by d desc limit 1`, [k.market_id, k.kind, k.d]);
   }
 
-  /** Ghi số bot. Điều kiện "where rate.flag = 'auto'" giữ quy tắc người nhập thắng ngay cả khi hai bên ghi cùng lúc. */
-  async upsertAuto(k: RateKey, q: Quote, source: string, srcTime: string | null, ex: Executor = this.db) {
-    await ex.query(`insert into rate(market_id, kind, d, buy, sell, mid, flag, source, src_time, updated_at) values ($1,$2,$3,$4,$5,$6,'auto',$7,$8, now())
-      on conflict (market_id, kind, d) do update set buy = excluded.buy, sell = excluded.sell, mid = excluded.mid, source = excluded.source, src_time = excluded.src_time, updated_at = now()
-      where rate.flag = 'auto'`, [k.market_id, k.kind, k.d, q.buy, q.sell, q.mid, source, srcTime]);
+  /** Ghi số bot. Điều kiện where giữ an toàn khi bot và chuyên viên ghi cùng lúc: chỉ đè dòng số bot,
+   *  hoặc đúng dòng nhập tay đã xét (replaceManualAt = stamp lúc đọc); chuyên viên vừa nhập lại thì thôi.
+   *  Trả về true nếu số đã lên bảng điện. */
+  async upsertAuto(k: RateKey, q: Quote, source: string, srcTime: string | null, ex: Executor = this.db, replaceManualAt: string | null = null) {
+    const r = await ex.query(`insert into rate(market_id, kind, d, buy, sell, mid, flag, source, src_time, bot_mid, bot_src_time, updated_at) values ($1,$2,$3,$4,$5,$6,'auto',$7,$8,$6,$8, now())
+      on conflict (market_id, kind, d) do update set buy = excluded.buy, sell = excluded.sell, mid = excluded.mid, flag = 'auto', source = excluded.source, src_time = excluded.src_time,
+        bot_mid = excluded.bot_mid, bot_src_time = excluded.bot_src_time, updated_by = null, updated_at = now()
+      where rate.flag = 'auto' or (rate.flag = 'manual' and (extract(epoch from rate.updated_at) * 1000000)::bigint::text = $9::text)
+      returning 1 as x`, [k.market_id, k.kind, k.d, q.buy, q.sell, q.mid, source, srcTime, replaceManualAt]);
+    return r.length > 0;
+  }
+  /** Số bot không lên bảng điện (dòng nhập tay chưa có số mới): vẫn nhớ số bot đọc để lần sau so. */
+  async noteBotReading(k: RateKey, q: Quote, srcTime: string | null, ex: Executor = this.db) {
+    await ex.query(`update rate set bot_mid = $4, bot_src_time = $5 where market_id = $1 and kind = $2 and d = $3 and flag = 'manual'`, [k.market_id, k.kind, k.d, q.mid, srcTime]);
   }
   async upsertManual(ex: Executor, k: RateKey, q: Quote, userId: number) {
     await ex.query(`insert into rate(market_id, kind, d, buy, sell, mid, flag, source, updated_by, updated_at) values ($1,$2,$3,$4,$5,$6,'manual','Nhập tay',$7, now())

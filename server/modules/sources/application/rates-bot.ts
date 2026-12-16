@@ -19,6 +19,7 @@ export interface RatesBotDeps {
   settings(): Promise<Settings>;
   holidays(): Promise<HolidayRow[]>;
   hasRate(market_id: string, kind: RateKind, d: string): Promise<boolean>;
+  /** null: bot chưa đọc được số ngày đó (kể cả có số nhập tay tạm); 'auto': đã đọc được; 'history': số lịch sử, không đọc. */
   currentFlag(market_id: string, kind: RateKind, d: string): Promise<string | null>;
   record(src: ReadingSource, r: BotReading): Promise<string>;
   /** Phát RateMissing (module cảnh báo nghe để mở cảnh báo thiếu số). */
@@ -56,8 +57,9 @@ export class RatesBot {
         const have = await this.deps.currentFlag(s.market_id, s.kind, dl);
         const keepReading = (s.intra || s.kind === 'free') && hm <= (s.kind === 'free' ? hmToMin(params.p2pSnapshot) : lastSession + params.bot.lastSessionGraceMinutes);
         const lastTry = have === 'auto' || !have ? await this.repo.minutesSinceLastTry(s.id) : null;
-        // Lần chạy thứ 2 trong ngày (run_at2): đọc lại một lần số bot đã có, để lấy số cập nhật sau giờ công bố đầu.
-        // Số nhập tay hay số lịch sử thì không đọc lại (người nhập quyết định).
+        // Lần chạy thứ 2 trong ngày (run_at2): đọc lại một lần, để lấy số cập nhật sau giờ công bố đầu. Áp dụng cả khi
+        // chuyên viên đã nhập tay (số mới của nguồn sẽ thay, xem rates/domain botDecision). Số lịch sử thì không đọc.
+        // Nhập tay khi bot chưa đọc được (have = null) thì bot vẫn thử tiếp như chưa có số.
         if (have && (have !== 'auto' || !keepReading) && !secondRunDue(s.run_at2, hm, lastTry?.mins ?? null, have)) continue;
         if (lastTry && lastTry.mins < s.gap - 0.5) continue;
       }

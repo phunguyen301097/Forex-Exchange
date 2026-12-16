@@ -21,7 +21,7 @@ export function RateBotResults() {
   return (
     <>
       <Flex justify="space-between" align="center" wrap gap={8} style={{ marginBottom: 12 }}>
-        <Typography.Text type="secondary">Bot chạy theo lịch, xưng tên rõ ràng, làm theo robots.txt và không vượt lớp chặn. Số đọc được lưu vào cơ sở dữ liệu; số đã nhập tay không bị ghi đè.</Typography.Text>
+        <Typography.Text type="secondary">Bot chạy theo lịch, xưng tên rõ ràng, làm theo robots.txt và không vượt lớp chặn. Số đọc được lưu vào cơ sở dữ liệu. Số nhập tay chỉ được thay khi nguồn ra số mới sau lúc nhập; số lịch sử không bị ghi đè.</Typography.Text>
         <Flex gap={8}><Button icon={<ReloadOutlined />} onClick={reload}>Làm mới</Button><Button type="primary" icon={<PlayCircleOutlined />} loading={busy} onClick={runAll}>Chạy ngay tất cả</Button></Flex>
       </Flex>
       <ErrBox err={err} />

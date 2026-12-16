@@ -2,7 +2,8 @@
 import type { AuditEntry } from '../../../kernel/audit.js';
 import type { Quote, RateKey } from './rate.js';
 
-/** Bot vừa đọc được số của một nguồn (đã lưu nếu được phép). Nghe: nến trong ngày (rates), cảnh báo (alerts). */
+/** Bot vừa đọc được số của một nguồn. shown: số đã lên bảng điện (false: dòng số lịch sử, hoặc số nhập tay chưa có số mới).
+ *  Nghe: nến trong ngày (rates), cảnh báo (alerts); có audit khi bot thay số nhập tay. */
 export interface RateRecorded {
   type: 'RateRecorded';
   key: RateKey;
@@ -10,6 +11,8 @@ export interface RateRecorded {
   marketName: string;
   sourceName: string;
   prev: { mid: number; d: string } | null;
+  shown: boolean;
+  audit?: AuditEntry;
 }
 /** Chuyên viên vừa nhập tay hoặc sửa số (module nhập tay phát). Nghe: nến trong ngày, cảnh báo, nhật ký. */
 export interface RateManuallyEdited {

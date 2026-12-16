@@ -119,10 +119,12 @@ test('cảnh báo: nghe RateRecorded, RateManuallyEdited, RateMissing; đọc ng
   const bus = new EventBus<any>();
   listenForAlerts(bus, repo, async x => { assert.equal(x, ex); return { ...DEFAULT_THR, day: 1 }; });
   const key = { market_id: 'vn', kind: 'listed', d: '2026-12-15' };
-  await bus.publish({ type: 'RateRecorded', key, quote: { buy: 1, sell: 1, mid: 110 }, prev: { mid: 100, d: '2026-12-14' }, marketName: 'VN', sourceName: 'VCB' }, ex);
+  await bus.publish({ type: 'RateRecorded', key, quote: { buy: 1, sell: 1, mid: 110 }, prev: { mid: 100, d: '2026-12-14' }, marketName: 'VN', sourceName: 'VCB', shown: true }, ex);
+  // Số bot không lên bảng điện (dòng nhập tay chưa có số mới): không xét biến động
+  await bus.publish({ type: 'RateRecorded', key, quote: { buy: 1, sell: 1, mid: 150 }, prev: { mid: 100, d: '2026-12-14' }, marketName: 'VN', sourceName: 'VCB', shown: false }, ex);
   await bus.publish({ type: 'RateManuallyEdited', key: { ...key, kind: 'free' }, quote: { buy: 1, sell: 1, mid: 1 }, old: null, userId: 7, audit: { actor: null, type: 'Sửa số liệu', action: 'x' } }, ex);
   await bus.publish(botGaveUp({ market_id: 'do', kind: 'listed', market_name: 'CH Dominica', name: 'BCRD' }, '2026-12-15', 3), ex);
-  assert.deepEqual(calls, ['close:missing,free_missing:Bot đã lấy được số', 'open:jump', 'close:free_missing:Đã nhập tay', 'open:missing']);
+  assert.deepEqual(calls, ['close:missing,free_missing:Bot đã lấy được số', 'open:jump', 'close:missing,free_missing:Bot đã lấy được số', 'close:free_missing:Đã nhập tay', 'open:missing']);
 });
 
 /* ---------- Nhập tay ---------- */

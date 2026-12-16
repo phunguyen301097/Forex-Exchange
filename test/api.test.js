@@ -125,7 +125,19 @@ test('bot tỷ giá: lưu số đọc được, lỗi đủ số lần thử th�
   assert.equal(r1.ok, 1);
   const tzd = (await q(`select (now() at time zone 'Africa/Dar_es_Salaam')::date::text as d`))[0].d;
   assert.equal((await q(`select flag from rate where market_id = 'tz' and kind = 'listed' and d = $1`, [tzd]))[0].flag, 'auto');
-  // Tanzania có số nhập tay thì bot không ghi đè
+  // Tanzania có số nhập tay: bot chỉ thay khi nguồn có số mới sau lúc nhập (số mới nhất thắng)
+  const tzRow = () => q(`select flag, mid::float8 as mid, bot_mid::float8 as bot_mid from rate where market_id = 'tz' and kind = 'listed' and d = $1`, [tzd]).then(r => r[0]);
+  await q(`update rate set buy = 2470, sell = 2530, mid = 2500, flag = 'manual', source = 'Nhập tay', updated_at = now() where market_id = 'tz' and kind = 'listed' and d = $1`, [tzd]);
+  await runRates({ sourceIds: ['tz'], force: true, read: async () => ({ status: 'ok', buy: 2450, sell: 2500, srcTime: '00:00', url: 'x', ms: 3 }) });
+  assert.deepEqual(await tzRow(), { flag: 'manual', mid: 2500, bot_mid: 2475 }, 'nguồn công bố trước lúc nhập: giữ số nhập tay, nhớ số bot');
+  await runRates({ sourceIds: ['tz'], force: true, read: async () => ({ status: 'ok', buy: 2450, sell: 2500, url: 'x', ms: 3 }) });
+  assert.equal((await tzRow()).flag, 'manual', 'bot đọc lại đúng số cũ: giữ số nhập tay');
+  const ticks0 = (await q(`select count(*)::int as n from rate_tick where market_id = 'tz' and d = $1`, [tzd]))[0].n;
+  await runRates({ sourceIds: ['tz'], force: true, read: async () => ({ status: 'ok', buy: 2460, sell: 2510, url: 'x', ms: 3 }) });
+  assert.deepEqual(await tzRow(), { flag: 'auto', mid: 2485, bot_mid: 2485 }, 'nguồn ra số mới: thay số nhập tay');
+  assert.equal((await q(`select count(*)::int as n from rate_tick where market_id = 'tz' and d = $1`, [tzd]))[0].n, ticks0 + 1, 'nến trong ngày theo số lên bảng điện');
+  const au = await call('GET', 'admin/audit?type=' + encodeURIComponent('Sửa số liệu'), { cookie: admin });
+  assert.ok(au.body.rows.some(x => x.action.startsWith('Bot thay số nhập tay') && x.action.includes('Tanzania')), 'nhật ký ghi bot thay số nhập tay');
   // Dominica: lỗi 2 lần → cảnh báo "Chưa có tỷ giá"
   const dod = (await q(`select (now() at time zone 'America/Santo_Domingo')::date::text as d`))[0].d;
   await q(`delete from rate where market_id = 'do' and d = $1`, [dod]);

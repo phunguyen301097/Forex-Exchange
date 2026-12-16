@@ -61,7 +61,7 @@ export function createContainer() {
   const sources = createSourcesModule({
     db, events, settings: getSettings, holidays: catalog.holidays,
     hasRate: (m, kind, d) => rates.queries.exists(m, kind, d),
-    currentFlag: (m, kind, d) => rates.queries.flagOf(m, kind, d),
+    currentFlag: (m, kind, d) => rates.queries.botStateOf(m, kind, d),
     record: (src, r) => rates.commands.recordBotReading(src, r),
   });
   const manualEntry = createManualEntryModule({

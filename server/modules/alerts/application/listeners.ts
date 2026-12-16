@@ -9,10 +9,10 @@ import { jumpAlert, missingKind } from '../domain/alert.js';
 import type { AlertRepository } from '../infrastructure/alert.repository.js';
 
 export function listenForAlerts(bus: EventSubscriber<RateEvent | RateMissing>, repo: AlertRepository, thresholds: (ex: Executor) => Promise<Thresholds>) {
-  // Bot đã lấy được số: đóng cảnh báo thiếu số; biến động lớn so với ngày có số liền trước thì mở cảnh báo.
+  // Bot đã lấy được số: đóng cảnh báo thiếu số; số lên bảng điện mà biến động lớn so với ngày có số liền trước thì mở cảnh báo.
   bus.on('RateRecorded', async (e, ex) => {
     await repo.closeFor(e.key.market_id, ['missing', 'free_missing'], e.key.d, 'Bot đã lấy được số', null, ex);
-    if (!e.prev || !(e.prev.mid > 0)) return;
+    if (!e.shown || !e.prev || !(e.prev.mid > 0)) return;
     const a = jumpAlert(e, (await thresholds(ex)).day);
     if (a) await repo.open(a, ex);
   });
