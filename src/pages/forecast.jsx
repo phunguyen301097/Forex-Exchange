@@ -3,7 +3,7 @@ import { Card, Row, Col, Flex, Tag, Typography, Segmented, Checkbox, Statistic, 
 import { PlayCircleOutlined, DownloadOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, ComposedChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ReferenceLine } from 'recharts';
 import { M, L, D, fmt, pct, S, ME, isWk } from '../data.js';
-import { useStore, useSer, EditBtn, logAct, go, RTable, useChartH } from '../ui.jsx';
+import { useStore, useSer, EditBtn, logAct, go, RTable, useChartH, useMobile } from '../ui.jsx';
 import { useForecast } from '../fcStore.js';
 import { MODELS, US } from '../forecast.js';
 import { downloadForecast, halfSpread, ASSUME_BS, ASSUME_FREE } from '../fcExport.js';
@@ -16,7 +16,7 @@ const MC = { light: { rw: '#666666', drift: '#f47230', holt: '#00b894', ar1: '#a
 // Nội dung trang Dự báo (#du-bao/<mã>). Thị trường lấy từ đường dẫn.
 // Mặc định hiện gọn: giá trung bình và giá tự do, giữ dải tin cậy 80%/95%. Bật "Chi tiết mô hình" để xem từng mô hình và kiểm định ngược.
 export function ForecastTab({ m }) {
-  const fcH = useChartH(380);
+  const fcH = useChartH(380), mobile = useMobile();
   const { role, dark, bump } = useStore();
   const { message } = AntApp.useApp();
   const c = useSer(), mc = MC[dark ? 'dark' : 'light'];
@@ -70,12 +70,12 @@ export function ForecastTab({ m }) {
         description={<span>{ASSUME_BS}{m.fr ? ' ' + ASSUME_FREE : ''}</span>} />
       <Card style={{ marginBottom: 16 }}>
         <Flex gap={12} wrap align="center">
-          <Flex align="center" gap={6}><Typography.Text type="secondary">Mốc</Typography.Text>
+          <Flex vertical={mobile} align={mobile ? 'stretch' : 'center'} gap={6}><Typography.Text type="secondary">Mốc</Typography.Text>
             <Segmented value={picks.some(z => z.k === hk) ? hk : null} onChange={setHk} options={picks.map(z => ({ value: z.k, label: <Tooltip title={z.label}><div style={{ lineHeight: 1.25, padding: '3px 0' }}>{z.short}<div style={{ fontSize: 11, opacity: .6 }}>{z.date}</div></div></Tooltip> }))} /></Flex>
-          <Flex align="center" gap={6}><Typography.Text type="secondary">Biểu đồ đến</Typography.Text>
+          <Flex vertical={mobile} align={mobile ? 'stretch' : 'center'} gap={6}><Typography.Text type="secondary">Biểu đồ đến</Typography.Text>
             <Segmented value={to} onChange={setTo} options={years.map(z => ({ value: z.k, label: <Tooltip title={z.date}><div style={{ lineHeight: 1.25, padding: '3px 0' }}>{z.short.replace('Cuối ', '').replace(/^./, ch => ch.toUpperCase())}<div style={{ fontSize: 11, opacity: .6 }}>{new Date(z.t).getFullYear()}</div></div></Tooltip> }))} /></Flex>
           <Flex align="center" gap={6}><Switch checked={detail} onChange={setDetail} aria-label="Chi tiết mô hình" /><Typography.Text>Chi tiết mô hình</Typography.Text></Flex>
-          <div style={{ flex: 1 }} />
+          {!mobile && <div style={{ flex: 1 }} />}
           <Tooltip title={`Mỗi thị trường một sheet: từng ngày còn lại trong tháng, cuối các tháng, cuối các quý, cuối năm nay và ${CFG.forecast.yearsAhead} năm tiếp theo; đủ giá mua, bán, trung bình, tự do`}>
             <Button icon={<DownloadOutlined />} onClick={doExcel} disabled={!f}>Tải Excel</Button>
           </Tooltip>

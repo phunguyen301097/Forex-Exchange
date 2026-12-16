@@ -77,14 +77,14 @@ export function Overview() {
       <PageHead title="Tổng quan" tn="TN07 · TN09" desc={`Tóm tắt tỷ giá USD ngày ${dstr(D[L])} của 9 thị trường. Bấm vào một mục để mở trang chi tiết.`}
         extra={[<Button key="b" type="primary" onClick={() => go('bang-dien')}>Mở bảng điện</Button>]} />
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={12} lg={6}><Card hoverable onClick={() => go('bang-dien')} style={{ height: '100%' }}><Statistic title="Thị trường đã có số hôm nay" value={got} suffix="/ 9" /></Card></Col>
-        <Col xs={12} lg={6}><Card style={{ height: '100%' }}>
+        <Col xs={24} sm={12} lg={6}><Card hoverable onClick={() => go('bang-dien')} style={{ height: '100%' }}><Statistic title="Thị trường đã có số hôm nay" value={got} suffix="/ 9" /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card style={{ height: '100%' }}>
           <Statistic title={<Tooltip title="Giả định D6: chỉ tính chiều tăng của giá niêm yết trung bình, chờ P.ĐTTC xác nhận">Tăng mạnh nhất · {top.m.name}</Tooltip>} value={signedPct(top[up])} styles={{ content: { color: chCol(top[up]) } }} />
           <Segmented size="small" style={{ marginTop: 8 }} value={up} onChange={setUp} options={CHG} />
         </Card></Col>
-        <Col xs={12} lg={6}><Card hoverable onClick={() => go('so-sanh')} style={{ height: '100%' }}><Statistic title={<Tooltip title={`Tỷ giá trung bình mới nhất so với tỷ giá kế hoạch VTG cuối ${monthLabel(MO).toLowerCase()}`}>Lệch kế hoạch lớn nhất · {maxDev.m.name}</Tooltip>} value={signedPct(maxDev.dev)} />
+        <Col xs={24} sm={12} lg={6}><Card hoverable onClick={() => go('so-sanh')} style={{ height: '100%' }}><Statistic title={<Tooltip title={`Tỷ giá trung bình mới nhất so với tỷ giá kế hoạch VTG cuối ${monthLabel(MO).toLowerCase()}`}>Lệch kế hoạch lớn nhất · {maxDev.m.name}</Tooltip>} value={signedPct(maxDev.dev)} />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>So kế hoạch cuối {monthLabel(MO).toLowerCase()}</Typography.Text></Card></Col>
-        <Col xs={12} lg={6}><Card hoverable onClick={() => go('tin-tuc')} style={{ height: '100%' }}><Statistic title="Tin tức 24 giờ qua" value={newsSample ? SAMPLE.length : news24} suffix="tin" />
+        <Col xs={24} sm={12} lg={6}><Card hoverable onClick={() => go('tin-tuc')} style={{ height: '100%' }}><Statistic title="Tin tức 24 giờ qua" value={newsSample ? SAMPLE.length : news24} suffix="tin" />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>{newsSample ? 'Tin minh hoạ' : '9 thị trường'}</Typography.Text></Card></Col>
       </Row>
       <Row gutter={[16, 16]}>
@@ -175,14 +175,14 @@ export function ReportTab({ m }) {
         </Flex>
       </Card>
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="Cao nhất kỳ" value={fmt(hi, m.dec)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="Thấp nhất kỳ" value={fmt(lo, m.dec)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="Trung bình kỳ" value={fmt(avg, m.dec)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="Thay đổi trong kỳ" value={pct(chg)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="Hôm nay so kế hoạch tháng" value={pct(planDev)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="So cùng kỳ năm trước" value={pct(yoy)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="Cùng kỳ năm trước" value={fmt(m.mid[L - 365], m.dec)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title={`Kế hoạch ${monthLabel(MO).toLowerCase()}`} value={fmt(planAt(m, L), m.dec)} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title="Cao nhất kỳ" value={fmt(hi, m.dec)} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title="Thấp nhất kỳ" value={fmt(lo, m.dec)} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title="Trung bình kỳ" value={fmt(avg, m.dec)} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title="Thay đổi trong kỳ" value={pct(chg)} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title="Hôm nay so kế hoạch tháng" value={pct(planDev)} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title="So cùng kỳ năm trước" value={pct(yoy)} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title="Cùng kỳ năm trước" value={fmt(m.mid[L - 365], m.dec)} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title={`Kế hoạch ${monthLabel(MO).toLowerCase()}`} value={fmt(planAt(m, L), m.dec)} /></Card></Col>
       </Row>
       <Card title="Thực tế, kế hoạch và cùng kỳ năm trước" extra={step > 1 && <Typography.Text type="secondary">Hiển thị mỗi {step} ngày một điểm</Typography.Text>} style={{ marginBottom: 16 }}>
         {shown.length ? <RateChart m={m} data={data} keys={shown} height={340} /> : <Empty description="Chọn ít nhất một chuỗi" />}

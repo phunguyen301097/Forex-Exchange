@@ -139,7 +139,7 @@ export default function TechChart({ m, fc, height = 380 }) {
       <Flex gap={14} wrap style={{ fontSize: 12, marginBottom: 6 }}>
         {!dayOk && <Tag color="gold" style={{ marginInlineEnd: 0 }}>Nguồn chỉ công bố 1 giá mỗi ngày · nến tuần, tháng gom từ giá ngày</Tag>}
         {last && last.o === last.h && last.h === last.l && <span className="num">Giá <b>{fmt(last.c, m.dec + 1)}</b> <span style={{ color: last.chg >= 0 ? up : dn }}>{pct(last.chg)}</span></span>}
-        {last && !(last.o === last.h && last.h === last.l) && <span className="num">Mở <b>{fmt(last.o, m.dec + 1)}</b> · Cao <b>{fmt(last.h, m.dec + 1)}</b> · Thấp <b>{fmt(last.l, m.dec + 1)}</b> · Đóng <b>{fmt(last.c, m.dec + 1)}</b> <span style={{ color: last.chg >= 0 ? up : dn }}>{pct(last.chg)}</span></span>}
+        {last && !(last.o === last.h && last.h === last.l) && <span className="num wrap-m">Mở <b>{fmt(last.o, m.dec + 1)}</b> · Cao <b>{fmt(last.h, m.dec + 1)}</b> · Thấp <b>{fmt(last.l, m.dec + 1)}</b> · Đóng <b>{fmt(last.c, m.dec + 1)}</b> <span style={{ color: last.chg >= 0 ? up : dn }}>{pct(last.chg)}</span></span>}
         {ov.map(k => <span key={k} style={{ color: ovc[k === 'bb' ? 'bb' : k] }}>— {OVS.find(o => o.value === k).label}</span>)}
         {fc && fcH > 0 && <span style={{ color: c.buy }}>- - Ensemble, dải 80% và 95%</span>}
       </Flex>

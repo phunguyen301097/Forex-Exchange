@@ -144,7 +144,8 @@ export default function Board() {
             <div className="tile"><div className="tlab">Phiên đang xem</div><div className="tval">{P.label.replace('Phiên ', '')} · {dayShown}</div></div>
             <div className="tile"><div className="tlab">Thị trường có số hôm nay</div><div className="tval">{realOn ? (lv.data ? realN + ' / 9' : '…') : got + ' / 9'}</div></div>
             <div className="tile"><div className="tlab">Cảnh báo trong phiên</div><div className="tval" style={{ color: warns ? UP : undefined }}>{warns}</div></div>
-            {rows.filter(r => r.m.fr).map(r => (
+            {/* Điện thoại: giá tự do đã có trong từng thẻ thị trường nên không lặp lại ô tóm tắt. */}
+            {!mobile && rows.filter(r => r.m.fr).map(r => (
               <div key={r.key} className="tile" style={{ cursor: 'pointer' }} onClick={() => go('bieu-do/' + r.key)}>
                 <div className="tlab">Tự do · {r.m.name} ›</div>
                 <div className="tval mono">{r.fv != null ? fmt(r.fv, r.m.dec) : '–'} <span style={{ fontSize: 13, color: chCol(r.fchp) }}>{r.fv == null ? 'chờ nhập' : signedPct(r.fchp)}</span></div>

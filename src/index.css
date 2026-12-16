@@ -51,10 +51,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica N
 .is-mobile .ant-card .ant-card-extra{margin-inline-start:0;white-space:normal}
 .is-mobile .ant-typography h3, .is-mobile h3.ant-typography{font-size:20px}
 .is-mobile .board{padding:10px;border-radius:10px}
-.is-mobile .board .tile{min-width:0;flex:1 1 calc(50% - 10px);padding:8px 10px}
+.is-mobile .board .tile{min-width:0;flex:1 1 0;padding:8px 10px}
+.is-mobile .board .tlab{font-size:11px;line-height:1.3}
 .is-mobile .board .tval{font-size:16px}
 .is-mobile .feed{max-height:260px}
-.is-mobile .ant-segmented{max-width:100%;overflow-x:auto}
+.is-mobile .ant-segmented{max-width:100%;overflow-x:auto;scrollbar-width:none}
+.is-mobile .ant-segmented::-webkit-scrollbar{display:none}
 .is-mobile .ant-modal{max-width:calc(100vw - 24px)}
 .is-mobile .ant-picker-dropdown .ant-picker-panels{flex-direction:column}
 /* Thẻ thị trường trên Bảng điện (điện thoại) */
@@ -67,3 +69,5 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica N
 .bcard .r2{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;font-size:12px}
 .bcard .r2 .l{color:#9aa4b5;font-size:11px}
 .bcard .r3{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid #1e2636;font-size:12px;color:#9aa4b5;flex-wrap:wrap}
+.is-mobile .num.wrap-m{white-space:normal}
+.is-mobile .ant-flex-wrap-wrap>*{max-width:100%;min-width:0}
