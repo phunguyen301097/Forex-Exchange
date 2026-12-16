@@ -3,6 +3,7 @@
 // gần nhất trước đó (QT06). Mọi mốc lấy từ config.js, không viết cứng.
 import { CFG, TODAY, START, Y, ymd, dmy, parseYmd, setStart, applyConfig, hmToMin, vnTime } from '../config.ts';
 import { get } from '../api/client.ts';
+import { queryClient, qk } from '../api/query-client.ts';
 import { US } from '../../../shared/forecast/index.ts';
 import type { Bootstrap, AlertRow, RateEditRow, ForecastRunRow } from '../../../shared/contracts/workspace.ts';
 import type { HolidayRow, Source } from '../../../shared/contracts/catalog.ts';
@@ -101,7 +102,7 @@ export const historyReady = () => !LAST_BOOT?.loaded?.hasOlder || !!HIST;
 export const onHistory = (f: () => void) => { histSubs.add(f); return () => histSubs.delete(f); };
 export function loadHistory(): Promise<void> {
   if (historyReady()) return Promise.resolve();
-  if (!histP) histP = get<RatesHistory>('rates/history')
+  if (!histP) histP = queryClient.fetchQuery({ queryKey: qk.history, queryFn: () => get<RatesHistory>('rates/history'), staleTime: Infinity })
     .then(h => { HIST = h; initData(LAST_BOOT as Bootstrap); histSubs.forEach(f => f()); })
     .catch(e => { histP = null; throw e; });
   return histP;
@@ -171,9 +172,11 @@ export function initData(boot: Bootstrap): void {
   Object.assign(S, { me: boot.me, env: boot.env, alerts: boot.alerts.map(a => ({ ...a, m: a.market_id, ti: a.title, de: a.detail, act: a.action, lvl: a.level, t: vnTime(a.created_at) })), log: boot.edits, runs: boot.runs, thr: boot.thr, holidays: boot.holidays, lastImport: boot.lastImport, today: boot.today, serverNow: boot.serverNow });
 }
 
+// Dữ liệu ban đầu (GET bootstrap) đọc qua TanStack Query (khoá qk.bootstrap), dùng chung một bản cho cả ứng dụng.
+export const fetchBootstrap = () => queryClient.fetchQuery({ queryKey: qk.bootstrap, queryFn: () => get<Bootstrap>('bootstrap'), staleTime: 0 });
 // Tải lại dữ liệu từ máy chủ sau một thao tác ghi; bump() để vẽ lại.
 export async function refresh() {
-  initData(await get<Bootstrap>('bootstrap'));
+  initData(await fetchBootstrap());
 }
 
 export const buy = (m: MarketView, i: number) => m.b[i];

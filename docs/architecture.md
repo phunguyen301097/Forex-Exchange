@@ -29,11 +29,11 @@ Chọn monolith vì gói Vercel miễn phí giới hạn số hàm và đội nh
 |---|---|
 | Clean / Hexagonal (cổng và bộ chuyển đổi) | Mỗi module: `domain/` → `application/` → `infrastructure/`, `http/`; module khác chỉ thấy cổng (hàm, interface) mà module mở ra |
 | CQRS nhẹ | Ghi qua lớp Command (vd `RateCommands`), đọc qua lớp Query (vd `RateQueries`) với câu SQL tối ưu riêng cho màn hình. Chung một CSDL, không tách kho đọc |
-| Sự kiện miền trong tiến trình | `RateRecorded`, `RateManuallyEdited` phát qua `EventBus`; module cảnh báo đăng ký nghe. Chạy trong cùng giao dịch |
+| Sự kiện miền trong tiến trình | Use case chỉ phát sự kiện (`RateRecorded`, `RateManuallyEdited`, `RateMissing`, `UserCreated`…) qua `EventBus`; nến trong ngày, cảnh báo và nhật ký là bên nghe. Bên nghe chạy tuần tự trong giao dịch của bên phát (mục 5.3) |
 | Repository | Mọi câu SQL nằm trong `infrastructure/*.repository.ts`; tầng application không viết SQL |
 | Strategy | Mỗi nguồn tỷ giá một bộ đọc (`sources/infrastructure/rate-readers.ts`), chọn theo cột `source.reader` |
 | Composition root, DI thủ công | `server/main/container.ts` là nơi duy nhất tạo và nối module, không dùng thư viện DI |
-| Hợp đồng dùng chung | `shared/contracts/*.ts`: kiểu TypeScript và lược đồ zod dùng cho cả backend lẫn giao diện |
+| Hợp đồng dùng chung | `shared/contracts/*.ts`: kiểu TypeScript; `inputs.ts` là lược đồ zod cho **mọi** đầu vào API (thân yêu cầu, tham số truy vấn, mã trên URL) |
 
 ## 3. Cây thư mục
 
@@ -45,10 +45,10 @@ server/
 │  ├─ container.ts        composition root: tạo 14 module, nối cổng, danh sách route, seed
 │  └─ http-app.ts         điểm vào HTTP: đo Server-Timing, migrate khi khởi động lạnh, định tuyến
 ├─ kernel/                hạ tầng dùng chung, không chứa nghiệp vụ
-│  ├─ db/                 database.ts (postgres.js hoặc PGlite), migrator.ts, job-lock.ts, timing.ts, migrations/*.sql
+│  ├─ db/                 database.ts (postgres.js hoặc PGlite), migrator.ts, readiness.ts, job-lock.ts, timing.ts, migrations/*.sql
 │  ├─ events/event-bus.ts bus sự kiện miền
 │  ├─ http/               router.ts (route + quyền), io.ts, errors.ts
-│  ├─ audit.ts, time.ts, validation.ts (zod)
+│  ├─ audit.ts (kiểu bản ghi nhật ký), time.ts, validation.ts (parse zod → lỗi 400)
 ├─ modules/
 │  ├─ identity/           đăng nhập, phiên, người dùng, ma trận quyền
 │  ├─ settings/           tham số hệ thống và ngưỡng
@@ -79,14 +79,15 @@ modules/<tên>/
 └─ index.ts         createXxxModule(deps): nhận cổng của module khác, trả về route và cổng của mình
 ```
 
-Module nhỏ (alerts, plans, scheduler, monitoring, workspace, manual-entry) gộp các tầng trong `index.ts` cùng repository nội bộ; khi lớn thêm thì tách thư mục như trên.
+Cả 14 module đều theo khuôn này; `index.ts` chỉ nối các tầng và là lối vào công khai duy nhất (module khác import `modules/<tên>/index.js`, không import sâu hơn). Sự kiện của module nằm ở `domain/events.ts`, bên nghe ở `application/listeners.ts` (hoặc `commands.ts` với audit).
 
 ### 3.2 Dùng chung (`shared/`)
 
 ```
 shared/
 ├─ contracts/   auth, catalog, settings, rates, news, workspace, admin, forecast, parallel (.ts)
-└─ forecast/    engine.js (6 mô hình dự báo) + index.ts (bọc có kiểu)
+│               inputs.ts: lược đồ zod mọi đầu vào API; schema-kit.ts: khối dựng (YMD, optInt, body…)
+└─ forecast/    engine.ts (6 mô hình dự báo, TypeScript strict) + index.ts
 ```
 
 ### 3.3 Giao diện (`src/`)
@@ -96,7 +97,7 @@ src/
 ├─ main.tsx                 gắn QueryClientProvider, đăng nhập, bootstrap
 ├─ app/App.tsx              khung ứng dụng, menu, định tuyến theo #hash
 ├─ core/
-│  ├─ api/                  client.ts (fetch + lỗi), query-client.ts (TanStack Query)
+│  ├─ api/                  client.ts (fetch + lỗi), query-client.ts (khoá truy vấn), mutations.ts (useMutation cho mọi thao tác ghi)
 │  ├─ store/data.ts         dữ liệu đầu phiên, kiểu MarketView
 │  ├─ ui/                   kit.tsx (thành phần chung), rate-chart.tsx
 │  ├─ lib/                  xlsx.ts, xlsx-read.ts, ta.ts (chỉ báo kỹ thuật)
@@ -126,18 +127,21 @@ src/
 
 ```
 http-app.ts ─► router: kiểm tra phiên và quyền editRates
-   └─► manual-entry.manual(user, body)
-         ├─ zod: ManualQuote / FreeValue; kiểm ngày, lý do, lệch >20% thì trả 409 để xác nhận
-         └─ db.tx(t):
-              ├─ rates.commands.writeManual(t, key, quote)   → rate.repository: upsert flag='manual', thêm rate_tick
-              ├─ EditRepository.insert(t, …)                  → rate_edit (số cũ, số mới, lý do)
-              ├─ events.publish(RateManuallyEdited, t)        → alerts: đóng cảnh báo "Chưa có số"
-              └─ audit.record(t, …)                           → audit_log
+   └─► http/routes.ts: parse(ManualEntryInput, body)   (zod, shared/contracts/inputs.ts)
+         └─► ManualEntryCommands.manual(user, input)
+               ├─ kiểm ngày, lý do; lệch >20% thì trả 409 để xác nhận
+               └─ db.tx(t):
+                    ├─ rates.writeManual(t, key, quote)       → rate.repository: upsert flag='manual'
+                    ├─ EditRepository.insert(t, …)            → rate_edit (số cũ, số mới, lý do)
+                    └─ events.publish(RateManuallyEdited, t)
+                          ├─ rates/listeners   → rate_tick (nến trong ngày)
+                          ├─ alerts/listeners  → đóng cảnh báo "Chưa có số"
+                          └─ audit (onAny)     → audit_log (event.audit)
 ```
 
 Mọi bước trong một giao dịch: lỗi ở đâu thì huỷ hết.
 
-Bot đi luồng tương tự qua `rates.commands.recordBotReading`: luật miền `botMayWrite` chỉ cho ghi khi dòng chưa có hoặc đang là số bot, nên **bot không bao giờ đè số nhập tay hay số lịch sử**. Sau đó phát `RateRecorded` để module cảnh báo đóng cảnh báo thiếu số và xét biến động lớn.
+Bot đi luồng tương tự qua `rates.commands.recordBotReading`, cũng trong một giao dịch: luật miền `botMayWrite` chỉ cho ghi khi dòng chưa có hoặc đang là số bot, nên **bot không bao giờ đè số nhập tay hay số lịch sử**. Sau đó phát `RateRecorded` (cùng giao dịch) để ghi nến, đóng cảnh báo thiếu số và xét biến động lớn.
 
 > Đang chờ victor quyết: `recordBotReading` vẫn ghi `rate_tick` (nến trong ngày) khi dòng là số nhập tay, nên biểu đồ trong phiên có thể lệch bảng điện. Lần tái cấu trúc này giữ nguyên hành vi đó.
 
@@ -151,7 +155,31 @@ router ─► rates.queries.today()
    └─ rate.repository.boardCells(keys) (1 câu) số hôm nay, số tham chiếu, các lần đổi trong ngày, cảnh báo
 ```
 
-Hai lượt tới CSDL cho cả bảng. Giao diện đọc qua hook TanStack Query trong `features/board/live.ts`, tự đọc lại mỗi 10 phút.
+Hai lượt tới CSDL cho cả bảng. Giao diện đọc qua hook TanStack Query trong `features/board/live.ts`, tự đọc lại theo `liveRefreshMinutes` (mặc định 10 phút). Dữ liệu đầu phiên (`bootstrap`) và lịch sử tỷ giá cũng đi qua bộ đệm TanStack Query; mọi thao tác ghi dùng `useMutation` (`core/api/mutations.ts`), xong thì đọc lại song song dữ liệu đầu phiên, các truy vấn Quản trị và bảng điện.
+
+### 5.3 Sự kiện miền và bên nghe
+
+| Sự kiện | Bên phát | Bên nghe |
+|---|---|---|
+| `RateRecorded` | rates (bot ghi số) | rates: nến trong ngày khi số đổi; alerts: đóng "Chưa có số", mở cảnh báo biến động theo ngưỡng |
+| `RateManuallyEdited` | manual-entry | rates: nến; alerts: đóng cảnh báo; audit |
+| `RateMissing` | sources (nhắc lần 2, bot bỏ cuộc) | alerts: mở cảnh báo thiếu số |
+| `HistoryImported`, `SampleLoaded` | rates | audit |
+| `ParallelEntryRecorded` | manual-entry | audit |
+| `AlertClosed` | alerts | audit |
+| `HolidayAdded`, `HolidayRemoved` | catalog | audit |
+| `ParamsUpdated`, `ThresholdsUpdated` | settings | audit |
+| `LoginSucceeded`, `LoginFailed`, `LoggedOut`, `PasswordChanged`, `UserCreated`, `UserUpdated`, `PasswordReset` | identity | audit |
+| `PlanVersionSaved`, `PlanPublished` | plans | audit |
+| `ForecastLocked`, `ForecastRunLogged` | forecast | audit (khi có `audit`) |
+| `SourceUpdated` | sources | audit |
+| `BotRunRequested` | scheduler | audit |
+| `AuditExported`, `FileExported` | audit | audit |
+
+Quy ước:
+- Sự kiện nào cần ghi nhật ký thì mang trường `audit` (một hoặc nhiều dòng). Module audit nghe mọi sự kiện (`onAny`) và ghi `audit_log`, nên không use case nào gọi thẳng nhật ký.
+- `publish(event, ex)` chạy bên nghe tuần tự với cùng `Executor`: đang trong giao dịch thì bên nghe dùng giao dịch đó. Bên nghe lỗi thì cả giao dịch huỷ (có kiểm thử).
+- Trong bên nghe chỉ truy vấn qua `ex`, không qua `db` (PGlite chỉ có một kết nối, gọi `db` khi đang giữ giao dịch sẽ treo). Vì vậy cổng ngưỡng cảnh báo là `thresholds(ex)`.
 
 ## 6. Khi cần tách thành dịch vụ riêng
 
@@ -259,13 +287,24 @@ Bảng không có khoá ngoài: `holiday` (theo mã thị trường hoặc tất
 - **Bối cảnh:** mã cũ để SQL trong route, JavaScript thuần, hai tệp giao diện lớn; khó kiểm thử và khó giao cho nhiều người.
 - **Quyết định:** chia 14 module, tầng domain/application/infrastructure/http, TypeScript strict + zod, giao diện theo từng màn với TanStack Query. Giữ một hàm Vercel và một CSDL.
 - **Hệ quả:** hành vi và hiệu năng giữ nguyên (64 điểm API trả kết quả giống hệt bản cũ, 28 bước kiểm thử giao diện đạt); có kiểm thử use case riêng; tách dịch vụ sau này theo mục 6.
+- **Số đo Server-Timing** (CSDL 37.141 dòng tỷ giá, trung vị 4 lượt, đo qua bộ xử lý API thật):
+
+  | Điểm API | Trễ CSDL 220 ms/lượt: trước | sau | Trễ ~2 ms: trước | sau |
+  |---|---|---|---|---|
+  | Khởi động lạnh (migrate + auth/me) | 1,15 s | 1,14 s | 57 ms | 52 ms |
+  | `auth/me` | 452 ms | 453 ms | 13 ms | 13 ms |
+  | `bootstrap` | 1,14 s | 1,15 s | 60 ms | 61 ms |
+  | `rates/today` | 1,115 s | 1,115 s | 22 ms | 22 ms |
+  | `rates/history` | 1,235 s | 1,239 s | 180 ms | 152 ms |
+
+  "Trước" là bản dev 4f8da17; khớp số đo bản gốc 757cf99 (rates/today 1,12 s, bootstrap 1,1 s, auth/me 445 ms). Số lượt tới CSDL của mỗi điểm không đổi.
 
 ## 10. Kiểm thử
 
 | Lệnh | Nội dung |
 |---|---|
 | `npm run typecheck` | TypeScript strict cho backend và giao diện |
-| `npm test` | 19 kiểm thử API và 10 kiểm thử use case trên PGlite |
+| `npm test` | 19 kiểm thử API và 27 kiểm thử use case / module (zod, sự kiện, giao dịch, cảnh báo, nhập tay, dự báo, nguồn, lịch) trên PGlite |
 | `npm run test:pg` | Cùng bộ kiểm thử trên PostgreSQL thật (CI) |
 | `npm run e2e` | 28 bước giao diện bằng Playwright |
 

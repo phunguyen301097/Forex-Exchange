@@ -31,11 +31,11 @@ export function Users() {
     content: <><Typography.Paragraph>Gửi mật khẩu này cho người dùng qua kênh an toàn. Họ phải đổi mật khẩu ở lần đăng nhập đầu. Mật khẩu chỉ hiện một lần.</Typography.Paragraph><Typography.Text code copyable style={{ fontSize: 16 }}>{pw}</Typography.Text></> });
   const add = () => form.validateFields().then(async v => {
     const r = await act(() => post('admin/users', v), 'Đã thêm người dùng', { refresh: false });
-    setOpen(false); form.resetFields(); reload(); showPw(v.name, r.tempPassword);
+    setOpen(false); form.resetFields(); showPw(v.name, r.tempPassword);
   });
-  const upd = (u: UserRow, body: Record<string, unknown>, ok: string) => act(() => put('admin/users/' + u.id, body), ok, { refresh: false }).then(reload, reload);
+  const upd = (u: UserRow, body: Record<string, unknown>, ok: string) => act(() => put('admin/users/' + u.id, body), ok, { refresh: false }).catch(() => {});
   const reset = (u: UserRow) => modal.confirm({ title: `Đặt lại mật khẩu cho ${u.name}?`, content: 'Mật khẩu cũ hết hiệu lực và mọi phiên đăng nhập của người này bị đăng xuất.', okText: 'Đặt lại', cancelText: 'Huỷ',
-    onOk: async () => { const r = await act(() => post(`admin/users/${u.id}/reset`), null, { refresh: false }); reload(); showPw(u.name, r.tempPassword); } });
+    onOk: async () => { const r = await act(() => post(`admin/users/${u.id}/reset`), null, { refresh: false }); showPw(u.name, r.tempPassword); } });
   return (
     <>
       <PageHead title="Người dùng và phân quyền" tn="TN15" desc="Ba vai trò; Quản trị không sửa được số liệu nghiệp vụ để tách quyền. Máy chủ kiểm tra quyền trên từng thao tác."

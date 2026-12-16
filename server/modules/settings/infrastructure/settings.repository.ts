@@ -5,8 +5,8 @@ import { DEFAULT_PARAMS, DEFAULT_THR, mergeSettings } from '../domain/defaults.j
 export class SettingsRepository {
   constructor(private readonly db: Executor) {}
 
-  async load(): Promise<Settings> {
-    const rows = await this.db.query<{ key: string; value: unknown }>(`select key, value from setting where key in ('params', 'thr')`);
+  async load(ex: Executor = this.db): Promise<Settings> {
+    const rows = await ex.query<{ key: string; value: unknown }>(`select key, value from setting where key in ('params', 'thr')`);
     return mergeSettings(Object.fromEntries(rows.map(r => [r.key, r.value])));
   }
 

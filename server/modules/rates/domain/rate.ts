@@ -26,22 +26,5 @@ export function groupRates(rows: { market_id: string; kind: RateKind; d: string;
   return R;
 }
 
-/* ---------- Sự kiện miền ---------- */
-/** Bot vừa đọc được số của một nguồn (đã lưu nếu được phép). */
-export interface RateRecorded {
-  type: 'RateRecorded';
-  key: RateKey;
-  quote: Quote;
-  marketName: string;
-  sourceName: string;
-  prev: { mid: number; d: string } | null;
-}
-/** Chuyên viên vừa nhập tay hoặc sửa số. */
-export interface RateManuallyEdited {
-  type: 'RateManuallyEdited';
-  key: RateKey;
-  quote: Quote;
-  old: Quote | null;
-  userId: number;
-}
-export type RateEvent = RateRecorded | RateManuallyEdited;
+/** Nến trong ngày: chỉ ghi khi số bot đổi so với lần ghi gần nhất. */
+export const tickChanged = (last: { mid: number } | null, q: Quote) => !last || Math.abs(last.mid - q.mid) > 1e-12;

@@ -6,10 +6,9 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import './index.css';
 import { get, setAuthLost, type ApiError } from './core/api/client.ts';
 import type { Me } from '../shared/contracts/auth.ts';
-import type { Bootstrap } from '../shared/contracts/workspace.ts';
 import type { RatesToday } from '../shared/contracts/rates.ts';
 import { queryClient } from './core/api/query-client.ts';
-import { initData, loadHistory } from './core/store/data.ts';
+import { initData, loadHistory, fetchBootstrap } from './core/store/data.ts';
 import { primeLive } from './features/board/live.ts';
 import { LoginPage, ChangePasswordPage } from './features/auth/LoginPage.tsx';
 
@@ -28,7 +27,7 @@ async function start() {
   queryClient.clear(); // đổi người dùng hoặc đăng nhập lại: không giữ số của phiên trước
   setAuthLost(null); // 401 của các yêu cầu gọi trước không được kích hoạt "mất phiên"
   shell(<div style={{ display: 'grid', placeItems: 'center', minHeight: '100vh' }}><Spin size="large" /></div>);
-  const meP = get<{ me: Me | null }>('auth/me'), bootP = get<Bootstrap>('bootstrap'), todayP = get<RatesToday>('rates/today');
+  const meP = get<{ me: Me | null }>('auth/me'), bootP = fetchBootstrap(), todayP = get<RatesToday>('rates/today');
   bootP.catch(() => {}); todayP.catch(() => {});
   let me;
   try { me = (await meP).me; } catch (e) { return shell(<Result status="error" title="Không mở được hệ thống" subTitle={(e as Error).message} extra={<Button onClick={start}>Thử lại</Button>} />); }

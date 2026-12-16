@@ -25,4 +25,4 @@ export function passwordProblem(pw: unknown, minLen: number): string | null {
 export const meOf = (u: Pick<UserRecord, 'id' | 'name' | 'email' | 'unit' | 'role' | 'must_change'>): Me =>
   ({ id: u.id, name: u.name, email: u.email, unit: u.unit, role: u.role, mustChange: !!u.must_change });
 
-export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export { EMAIL } from '../../../../shared/contracts/schema-kit.js';

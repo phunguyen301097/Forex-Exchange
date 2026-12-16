@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { botMayWrite, deviation, windows, groupRates } from '../../server/modules/rates/domain/rate.js';
 import { RateCommands } from '../../server/modules/rates/application/rate-commands.js';
+import { listenForTicks } from '../../server/modules/rates/application/listeners.js';
 import type { RateRepository } from '../../server/modules/rates/infrastructure/rate.repository.js';
 import { RatesBot } from '../../server/modules/sources/application/rates-bot.js';
 import type { SourceRepository } from '../../server/modules/sources/infrastructure/source.repository.js';
@@ -13,10 +14,17 @@ import { splitSql } from '../../server/kernel/db/migrator.js';
 import { HttpError } from '../../server/kernel/http/errors.js';
 import { Router, route } from '../../server/kernel/http/router.js';
 import { can } from '../../shared/contracts/auth.js';
-import type { RateEvent } from '../../server/modules/rates/domain/rate.js';
-import type { Executor } from '../../server/kernel/db/database.js';
+import type { RateEvent } from '../../server/modules/rates/domain/events.js';
+import type { SourceEvent } from '../../server/modules/sources/domain/events.js';
+import type { Database, Executor } from '../../server/kernel/db/database.js';
 
 const noDb: Executor = { query: async () => [] };
+/** CSDL giả: giao dịch chạy thẳng hàm với Executor giả, lỗi trong giao dịch thì ném ra (như huỷ giao dịch). */
+const fakeDb = (): Database & { txs: number } => {
+  const d = { kind: 'pglite' as const, txs: 0, query: noDb.query, exec: async () => {}, end: async () => {},
+    tx: async <T>(fn: (t: Executor) => Promise<T>) => { d.txs++; return fn(noDb); } };
+  return d;
+};
 
 test('quy tắc: bot chỉ ghi khi chưa có số hoặc số đang có do bot ghi', () => {
   assert.equal(botMayWrite(null), true);
@@ -47,23 +55,35 @@ function fakeRates(initialFlag: 'auto' | 'manual' | null) {
   return { store, repo };
 }
 
-test('use case ghi số bot: số nhập tay giữ nguyên, sự kiện RateRecorded vẫn phát', async () => {
+test('use case ghi số bot: số nhập tay giữ nguyên, sự kiện RateRecorded vẫn phát trong giao dịch', async () => {
   const { store, repo } = fakeRates('manual');
   const events = new EventBus<RateEvent>();
   const seen: string[] = [];
   events.on('RateRecorded', async e => { seen.push(`${e.key.market_id}:${e.quote.mid}:${e.prev?.mid}`); });
-  const d = await new RateCommands(repo, events, noDb).recordBotReading(
+  const db = fakeDb();
+  const d = await new RateCommands(repo, events, db).recordBotReading(
     { market_id: 'ht', kind: 'listed', tz: 'America/Port-au-Prince', name: 'Unibank', market_name: 'Haiti' },
     { buy: 130, sell: 132, srcDate: '2026-12-15' });
   assert.equal(d, '2026-12-15');
   assert.equal(store.upserts, 0);
   assert.equal(store.row.flag, 'manual');
   assert.deepEqual(seen, ['ht:131:100']);
+  assert.equal(db.txs, 1);
 });
 
-test('use case ghi số bot: chưa có số thì ghi, nến trong ngày chỉ thêm khi số đổi', async () => {
+test('use case ghi số bot: bộ nghe lỗi thì cả giao dịch lỗi (không có số lưu mà cảnh báo chưa cập nhật)', async () => {
+  const { repo } = fakeRates(null);
+  const events = new EventBus<RateEvent>();
+  events.on('RateRecorded', async () => { throw new Error('cảnh báo lỗi'); });
+  const src = { market_id: 'vn', kind: 'listed' as const, tz: 'Asia/Ho_Chi_Minh', name: 'Vietcombank', market_name: 'Việt Nam' };
+  await assert.rejects(new RateCommands(repo, events, fakeDb()).recordBotReading(src, { buy: 1, sell: 1 }), /cảnh báo lỗi/);
+});
+
+test('use case ghi số bot: chưa có số thì ghi; nến trong ngày (nghe RateRecorded) chỉ thêm khi số đổi', async () => {
   const { store, repo } = fakeRates(null);
-  const cmd = new RateCommands(repo, new EventBus<RateEvent>(), noDb);
+  const bus = new EventBus<RateEvent>();
+  listenForTicks(bus, repo);
+  const cmd = new RateCommands(repo, bus, fakeDb());
   const src = { market_id: 'vn', kind: 'listed' as const, tz: 'Asia/Ho_Chi_Minh', name: 'Vietcombank', market_name: 'Việt Nam' };
   await cmd.recordBotReading(src, { buy: 100, sell: 102 });
   await cmd.recordBotReading(src, { buy: 100, sell: 102 });
@@ -92,7 +112,8 @@ function fakeBot(opts: { flag: string | null; failures: number }) {
     hasRate: async () => false,
     currentFlag: async () => opts.flag,
     record: async () => { calls.record++; return '2026-12-15'; },
-    openAlert: async a => { calls.alerts.push(a.title); },
+    events: { publish: async (e: SourceEvent) => { if (e.type === 'RateMissing') calls.alerts.push(e.title); } },
+    db: noDb,
   });
   return { bot, calls };
 }
@@ -139,7 +160,8 @@ test('bus sự kiện: bộ xử lý chạy tuần tự theo thứ tự đăng k
   const ex: Executor = { query: async () => [] };
   bus.on('RateManuallyEdited', async (_e, x) => { assert.equal(x, ex); await new Promise(r => setTimeout(r, 5)); order.push('a'); });
   bus.on('RateManuallyEdited', async () => { order.push('b'); });
-  await bus.publish({ type: 'RateManuallyEdited', key: { market_id: 'vn', kind: 'listed', d: '2026-12-15' }, quote: { buy: 1, sell: 1, mid: 1 }, old: null, userId: 1 }, ex);
+  await bus.publish({ type: 'RateManuallyEdited', key: { market_id: 'vn', kind: 'listed', d: '2026-12-15' }, quote: { buy: 1, sell: 1, mid: 1 }, old: null, userId: 1,
+    audit: { actor: { id: 1, name: 'A' }, type: 'Sửa số liệu', action: 'x' } }, ex);
   assert.deepEqual(order, ['a', 'b']);
 });
 
@@ -161,7 +183,7 @@ test('định tuyến và phân quyền: 404, 405, tham số đường dẫn', (
 });
 
 test('lịch bot: lần chạy thứ 2 chỉ đến hạn khi số là của bot, đã qua giờ và chưa thử từ giờ đó', async () => {
-  const { secondRunDue } = await import('../../server/modules/sources/application/rates-bot.js');
+  const { secondRunDue } = await import('../../server/modules/sources/domain/schedule.js');
   const at = (h: number, m = 0) => h * 60 + m;
   assert.equal(secondRunDue('15:45', at(15, 0), 120, 'auto'), false, 'chưa tới giờ');
   assert.equal(secondRunDue('15:45', at(16, 0), 30, 'auto'), true, 'lượt thử gần nhất trước 15:45');

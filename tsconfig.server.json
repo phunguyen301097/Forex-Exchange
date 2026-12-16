@@ -10,13 +10,13 @@
     "noFallthroughCasesInSwitch": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "allowJs": true,
+    "allowJs": false,
     "checkJs": false,
     "rootDir": ".",
     "outDir": "build",
     "sourceMap": false,
     "declaration": false
   },
-  "include": ["server/**/*.ts", "shared/**/*.ts", "shared/**/*.js"],
+  "include": ["server/**/*.ts", "shared/**/*.ts"],
   "exclude": ["node_modules", "build", "dist"]
 }

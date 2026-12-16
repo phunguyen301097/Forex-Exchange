@@ -13,7 +13,7 @@ export function NewsBot() {
   const act = useAction();
   const [d, reload, err] = useGet<NewsBotOverview>('admin/bot/news');
   const [busy, setBusy] = useState(false);
-  const run = async () => { setBusy(true); try { await act(() => post('admin/bot/run', { kind: 'news' }), x => `Đã đọc ${x.found} tin, thêm ${x.added} tin mới`, { refresh: false }); reload(); } catch { /* đã báo */ } finally { setBusy(false); } };
+  const run = async () => { setBusy(true); try { await act(() => post('admin/bot/run', { kind: 'news' }), x => `Đã đọc ${x.found} tin, thêm ${x.added} tin mới`, { refresh: false }); } catch { /* đã báo */ } finally { setBusy(false); } };
   const rows = (d?.sources || []).map(s => ({ ...s, key: s.id }));
   return (
     <>

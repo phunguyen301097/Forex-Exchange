@@ -1,4 +1,5 @@
 import React, { createContext, useContext, type ReactNode } from 'react';
+import { useActionWith, type Action } from '../api/mutations.ts';
 import type { ButtonProps } from 'antd';
 import { Flex, Typography, Tag, Tooltip, Button, App as AntApp } from 'antd';
 import { S, flagColor, QT06, fmt } from '../store/data.ts';
@@ -75,19 +76,8 @@ export function EditBtn({ role, children, ...p }: ButtonProps & { role: Role | n
 // Ghi nhật ký "Xuất file" (máy chủ ghi các thao tác khác ngay trong API tương ứng)
 export const logExport = (what: string) => post('log/export', { what }).catch(() => {});
 
-// Chạy một thao tác gọi API: báo thành công hoặc lỗi bằng thông báo của máy chủ, rồi tải lại dữ liệu nếu cần.
-export function useAction() {
-  const { message } = AntApp.useApp();
-  const { reload } = useStore();
-  return async <T,>(fn: () => Promise<T>, ok?: string | ((r: T) => string) | null, { refresh = true }: { refresh?: boolean } = {}): Promise<T> => {
-    try {
-      const r = await fn();
-      if (refresh) await reload();
-      if (ok) message.success(typeof ok === 'function' ? ok(r) : ok);
-      return r;
-    } catch (e) { message.error((e as Error).message); throw e; }
-  };
-}
+// Chạy một thao tác gọi API (mutation TanStack Query): báo thành công hoặc lỗi bằng thông báo của máy chủ, rồi làm mới dữ liệu.
+export const useAction = (): Action => useActionWith(useStore().reload);
 
 export interface ListItem { key: string | number; icon?: ReactNode; title: ReactNode; desc?: ReactNode; actions?: ReactNode }
 export function ItemList({ items, empty }: { items: ListItem[]; empty: ReactNode }) {

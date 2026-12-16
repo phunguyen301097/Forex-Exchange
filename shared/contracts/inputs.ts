@@ -1,0 +1,153 @@
+// Đầu vào của mọi API (thân yêu cầu, tham số truy vấn, mã trong đường dẫn), khai báo bằng zod.
+// Tầng http của từng module gọi parse(schema, …) rồi mới gọi use case; use case nhận dữ liệu đã đúng kiểu.
+// Kiểm tra cần CSDL (thị trường có tồn tại, ngày có ở tương lai theo giờ nước sở tại…) vẫn nằm trong use case.
+// Câu báo lỗi giữ nguyên văn như bản trước.
+import { z } from 'zod';
+import { isRole, type Role } from './auth.js';
+import { body, str, optStr, flag, optFlag, required, match, optMatch, optInt, posNum, intOr, optIntQuery, fail, idParam, YMD, HM, EMAIL } from './schema-kit.js';
+
+export { idParam };
+export type Input<S extends z.ZodType> = z.output<S>;
+
+/* ---------- Đăng nhập, người dùng ---------- */
+export const LoginInput = body({
+  email: str({ trim: true }).transform(s => s.toLowerCase()),
+  password: str(),
+}).refine(v => !!v.email && !!v.password, { message: 'Nhập email và mật khẩu' });
+
+/** next kiểm tra theo chính sách mật khẩu hiện hành (độ dài tối thiểu nằm trong tham số hệ thống) ở use case. */
+export const ChangePasswordInput = body({ current: str(), next: z.unknown() });
+
+const role = z.unknown().refine(isRole, { message: 'Vai trò không hợp lệ' }).transform(v => v as Role);
+export const CreateUserInput = body({
+  email: str({ trim: true }).transform(s => s.toLowerCase()).refine(s => EMAIL.test(s), { message: 'Email không hợp lệ' }),
+  name: required('Cần họ tên'),
+  unit: str({ trim: true }),
+  role,
+});
+/** Khoá không gửi thì giữ nguyên. */
+export const UpdateUserInput = body({
+  role: z.unknown().transform((v, ctx) => (v == null ? undefined : isRole(v) ? v : fail(ctx, 'Vai trò không hợp lệ'))),
+  active: optFlag,
+  name: optStr({ trim: true }),
+  unit: optStr({ trim: true }),
+  unlock: flag,
+});
+
+/* ---------- Danh mục: ngày nghỉ ---------- */
+export const AddHolidayInput = body({
+  markets: z.unknown().transform(v => (Array.isArray(v) ? v.filter(x => typeof x === 'string') as string[] : [])),
+  note: z.unknown(),
+  repeat: flag,
+  md: z.unknown(),
+  d: z.unknown(),
+}).transform((v, ctx) => {
+  if (!v.markets.length) return fail(ctx, 'Chọn ít nhất một thị trường');
+  const note = String(v.note || '').trim();
+  if (!note) return fail(ctx, 'Cần ghi chú ngày nghỉ');
+  if (v.repeat) {
+    if (!/^\d{2}-\d{2}$/.test(String(v.md || ''))) return fail(ctx, 'Ngày lặp lại dạng MM-DD');
+    return { markets: v.markets, note, md: String(v.md), d: null };
+  }
+  if (!YMD.test(String(v.d || ''))) return fail(ctx, 'Ngày dạng YYYY-MM-DD');
+  return { markets: v.markets, note, md: null, d: String(v.d) };
+});
+
+/* ---------- Kế hoạch ---------- */
+const PlanVals = z.unknown().transform((v, ctx) => {
+  if (!Array.isArray(v) || v.length !== 12) return fail(ctx, 'Cần đủ 12 tháng');
+  const out: number[] = [];
+  for (const [k, x] of v.entries()) { const n = Number(x); if (!Number.isFinite(n) || n <= 0) return fail(ctx, `Tháng ${k + 1} phải là số dương`); out.push(n); }
+  return out;
+});
+export const CreatePlanInput = body({ market: z.unknown(), year: z.unknown(), eff: z.unknown(), vals: z.unknown(), note: z.unknown(), draft: flag })
+  .transform((v, ctx) => {
+    const year = Number(v.year);
+    if (!Number.isInteger(year)) return fail(ctx, 'Năm không hợp lệ');
+    const eff = String(v.eff || '');
+    if (!YMD.test(eff) || Number(eff.slice(0, 4)) > year + 1) return fail(ctx, 'Ngày hiệu lực không hợp lệ');
+    const vals = PlanVals.safeParse(v.vals);
+    if (!vals.success) return fail(ctx, vals.error.issues[0].message);
+    const note = String(v.note || '').trim();
+    if (note.length < 3) return fail(ctx, 'Cần ghi lý do để lưu vết');
+    return { market: v.market, year, eff, vals: vals.data, note, draft: v.draft };
+  });
+
+/* ---------- Dự báo ---------- */
+export const LockForecastInput = body({
+  vals: z.unknown().refine(v => !!v && typeof v === 'object', { message: 'Thiếu số dự báo' }).transform(v => v as Record<string, unknown>),
+});
+export const ForecastRunInput = body({
+  ms: z.unknown().transform(v => Math.round(Number(v) || 0)),
+  scope: str({ max: 100 }),
+  horizon: str({ max: 200 }),
+});
+
+/* ---------- Nhập tay, chạy song song, cảnh báo ---------- */
+const BuySell = body({ buy: posNum('Giá mua'), sell: posNum('Giá bán') });
+export const ManualEntryInput = body({
+  market: z.unknown(),
+  kind: z.unknown().transform(v => (v === 'free' ? 'free' as const : 'listed' as const)),
+  d: z.unknown().transform((v, ctx) => (!v ? undefined : YMD.test(String(v)) ? String(v) : fail(ctx, 'Ngày không hợp lệ'))),
+  reason: required('Cần ghi nguồn lấy số và lý do', 3),
+  buy: z.unknown(), sell: z.unknown(), value: z.unknown(),
+  confirm: flag,
+}).transform((v, ctx) => {
+  // Giá tự do có thể gửi một số (value); còn lại cần mua, bán và giá bán không thấp hơn giá mua
+  if (v.kind === 'free' && v.value != null) {
+    const r = posNum('Giá tự do').safeParse(v.value);
+    if (!r.success) return fail(ctx, r.error.issues[0].message);
+    return { ...v, buy: r.data, sell: r.data };
+  }
+  const r = BuySell.safeParse({ buy: v.buy, sell: v.sell });
+  if (!r.success) return fail(ctx, r.error.issues[0].message);
+  if (r.data.sell < r.data.buy) return fail(ctx, 'Giá bán không được thấp hơn giá mua');
+  return { ...v, buy: r.data.buy, sell: r.data.sell };
+});
+export const ParallelEntryInput = body({ market: z.unknown(), d: match(YMD, 'Ngày không hợp lệ'), buy: posNum('Giá mua'), sell: posNum('Giá bán') });
+export const CloseAlertInput = body({ note: str({ def: 'Đóng tay', max: 300 }) });
+
+/* ---------- Dữ liệu lịch sử ---------- */
+export const ImportHistoryInput = body({
+  rows: z.unknown().transform((v, ctx) => {
+    const rows = Array.isArray(v) ? (v as unknown[]).map(r => (Array.isArray(r) ? r : [])) : [];
+    if (!rows.length) return fail(ctx, 'File không có dòng dữ liệu');
+    if (rows.length > 60000) return fail(ctx, 'Mỗi lần nạp tối đa 60.000 dòng');
+    return rows as unknown[][];
+  }),
+  skipErrors: flag,
+  source: str({ def: 'Nạp dữ liệu lịch sử', max: 100 }),
+  file: str({ max: 200 }),
+});
+
+/* ---------- Nguồn và bot ---------- */
+export const SOURCE_LEVELS = ['API', 'Đọc trang web', 'Nhập tay'] as const;
+/** Sửa cấu hình nguồn: khoá không gửi thì giữ nguyên; run_at2 gửi null hoặc rỗng là bỏ lần chạy thứ 2. */
+export const UpdateSourceInput = body({
+  name: optStr({ trim: true, max: 100 }),
+  lvl: z.unknown().transform(v => ((SOURCE_LEVELS as readonly unknown[]).includes(v) ? v as (typeof SOURCE_LEVELS)[number] : undefined)),
+  rule: optStr({ max: 500 }),
+  run_at: optMatch(HM, 'Giờ chạy dạng HH:MM'),
+  run_at2: z.unknown().transform((v, ctx) => (v === undefined ? undefined : v === null || v === '' ? null : typeof v === 'string' && HM.test(v) ? v : fail(ctx, 'Giờ chạy lần 2 dạng HH:MM'))),
+  lag: optInt(0, 3, 'Lệch ngày'),
+  retry: optInt(0, 10, 'Số lần thử lại'),
+  gap: optInt(1, 120, 'Khoảng cách thử lại'),
+  fallback: optStr({ max: 100 }),
+  enabled: optFlag,
+});
+export const RunBotInput = body({
+  kind: z.unknown().transform(v => (v === 'news' ? 'news' as const : 'rates' as const)),
+  sourceId: z.unknown().transform(v => (v ? String(v) : null)),
+});
+export const BotResultsQuery = body({ days: intOr(2, 1, 30), source: z.unknown().transform(v => (v ? String(v) : null)) });
+
+/* ---------- Tin tức ---------- */
+export const NewsQuery = body({ hours: optIntQuery });
+
+/* ---------- Nhật ký ---------- */
+const optText = z.unknown().transform(v => (v ? String(v) : undefined));
+const optYmd = z.unknown().transform(v => (typeof v === 'string' && YMD.test(v) ? v : undefined));
+export const AuditFilterInput = body({ type: optText, user: optText, q: optText, from: optYmd, to: optYmd });
+export const AuditQuery = body({ type: optText, user: optText, q: optText, from: optYmd, to: optYmd, size: intOr(20, 10, 200), page: intOr(1, 1) });
+export type AuditFilter = Input<typeof AuditFilterInput>;
+export const ExportLogInput = body({ what: str({ def: 'Xuất file', max: 300 }) });

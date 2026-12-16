@@ -43,6 +43,5 @@ export function zonedInstant(ymd: string, hm: string, tz: string) {
   return new Date(t);
 }
 
-export const YMD = /^\d{4}-\d{2}-\d{2}$/;
-export const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+export { YMD, HM } from '../../shared/contracts/schema-kit.js';
 export const minutesAgo = (iso: unknown) => (Date.now() - new Date(iso as string).getTime()) / 60000;

@@ -25,14 +25,13 @@ export function Sources() {
   const open = (r: SourceRow) => { setEd(r); form.setFieldsValue({ ...r, run_at: hmT(r.run_at), run_at2: hmT(r.run_at2) }); };
   const save = () => form.validateFields().then(async (v: Record<string, unknown> & { run_at: Dayjs; run_at2?: Dayjs | null }) => {
     await act(() => put('admin/sources/' + ed!.id, { ...v, run_at: v.run_at.format('HH:mm'), run_at2: v.run_at2 ? v.run_at2.format('HH:mm') : null }), 'Đã lưu cấu hình, áp dụng từ lượt chạy kế tiếp');
-    setEd(null); reload();
+    setEd(null);
   });
-  const toggle = (r: SourceRow, on: boolean) => act(() => put('admin/sources/' + r.id, { enabled: on }), on ? 'Đã bật nguồn' : 'Đã tắt nguồn').then(reload);
+  const toggle = (r: SourceRow, on: boolean) => act(() => put('admin/sources/' + r.id, { enabled: on }), on ? 'Đã bật nguồn' : 'Đã tắt nguồn');
   const runNow = async (r: SourceRow): Promise<BotResultRow | undefined> => {
     setBusy(r.id);
     try {
       const x = await act(() => post<{ results?: BotResultRow[] }>('admin/bot/run', { sourceId: r.id }), null);
-      reload();
       return x.results?.[0];
     } finally { setBusy(null); }
   };

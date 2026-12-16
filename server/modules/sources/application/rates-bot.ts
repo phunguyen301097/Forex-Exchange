@@ -1,15 +1,17 @@
 // Bot tỷ giá: đến giờ chạy của từng nguồn thì đọc số, giao cho module tỷ giá lưu, thử lại theo cấu hình,
 // hết số lần thử mà chưa có số thì mở cảnh báo nghiệp vụ để chuyên viên nhập bù.
 // Lý do kỹ thuật (mã lỗi, bị chặn…) chỉ lưu ở bot_result, hiện ở khu Quản trị.
+import type { Executor } from '../../../kernel/db/database.js';
+import type { EventPublisher } from '../../../kernel/events/event-bus.js';
 import { hmToMin, isWorkday, localDate, localHM, VN_TZ } from '../../../kernel/time.js';
-import { KIND_LABEL, type HolidayRow, type RateKind } from '../../../../shared/contracts/catalog.js';
+import type { HolidayRow, RateKind } from '../../../../shared/contracts/catalog.js';
 import type { Settings } from '../../../../shared/contracts/settings.js';
-import type { NewAlert } from '../../alerts/index.js';
 import type { BotReading, ReadingSource } from '../../rates/index.js';
 import type { SourceRepository } from '../infrastructure/source.repository.js';
 import { readSource as realRead } from '../infrastructure/rate-readers.js';
-
-const HAS_NUM = new Set(['ok', 'stale']);
+import { HAS_NUM, botGaveUp, remindMissing, secondRunDue } from '../domain/schedule.js';
+import type { SourceEvent } from '../domain/events.js';
+export { secondRunDue } from '../domain/schedule.js';
 export type RateReader = (src: { reader: string; tz: string; cur: string }) => Promise<BotReading & { status: string; reason?: string; http?: number; ms?: number; note?: string; url?: string }>;
 
 /** Cổng sang module khác mà bot cần. */
@@ -19,19 +21,12 @@ export interface RatesBotDeps {
   hasRate(market_id: string, kind: RateKind, d: string): Promise<boolean>;
   currentFlag(market_id: string, kind: RateKind, d: string): Promise<string | null>;
   record(src: ReadingSource, r: BotReading): Promise<string>;
-  openAlert(a: NewAlert): Promise<void>;
+  /** Phát RateMissing (module cảnh báo nghe để mở cảnh báo thiếu số). */
+  events: EventPublisher<SourceEvent>;
+  db: Executor;
 }
 
 export interface RunOptions { trigger?: string; user?: { id: number } | null; sourceIds?: string[] | null; force?: boolean; now?: Date; read?: RateReader }
-
-/** Lần chạy thứ 2 đến hạn khi: dòng hôm nay là số bot, đã qua giờ run_at2, và chưa có lượt thử nào kể từ run_at2.
- *  hm: phút trong ngày theo giờ nguồn; minsSinceTry: số phút từ lượt thử gần nhất của nguồn (null nếu chưa thử). */
-export function secondRunDue(runAt2: string | null | undefined, hm: number, minsSinceTry: number | null, have: string | null): boolean {
-  if (have !== 'auto' || !runAt2) return false;
-  const t2 = hmToMin(runAt2);
-  if (hm < t2) return false;
-  return minsSinceTry == null || minsSinceTry > hm - t2;
-}
 
 export class RatesBot {
   constructor(private readonly repo: SourceRepository, private readonly deps: RatesBotDeps) {}
@@ -52,7 +47,7 @@ export class RatesBot {
         // nguồn nhập tay: đến giờ nhắc mà chưa có số thì mở cảnh báo cho chuyên viên
         const vnHm = hmToMin(localHM(VN_TZ, now));
         if (isWorkday(holidays, s.market_id, dl) && vnHm >= hmToMin(thr.remind) && !(await this.deps.hasRate(s.market_id, s.kind, dl)))
-          await this.deps.openAlert({ market_id: s.market_id, kind: s.kind === 'free' ? 'free_missing' : 'missing', d: dl, level: 'warning', title: `Chưa có ${KIND_LABEL[s.kind]} ${s.market_name} hôm nay`, detail: `Đến giờ nhắc ${thr.remind} vẫn chưa nhập.`, action: 'Nhập tay' });
+          await this.deps.events.publish(remindMissing(s, dl, thr.remind), this.deps.db);
         continue;
       }
       if (!force) {
@@ -80,12 +75,7 @@ export class RatesBot {
       bad++;
       if (await this.deps.hasRate(s.market_id, s.kind, dl)) continue;
       const tries = (await this.repo.recentFailures(s.id)).filter(x => localDate(s.tz, new Date(x.at)) === dl).length;
-      if (tries >= s.retry) {
-        await this.deps.openAlert({ market_id: s.market_id, kind: s.kind === 'free' ? 'free_missing' : 'missing', d: dl, level: 'error',
-          title: `Chưa có ${KIND_LABEL[s.kind]} ${s.market_name} hôm nay`,
-          detail: `Hệ thống chưa nhận được số từ ${s.name} sau ${tries} lần thử. Chuyên viên nhập bù để có số hôm nay; bộ phận kỹ thuật đã được báo.`,
-          action: s.kind === 'free' ? 'Nhập tay' : 'Nhập bù' });
-      }
+      if (tries >= s.retry) await this.deps.events.publish(botGaveUp(s, dl, tries), this.deps.db);
     }
     const summary = { due: due.length, ok, bad };
     await this.repo.finishRun(runId, summary);

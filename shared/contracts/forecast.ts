@@ -1,4 +1,4 @@
-// Kiểu dữ liệu vào, ra của bộ dự báo (shared/forecast/engine.js), dùng chung giao diện và máy chủ.
+// Kiểu dữ liệu vào, ra của bộ dự báo (shared/forecast/engine.ts), dùng chung giao diện và máy chủ.
 
 export type ModelKey = 'rw' | 'drift' | 'holt' | 'ar1' | 'ppp' | 'uip';
 export type HorizonKind = 'month' | 'quarter' | 'year';

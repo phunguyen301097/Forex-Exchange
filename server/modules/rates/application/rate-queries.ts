@@ -81,6 +81,8 @@ export class RateQueries {
   range(from: string, to: string) { return this.repo.range(from, to); }
   series(marketId: string, kind: 'listed' | 'free' = 'listed') { return this.repo.series(marketId, kind); }
   autoListedSince(from: string) { return this.repo.autoListedSince(from); }
+  /** Số của ngày có số liền trước ngày d (tham chiếu khi nhập tay). */
+  previous(market_id: string, kind: 'listed' | 'free', d: string) { return this.repo.previous({ market_id, kind, d }); }
   flagsSince(from: string) { return this.repo.flagsSince(from); }
   exists(market_id: string, kind: 'listed' | 'free', d: string) { return this.repo.exists({ market_id, kind, d }); }
   async flagOf(market_id: string, kind: 'listed' | 'free', d: string) { return (await this.repo.current({ market_id, kind, d }))?.flag ?? null; }

@@ -1,6 +1,6 @@
 // Cổng HTTP của ứng dụng: xử lý mọi yêu cầu /api/*. Kiểm tra đăng nhập, quyền, chống giả mạo yêu cầu, rồi gọi route của module.
 // Dùng chung cho hàm Vercel (api/index.js), máy chủ chạy thử (dev.ts) và kiểm thử.
-import { one } from '../kernel/db/database.js';
+import { readiness } from '../kernel/db/readiness.js';
 import { migrationFiles } from '../kernel/db/migrator.js';
 import { timing, type RequestTiming } from '../kernel/db/timing.js';
 import { HttpError } from '../kernel/http/errors.js';
@@ -15,10 +15,8 @@ const router = new Router(app.routes);
 // Mỗi lần hàm khởi động mới: kiểm tra nhanh bằng MỘT câu (đủ migration, đã có danh mục, tham số, quản trị) rồi chạy ngay.
 // Chỉ khi thiếu gì (CSDL mới, có migration mới, chưa có tài khoản quản trị) mới chạy migrate và seed đầy đủ, có khoá.
 async function quickReady() {
-  const r = (await one(app.db, `select (select coalesce(json_agg(name), '[]') from schema_migration) as done,
-    exists(select 1 from market) as seeded, (select count(*)::int from setting where key in ('params', 'thr')) as settings,
-    exists(select 1 from app_user where role = 'admin') as admin`))!;
-  const done = new Set<string>(typeof r.done === 'string' ? JSON.parse(r.done) : r.done);
+  const r = await readiness(app.db);
+  const done = r.done;
   const needAdmin = !!(process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) && !r.admin;
   const missing = migrationFiles().filter(f => !done.has(f));
   const why = [missing.length && 'migration ' + missing.join(','), !r.seeded && 'danh mục', r.settings !== 2 && 'tham số', needAdmin && 'tài khoản quản trị'].filter(Boolean);

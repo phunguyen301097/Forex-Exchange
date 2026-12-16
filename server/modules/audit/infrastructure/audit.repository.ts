@@ -1,11 +1,13 @@
+// SQL của bảng audit_log (chỉ ghi thêm, không sửa, không xoá).
 import type { Executor } from '../../../kernel/db/database.js';
 import { one } from '../../../kernel/db/database.js';
 import type { AuditEntry } from '../../../kernel/audit.js';
-import type { AuditFilter } from '../application/queries.js';
+import type { AuditFilter } from '../../../../shared/contracts/inputs.js';
 
 export class AuditRepository {
   constructor(private readonly db: Executor) {}
 
+  /** ex: Executor của bên phát sự kiện (giao dịch đang mở nếu có), để nhật ký cùng thành công hoặc cùng huỷ với thao tác. */
   async insert(e: AuditEntry, ex: Executor = this.db) {
     await ex.query(`insert into audit_log(user_id, user_name, type, action, detail, ip) values ($1, $2, $3, $4, $5::text::jsonb, $6)`,
       [e.actor?.id || null, e.actor?.name || 'Hệ thống', e.type, e.action, e.detail == null ? null : JSON.stringify(e.detail), e.ip ?? null]);

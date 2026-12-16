@@ -35,7 +35,6 @@ export function History() {
       return null;
     }
     message.success(`Đã nạp ${r.ok}/${r.total} dòng`);
-    reload();
     return r;
   };
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -50,7 +49,7 @@ export function History() {
     finally { setBusy(false); }
   };
   const sample = () => modal.confirm({ title: 'Nạp dữ liệu mẫu?', content: 'Chỉ dùng cho môi trường thử (dev, UAT). Dữ liệu mẫu ghi nguồn "Dữ liệu mẫu" và không ghi đè số bot hoặc chuyên viên đã nhập.', okText: 'Nạp', cancelText: 'Huỷ',
-    onOk: () => act(() => post<{ rates: number }>('admin/history/sample'), r => `Đã nạp ${fmt(r.rates)} dòng tỷ giá mẫu`).then(reload) });
+    onOk: () => act(() => post<{ rates: number }>('admin/history/sample'), r => `Đã nạp ${fmt(r.rates)} dòng tỷ giá mẫu`) });
   const cov = d?.coverage || [];
   const tot = cov.reduce((a, r) => a + r.n, 0), miss = cov.reduce((a, r) => a + (r.miss365 || 0), 0);
   const d0 = cov.map(r => r.d0).filter(Boolean).sort()[0], d1 = cov.map(r => r.d1).filter(Boolean).sort().pop();

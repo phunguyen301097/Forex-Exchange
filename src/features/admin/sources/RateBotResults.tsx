@@ -17,7 +17,7 @@ export function RateBotResults() {
   const latest = Object.fromEntries((o?.latest || []).map(r => [r.source_id, r]));
   const rows = (o?.sources || []).map(s => ({ ...s, key: s.id, r: latest[s.id] }));
   const cnt = (k: string) => rows.filter(x => x.r?.status === k).length;
-  const runAll = async () => { setBusy(true); try { await act(() => post('admin/bot/run', {}), x => `Đã chạy ${x.due} nguồn: ${x.ok} đọc được, ${x.bad} lỗi`); reload(); } catch { /* đã báo */ } finally { setBusy(false); } };
+  const runAll = async () => { setBusy(true); try { await act(() => post('admin/bot/run', {}), x => `Đã chạy ${x.due} nguồn: ${x.ok} đọc được, ${x.bad} lỗi`); } catch { /* đã báo */ } finally { setBusy(false); } };
   return (
     <>
       <Flex justify="space-between" align="center" wrap gap={8} style={{ marginBottom: 12 }}>

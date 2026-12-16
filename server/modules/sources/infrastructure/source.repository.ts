@@ -51,6 +51,11 @@ export class SourceRepository {
     return this.db.query(`select r.id, r.source_id, r.at, r.status, r.reason, r.http, r.ms, r.buy, r.sell, r.src_date::text as src_date, r.src_time, r.note, r.url, b.trigger
     from bot_result r left join bot_run b on b.id = r.run_id where r.at > now() - ($1 || ' days')::interval ${src ? 'and r.source_id = $2' : ''} order by r.at desc limit 500`, src ? [String(days), src] : [String(days)]);
   }
+  /** Số niêm yết bot đọc được (ok, stale) theo ngày công bố của nguồn, lần đọc sau cùng mỗi ngày (đối chiếu chạy song song). */
+  botListedSince(from: string) {
+    return this.db.query<{ market_id: string; d: string; mid: number }>(`select s.market_id, r.src_date::text as d, (array_agg((r.buy + r.sell) / 2 order by r.at desc))[1] as mid
+    from bot_result r join source s on s.id = r.source_id where s.kind = 'listed' and r.status in ('ok', 'stale') and r.src_date >= $1 group by s.market_id, r.src_date`, [from]);
+  }
   async purge(days: number) {
     await this.db.query(`delete from bot_result where at < now() - ($1 || ' days')::interval`, [String(days)]);
     await this.db.query(`delete from bot_run where started_at < now() - ($1 || ' days')::interval`, [String(days)]);

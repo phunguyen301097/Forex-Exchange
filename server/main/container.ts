@@ -21,45 +21,65 @@ import { createSchedulerModule } from '../modules/scheduler/index.js';
 import { createMonitoringModule } from '../modules/monitoring/index.js';
 import { createWorkspaceModule } from '../modules/workspace/index.js';
 
+import type { AuditEvent } from '../modules/audit/index.js';
+import type { SettingsEvent } from '../modules/settings/index.js';
+import type { IdentityEvent } from '../modules/identity/index.js';
+import type { CatalogEvent } from '../modules/catalog/index.js';
+import type { PlanEvent } from '../modules/plans/index.js';
+import type { AlertEvent } from '../modules/alerts/index.js';
+import type { ManualEntryEvent } from '../modules/manual-entry/index.js';
+import type { ForecastEvent } from '../modules/forecast/index.js';
+import type { SourceEvent } from '../modules/sources/index.js';
+import type { SchedulerEvent } from '../modules/scheduler/index.js';
+
+/** Mọi sự kiện miền của ứng dụng: mỗi module khai báo sự kiện của mình ở domain/events.ts. */
+export type AppEvent = AuditEvent | SettingsEvent | IdentityEvent | CatalogEvent | PlanEvent | RateEvent | AlertEvent | ManualEntryEvent | ForecastEvent | SourceEvent | SchedulerEvent;
+
 export function createContainer() {
   const db = new Connection();
-  const events = new EventBus<RateEvent>();
+  const events = new EventBus<AppEvent>();
   const lock = new JobLock(db);
   const migrator = new Migrator(db);
 
-  const audit = createAuditModule(db);
+  // Nhật ký đăng ký nghe trước: mọi sự kiện kèm audit đều được ghi (sau các bộ nghe riêng của sự kiện đó).
+  const audit = createAuditModule({ db, events });
   let identity: ReturnType<typeof createIdentityModule>;
-  const settings = createSettingsModule({ db, audit: audit.trail, users: { activeIds: () => identity.activeUsers.activeIds() } });
-  const getSettings = () => settings.service.get();
-  identity = createIdentityModule({ db, audit: audit.trail, policy: { authParams: async () => (await getSettings()).params.auth } });
-  const catalog = createCatalogModule({ db, audit: audit.trail });
-  const plans = createPlansModule({ db, audit: audit.trail, market: catalog.market });
+  const settings = createSettingsModule({ db, events, users: { activeIds: () => identity.activeIds() } });
+  const getSettings = () => settings.get();
+  identity = createIdentityModule({ db, events, policy: { authParams: async () => (await getSettings()).params.auth } });
+  const catalog = createCatalogModule({ db, events });
+  const plans = createPlansModule({ db, events, market: catalog.market });
 
   let scheduler: ReturnType<typeof createSchedulerModule>;
   const rates = createRatesModule({
-    db, audit: audit.trail, events, plans,
+    db, events, plans,
     catalog: catalog.snapshot, settings: getSettings, markets: catalog.markets, holidays: catalog.holidays,
     tickIfStale: () => scheduler.tickIfStale(),
   });
-  const alerts = createAlertsModule({ db, audit: audit.trail, events, thresholds: async () => (await getSettings()).thr });
-  const manualEntry = createManualEntryModule({
-    db, audit: audit.trail, events, rates,
-    market: catalog.market, markets: catalog.markets, holidays: catalog.holidays, settings: getSettings,
-  });
-  const forecast = createForecastModule({
-    db, audit: audit.trail, markets: catalog.markets, marketIds: catalog.marketIds, settings: getSettings,
-    series: id => rates.queries.series(id),
-  });
+  // Bộ nghe chạy trong giao dịch của bên phát: đọc ngưỡng qua cùng Executor
+  const alerts = createAlertsModule({ db, events, thresholds: async ex => (await settings.get(ex)).thr });
   const sources = createSourcesModule({
-    db, audit: audit.trail, settings: getSettings, holidays: catalog.holidays,
+    db, events, settings: getSettings, holidays: catalog.holidays,
     hasRate: (m, kind, d) => rates.queries.exists(m, kind, d),
     currentFlag: (m, kind, d) => rates.queries.flagOf(m, kind, d),
     record: (src, r) => rates.commands.recordBotReading(src, r),
-    openAlert: a => alerts.open(a),
   });
-  const news = createNewsModule({ db, audit: audit.trail, settings: getSettings, runs: sources.runs });
+  const manualEntry = createManualEntryModule({
+    db, events, market: catalog.market, markets: catalog.markets, holidays: catalog.holidays, settings: getSettings,
+    rates: {
+      writeManual: (t, key, quote, userId) => rates.commands.writeManual(t, key, quote, userId),
+      previous: (m, kind, d) => rates.queries.previous(m, kind, d),
+      autoListedSince: from => rates.queries.autoListedSince(from),
+    },
+    botListedSince: from => sources.botListedSince(from),
+  });
+  const forecast = createForecastModule({
+    db, events, markets: catalog.markets, marketIds: catalog.marketIds, settings: getSettings,
+    series: id => rates.queries.series(id),
+  });
+  const news = createNewsModule({ db, settings: getSettings, runs: sources.runs });
   scheduler = createSchedulerModule({
-    db, audit: audit.trail, lock, settings: getSettings,
+    db, events, lock, settings: getSettings,
     runRates: o => sources.bot.run(o),
     runNews: o => news.run(o),
     autoLockForecast: () => forecast.autoLock(),
@@ -86,12 +106,12 @@ export function createContainer() {
     await db.tx(async t => {
       await t.query('select pg_advisory_xact_lock(7270012)');
       await catalog.seed(t);
-      await settings.repo.seedDefaults(t);
+      await settings.seed(t);
     });
     await identity.ensureAdmin();
   }
 
-  return { db, migrator, seed, routes, authenticate: identity.authenticate, scheduler, sources, news, rates, forecast };
+  return { db, events, migrator, seed, routes, authenticate: identity.authenticate, scheduler, sources, news, rates, forecast };
 }
 
 export type Container = ReturnType<typeof createContainer>;

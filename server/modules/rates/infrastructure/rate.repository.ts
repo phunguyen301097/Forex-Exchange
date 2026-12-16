@@ -4,7 +4,8 @@ import { one } from '../../../kernel/db/database.js';
 import type { RateFlag, RateKind } from '../../../../shared/contracts/catalog.js';
 import type { Quote, RateKey } from '../domain/rate.js';
 
-export type BulkRow = [market_id: string, kind: string, d: string, buy: number | null, sell: number | null, mid: number];
+export type { BulkRow } from '../domain/import-rows.js';
+import type { BulkRow } from '../domain/import-rows.js';
 
 export class RateRepository {
   constructor(private readonly db: Executor) {}
@@ -13,13 +14,13 @@ export class RateRepository {
     return one<{ flag: RateFlag; buy: number; sell: number; mid: number }>(ex, `select flag, buy, sell, mid from rate where market_id = $1 and kind = $2 and d = $3`, [k.market_id, k.kind, k.d]);
   }
   async exists(k: RateKey) { return !!(await one(this.db, `select 1 as x from rate where market_id = $1 and kind = $2 and d = $3`, [k.market_id, k.kind, k.d])); }
-  previous(k: RateKey) {
-    return one<{ mid: number; d: string }>(this.db, `select mid, d::text as d from rate where market_id = $1 and kind = $2 and d < $3 order by d desc limit 1`, [k.market_id, k.kind, k.d]);
+  previous(k: RateKey, ex: Executor = this.db) {
+    return one<{ mid: number; d: string }>(ex, `select mid, d::text as d from rate where market_id = $1 and kind = $2 and d < $3 order by d desc limit 1`, [k.market_id, k.kind, k.d]);
   }
 
   /** Ghi số bot. Điều kiện "where rate.flag = 'auto'" giữ quy tắc người nhập thắng ngay cả khi hai bên ghi cùng lúc. */
-  async upsertAuto(k: RateKey, q: Quote, source: string, srcTime: string | null) {
-    await this.db.query(`insert into rate(market_id, kind, d, buy, sell, mid, flag, source, src_time, updated_at) values ($1,$2,$3,$4,$5,$6,'auto',$7,$8, now())
+  async upsertAuto(k: RateKey, q: Quote, source: string, srcTime: string | null, ex: Executor = this.db) {
+    await ex.query(`insert into rate(market_id, kind, d, buy, sell, mid, flag, source, src_time, updated_at) values ($1,$2,$3,$4,$5,$6,'auto',$7,$8, now())
       on conflict (market_id, kind, d) do update set buy = excluded.buy, sell = excluded.sell, mid = excluded.mid, source = excluded.source, src_time = excluded.src_time, updated_at = now()
       where rate.flag = 'auto'`, [k.market_id, k.kind, k.d, q.buy, q.sell, q.mid, source, srcTime]);
   }
@@ -29,8 +30,8 @@ export class RateRepository {
     [k.market_id, k.kind, k.d, q.buy, q.sell, q.mid, userId]);
   }
 
-  lastTickMid(k: RateKey) {
-    return one<{ mid: number }>(this.db, `select mid from rate_tick where market_id = $1 and kind = $2 and d = $3 order by at desc limit 1`, [k.market_id, k.kind, k.d]);
+  lastTickMid(k: RateKey, ex: Executor = this.db) {
+    return one<{ mid: number }>(ex, `select mid from rate_tick where market_id = $1 and kind = $2 and d = $3 order by at desc limit 1`, [k.market_id, k.kind, k.d]);
   }
   async insertTick(k: RateKey, q: Quote, ex: Executor = this.db) {
     await ex.query(`insert into rate_tick(market_id, kind, d, buy, sell, mid) values ($1,$2,$3,$4,$5,$6)`, [k.market_id, k.kind, k.d, q.buy, q.sell, q.mid]);
