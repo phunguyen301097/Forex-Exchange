@@ -465,7 +465,7 @@ export function Recon() {
     <>
       <PageHead title="Đối chiếu chạy song song" tn="ĐX2" desc={`So số bot lấy với số chuyên viên nhập tay trong giai đoạn chạy song song ${PAR_FROM_S} – ${dmy(TODAY)}. Khớp khi lệch dưới ${fmt(S.thr.match, 2)}%.`} />
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={8}><Card><Statistic title="Tỷ lệ khớp" value={RC.rate} precision={1} suffix="%" styles={{ content: { color: RC.rate >= 95 ? '#389e0d' : '#cf1322' } }} /></Card></Col>
+        <Col xs={8}><Card><Statistic title="Tỷ lệ khớp" value={RC.rate} precision={1} decimalSeparator="," suffix="%" styles={{ content: { color: RC.rate >= 95 ? '#389e0d' : '#cf1322' } }} /></Card></Col>
         <Col xs={8}><Card><Statistic title="Ô lệch" value={x} /></Card></Col>
         <Col xs={8}><Card><Statistic title="Ô thiếu số" value={miss} /></Card></Col>
       </Row>
