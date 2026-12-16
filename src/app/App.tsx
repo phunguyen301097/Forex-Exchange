@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
-import { ConfigProvider, theme, Layout, Menu, Segmented, Button, Result, Flex, Typography, Avatar, Tooltip, Tag, App as AntApp, Badge, Dropdown, Modal, Spin } from 'antd';
+import { ConfigProvider, theme, Layout, Menu, Segmented, Button, Result, Flex, Typography, Avatar, Tooltip, Tag, App as AntApp, Badge, Dropdown, Modal, Spin, Drawer } from 'antd';
 import viVN from 'antd/locale/vi_VN';
-import { DashboardOutlined, FundOutlined, LineChartOutlined, BarChartOutlined, CalendarOutlined, RiseOutlined, BellOutlined, DiffOutlined, ApiOutlined, FileTextOutlined, ScheduleOutlined, AlertOutlined, TeamOutlined, FileSearchOutlined, DatabaseOutlined, SunOutlined, MoonOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined, ControlOutlined, ReadOutlined, LogoutOutlined, KeyOutlined } from '@ant-design/icons';
-import { Ctx, go, useStore } from '../core/ui/kit.tsx';
+import { DashboardOutlined, FundOutlined, LineChartOutlined, BarChartOutlined, CalendarOutlined, RiseOutlined, BellOutlined, DiffOutlined, ApiOutlined, FileTextOutlined, ScheduleOutlined, AlertOutlined, TeamOutlined, FileSearchOutlined, DatabaseOutlined, SunOutlined, MoonOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined, ControlOutlined, ReadOutlined, LogoutOutlined, KeyOutlined, MenuOutlined } from '@ant-design/icons';
+import { Ctx, go, useStore, MQ, useMedia } from '../core/ui/kit.tsx';
 import { RN, S, WD, refresh, historyReady, loadHistory, onHistory, PUBLIC_PAGES } from '../core/store/data.ts';
 import type { Me } from '../../shared/contracts/auth.ts';
 import { CFG, TODAY, dmy } from '../core/config.ts';
@@ -93,7 +93,12 @@ function Shell({ onLogout, onLogin, guest }: RootProps) {
   const [route, param] = useHash(guest);
   const me = S.me || GUEST_ME, role = me.role;
   const [dark, setDark] = useState(initDark);
-  const [collapsed, setCollapsed] = useState(false);
+  // Màn hẹp hơn CFG.ui.menuCollapseMax (laptop 1366, 1440): thu gọn menu trái để bảng điện đủ cột. Người dùng vẫn mở lại được.
+  // Điện thoại (≤ CFG.ui.mobileMax): menu trái ẩn vào nút ☰, bảng hiện thành thẻ.
+  const narrow = useMedia(MQ.narrow), mobile = useMedia(MQ.mobile);
+  const [collapsed, setCollapsed] = useState(narrow);
+  useEffect(() => { setCollapsed(narrow); }, [narrow]);
+  useEffect(() => { document.documentElement.classList.toggle('is-mobile', mobile); }, [mobile]);
   const [, setTick] = useState(0);
   const bump = useCallback(() => setTick(t => t + 1), []);
   // tải lại dữ liệu từ máy chủ sau thao tác ghi rồi vẽ lại
@@ -110,76 +115,139 @@ function Shell({ onLogout, onLogin, guest }: RootProps) {
   return (
     <Ctx.Provider value={{ ...ctx, setDark }}>
       <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { colorPrimary: isAdm ? '#722ed1' : '#1677ff', borderRadius: 8 } }}>
-        <AntApp>{locked ? null : <Frame collapsed={collapsed} setCollapsed={setCollapsed} />}</AntApp>
+        <AntApp>{locked ? null : <Frame collapsed={collapsed} setCollapsed={setCollapsed} mobile={mobile} />}</AntApp>
       </ConfigProvider>
     </Ctx.Provider>
   );
 }
 
-function Frame({ collapsed, setCollapsed }: { collapsed: boolean; setCollapsed: (v: boolean) => void }) {
+function Frame({ collapsed, setCollapsed, mobile }: { collapsed: boolean; setCollapsed: (v: boolean) => void; mobile: boolean }) {
   const { role, me, dark, route, param, setDark, onLogout, onLogin, guest } = useStore();
   const [pwOpen, setPwOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => { setNavOpen(false); }, [route, param]);
   const logout = async () => { try { await post('auth/logout'); } finally { window.location.hash = ''; onLogout(); } };
   const { token } = theme.useToken();
   const isAdm = route.startsWith('qt-');
   const items = guest ? BIZ.filter(r => PUBLIC_PAGES.includes(r.key)) : isAdm ? ADM : BIZ;
   const openAlerts = S.alerts.filter(a => a.open).length;
   const Page = ALL[route].el;
+  const darkNav = dark || isAdm;
+  const navBg = isAdm ? '#1d1233' : undefined;
+  const accent = isAdm ? '#722ed1' : '#1677ff';
 
   const menuItems = items.map(r => ({
     key: r.key, icon: r.icon,
     label: r.badge && openAlerts ? <Flex justify="space-between" align="center">{r.label}<Badge count={openAlerts} size="small" /></Flex>
       : r.tag ? <Flex justify="space-between" align="center">{r.label}<Tag color="purple" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>Thử</Tag></Flex> : r.label,
   }));
+  // Một menu, một bộ điều khiển: máy tính đặt ở menu trái và thanh trên; điện thoại đặt trong menu ẩn (Drawer).
+  const sub = guest ? 'Tỷ giá công bố' : isAdm ? 'Khu Quản trị · P.KTCN' : 'Khu nghiệp vụ · P.ĐTTC';
+  const brand = (small: boolean) => (
+    <div style={{ padding: small ? '18px 8px' : '18px 20px', color: darkNav ? '#fff' : token.colorText }}>
+      <div style={{ fontWeight: 700, fontSize: small ? 13 : 17 }}>{small ? 'TG' : 'Hệ thống tỷ giá'}</div>
+      {!small && <div style={{ fontSize: 12, opacity: .65 }}>{sub}</div>}
+    </div>
+  );
+  const nav = (
+    <Menu mode="inline" theme={darkNav ? 'dark' : 'light'} selectedKeys={[ALL[route].menu || route]} items={menuItems} onClick={e => go(isMktPage(e.key) && isMktPage(route) && param ? e.key + '/' + param : e.key)}
+      style={{ borderInlineEnd: 'none', background: navBg }} />
+  );
+  const area = guest ? (
+    <Tooltip title="Đăng nhập để xem báo cáo, dự báo, kế hoạch và các phần nội bộ"><Tag icon={<LockOutlined />} variant="filled" style={mobile ? { whiteSpace: 'normal', marginInlineEnd: 0 } : undefined}>Đang xem không đăng nhập</Tag></Tooltip>
+  ) : role === 'admin' ? (
+    <Segmented value={isAdm ? 'adm' : 'biz'} onChange={v => go(v === 'adm' ? 'qt-tong-quan' : 'tong-quan')} block={mobile}
+      options={[{ value: 'biz', label: 'Nghiệp vụ', icon: <LineChartOutlined /> }, { value: 'adm', label: 'Quản trị', icon: <SettingOutlined /> }]} />
+  ) : (
+    <Tag icon={<LockOutlined />} variant="filled" style={mobile ? { whiteSpace: 'normal', marginInlineEnd: 0 } : undefined}>Khu Quản trị chỉ dành cho vai trò Quản trị</Tag>
+  );
+  const envTag = S.env && S.env !== 'production' ? <Tooltip title="Môi trường thử, số liệu có thể là dữ liệu mẫu"><Tag color={S.env === 'uat' ? 'gold' : 'cyan'} style={{ marginInlineEnd: 0 }}>{S.env.toUpperCase()}</Tag></Tooltip> : null;
+  const themeBtn = (
+    <Tooltip title={dark ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối'}>
+      <Button icon={dark ? <SunOutlined /> : <MoonOutlined />} onClick={() => setDark(!dark)} aria-label={dark ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối'} />
+    </Tooltip>
+  );
+  const loginBtn = <Button type="primary" icon={<UserOutlined />} onClick={() => onLogin()} block={mobile}>Đăng nhập</Button>;
+  const who = (
+    <Flex align="center" gap={8}>
+      <Avatar style={{ background: accent }} icon={<UserOutlined />} />
+      <div style={{ lineHeight: 1.2 }}>
+        <div style={{ fontWeight: 600 }}>{me.name}</div>
+        <div style={{ fontSize: 12, color: darkNav && mobile ? 'rgba(255,255,255,.65)' : token.colorTextSecondary }}>{RN[role]}</div>
+      </div>
+    </Flex>
+  );
+  const pwModal = (
+    <Modal open={pwOpen} onCancel={() => setPwOpen(false)} footer={null} title="Đổi mật khẩu" destroyOnHidden>
+      <ChangePasswordForm onDone={() => { setPwOpen(false); }} onCancel={() => setPwOpen(false)} />
+    </Modal>
+  );
+  const headerStyle: React.CSSProperties = { background: token.colorBgContainer, padding: mobile ? '0 12px' : '0 20px', borderBottom: '1px solid ' + token.colorBorderSecondary, position: 'sticky', top: 0, zIndex: 10, height: 'auto', lineHeight: 'normal', paddingBlock: mobile ? 8 : 10 };
 
   return (
         <Layout style={{ minHeight: '100vh' }}>
-          <Layout.Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} width={244} breakpoint="lg" theme={dark || isAdm ? 'dark' : 'light'}
-            style={{ borderRight: dark || isAdm ? 'none' : '1px solid ' + token.colorBorderSecondary, background: isAdm ? '#1d1233' : undefined }}>
-            <div style={{ padding: collapsed ? '18px 8px' : '18px 20px', color: dark || isAdm ? '#fff' : token.colorText }}>
-              <div style={{ fontWeight: 700, fontSize: collapsed ? 13 : 17 }}>{collapsed ? 'TG' : 'Hệ thống tỷ giá'}</div>
-              {!collapsed && <div style={{ fontSize: 12, opacity: .65 }}>{guest ? 'Tỷ giá công bố' : isAdm ? 'Khu Quản trị · P.KTCN' : 'Khu nghiệp vụ · P.ĐTTC'}</div>}
-            </div>
-            <Menu mode="inline" theme={dark || isAdm ? 'dark' : 'light'} selectedKeys={[ALL[route].menu || route]} items={menuItems} onClick={e => go(isMktPage(e.key) && isMktPage(route) && param ? e.key + '/' + param : e.key)}
-              style={{ borderInlineEnd: 'none', background: isAdm ? '#1d1233' : undefined }} />
-          </Layout.Sider>
-          <Layout>
-            <Layout.Header style={{ background: token.colorBgContainer, padding: '0 20px', borderBottom: '1px solid ' + token.colorBorderSecondary, position: 'sticky', top: 0, zIndex: 10, height: 'auto', lineHeight: 'normal', paddingBlock: 10 }}>
-              <Flex justify="space-between" align="center" wrap gap={12}>
-                <Flex align="center" gap={12} wrap>
-                  {guest ? (
-                    <Tooltip title="Đăng nhập để xem báo cáo, dự báo, kế hoạch và các phần nội bộ"><Tag icon={<LockOutlined />} variant="filled">Đang xem không đăng nhập</Tag></Tooltip>
-                  ) : role === 'admin' ? (
-                    <Segmented value={isAdm ? 'adm' : 'biz'} onChange={v => go(v === 'adm' ? 'qt-tong-quan' : 'tong-quan')}
-                      options={[{ value: 'biz', label: 'Nghiệp vụ', icon: <LineChartOutlined /> }, { value: 'adm', label: 'Quản trị', icon: <SettingOutlined /> }]} />
-                  ) : (
-                    <Tag icon={<LockOutlined />} variant="filled">Khu Quản trị chỉ dành cho vai trò Quản trị</Tag>
-                  )}
-                  <Typography.Text type="secondary">{WD[TODAY.getDay()]}, {dmy(TODAY)}{CFG.isPast ? ' (đang xem lại ngày cũ)' : ''}</Typography.Text>
-                  {S.env && S.env !== 'production' && <Tooltip title="Môi trường thử, số liệu có thể là dữ liệu mẫu"><Tag color={S.env === 'uat' ? 'gold' : 'cyan'}>{S.env.toUpperCase()}</Tag></Tooltip>}
-                </Flex>
-                <Flex align="center" gap={10} wrap>
-                  <Tooltip title={dark ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối'}>
-                    <Button icon={dark ? <SunOutlined /> : <MoonOutlined />} onClick={() => setDark(!dark)} />
-                  </Tooltip>
-                  {guest ? <Button type="primary" icon={<UserOutlined />} onClick={() => onLogin()}>Đăng nhập</Button> : <>
-                  <Dropdown trigger={['click']} menu={{ items: [{ key: 'pw', icon: <KeyOutlined />, label: 'Đổi mật khẩu' }, { key: 'out', icon: <LogoutOutlined />, label: 'Đăng xuất' }], onClick: e => (e.key === 'out' ? logout() : setPwOpen(true)) }}>
-                    <Flex align="center" gap={8} style={{ cursor: 'pointer' }} role="button" aria-label="Tài khoản">
-                      <Avatar style={{ background: isAdm ? '#722ed1' : '#1677ff' }} icon={<UserOutlined />} />
-                      <div style={{ lineHeight: 1.2 }}>
-                        <div style={{ fontWeight: 600 }}>{me.name}</div>
-                        <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{RN[role]}</div>
-                      </div>
-                    </Flex>
-                  </Dropdown>
-                  <Modal open={pwOpen} onCancel={() => setPwOpen(false)} footer={null} title="Đổi mật khẩu" destroyOnHidden>
-                    <ChangePasswordForm onDone={() => { setPwOpen(false); }} onCancel={() => setPwOpen(false)} />
-                  </Modal>
-                  </>}
-                </Flex>
+          {!mobile && (
+            <Layout.Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} width={244} theme={darkNav ? 'dark' : 'light'}
+              style={{ borderRight: darkNav ? 'none' : '1px solid ' + token.colorBorderSecondary, background: navBg }}>
+              {brand(collapsed)}
+              {nav}
+            </Layout.Sider>
+          )}
+          {mobile && (
+            <Drawer placement="left" open={navOpen} onClose={() => setNavOpen(false)} size={288} closable={false}
+              styles={{ body: { padding: 0, background: navBg || (dark ? '#001529' : token.colorBgContainer) }, header: { display: 'none' } }}>
+              {brand(false)}
+              <Flex vertical gap={10} style={{ padding: '0 16px 14px', color: darkNav ? '#fff' : undefined }}>
+                {guest ? loginBtn : <>
+                  {who}
+                  <Flex gap={8} wrap>
+                    <Button size="small" icon={<KeyOutlined />} onClick={() => { setNavOpen(false); setPwOpen(true); }}>Đổi mật khẩu</Button>
+                    <Button size="small" icon={<LogoutOutlined />} onClick={logout}>Đăng xuất</Button>
+                  </Flex>
+                </>}
+                {area}
               </Flex>
+              {nav}
+            </Drawer>
+          )}
+          <Layout>
+            <Layout.Header style={headerStyle}>
+              {mobile ? (
+                <Flex justify="space-between" align="center" gap={8}>
+                  <Flex align="center" gap={8} style={{ minWidth: 0 }}>
+                    <Button type="text" icon={<MenuOutlined />} onClick={() => setNavOpen(true)} aria-label="Mở menu" />
+                    <div style={{ lineHeight: 1.2, minWidth: 0 }}>
+                      <div style={{ fontWeight: 700 }}>Hệ thống tỷ giá</div>
+                      <div style={{ fontSize: 12, color: token.colorTextSecondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{guest ? 'Tỷ giá công bố' : isAdm ? 'Quản trị' : 'Nghiệp vụ'} · {dmy(TODAY)}{CFG.isPast ? ' (ngày cũ)' : ''}</div>
+                    </div>
+                  </Flex>
+                  <Flex align="center" gap={6}>
+                    {envTag}
+                    {themeBtn}
+                    {guest ? <Button type="primary" icon={<UserOutlined />} onClick={() => onLogin()} aria-label="Đăng nhập" />
+                      : <Avatar style={{ background: accent, cursor: 'pointer' }} icon={<UserOutlined />} onClick={() => setNavOpen(true)} />}
+                  </Flex>
+                </Flex>
+              ) : (
+                <Flex justify="space-between" align="center" wrap gap={12}>
+                  <Flex align="center" gap={12} wrap>
+                    {area}
+                    <Typography.Text type="secondary">{WD[TODAY.getDay()]}, {dmy(TODAY)}{CFG.isPast ? ' (đang xem lại ngày cũ)' : ''}</Typography.Text>
+                    {envTag}
+                  </Flex>
+                  <Flex align="center" gap={10} wrap>
+                    {themeBtn}
+                    {guest ? loginBtn : (
+                      <Dropdown trigger={['click']} menu={{ items: [{ key: 'pw', icon: <KeyOutlined />, label: 'Đổi mật khẩu' }, { key: 'out', icon: <LogoutOutlined />, label: 'Đăng xuất' }], onClick: e => (e.key === 'out' ? logout() : setPwOpen(true)) }}>
+                        <div style={{ cursor: 'pointer' }} role="button" aria-label="Tài khoản">{who}</div>
+                      </Dropdown>
+                    )}
+                  </Flex>
+                </Flex>
+              )}
+              {!guest && pwModal}
             </Layout.Header>
-            <Layout.Content style={{ padding: 20 }}>
+            <Layout.Content style={{ padding: mobile ? 12 : 20 }}>
               {isAdm && role !== 'admin' ? (
                 <Result status="403" title="Không có quyền vào khu Quản trị"
                   subTitle={'Vai trò hiện tại là ' + RN[role] + '. Khu Quản trị (nguồn, lịch chạy, ngưỡng, người dùng, nhật ký) chỉ dành cho Quản trị P.KTCN.'}

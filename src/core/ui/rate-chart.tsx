@@ -1,7 +1,7 @@
 import React from 'react';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, Legend, CartesianGrid } from 'recharts';
 import { M, D, fmt, buy, sell, planAt, yearAgo, type MarketView } from '../store/data.ts';
-import { useSer } from './kit.tsx';
+import { useSer, useChartH } from './kit.tsx';
 
 // danh sách tính khi vẽ (không tính lúc nạp tệp) để tệp trang được tải song song với dữ liệu
 
@@ -21,11 +21,11 @@ export function series(m: MarketView, from: number, to: number, step = 1): Serie
 }
 
 export function RateChart({ m, data, keys, height = 300 }: { m: MarketView; data: SeriesPoint[]; keys: SeriesKey[]; height?: number }) {
-  const c = useSer();
+  const c = useSer(), chartH = useChartH(height);
   const names: Record<SeriesKey, string> = { buy: 'Mua', sell: 'Bán', mid: 'Trung bình', fr: 'Tự do', plan: 'Kế hoạch', ly: 'Cùng kỳ năm trước' };
   const col: Record<SeriesKey, string> = { buy: c.buy, sell: c.sell, mid: c.mid, fr: c.free, plan: c.plan, ly: c.axis };
   return (
-    <ResponsiveContainer width="100%" height={height}>
+    <ResponsiveContainer width="100%" height={chartH}>
       <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
         <CartesianGrid stroke={c.grid} vertical={false} />
         <XAxis dataKey="d" tick={{ fontSize: 11, fill: c.axis }} minTickGap={40} stroke={c.grid} />

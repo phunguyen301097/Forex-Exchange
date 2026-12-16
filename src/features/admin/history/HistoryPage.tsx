@@ -1,9 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { Card, Table, Statistic, Row, Col, Tag, Button, Timeline, Empty, App as AntApp } from 'antd';
+import { Card, Statistic, Row, Col, Tag, Button, Timeline, Empty, App as AntApp } from 'antd';
 import { DownloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { TODAY, ymd, vnTime } from '../../../core/config.ts';
 import { M, MP, fmt } from '../../../core/store/data.ts';
-import { PageHead, go, useAction } from '../../../core/ui/kit.tsx';
+import { PageHead, go, useAction, RTable } from '../../../core/ui/kit.tsx';
 import { post, ApiError } from '../../../core/api/client.ts';
 import { makeXlsx, download } from '../../../core/lib/xlsx.ts';
 import { readSheet, toYmd } from '../../../core/lib/xlsx-read.ts';
@@ -30,7 +30,7 @@ export function History() {
     if (r.invalid) {
       const b = r.invalid;
       modal.confirm({ width: 620, title: b.error, okText: b.okRows ? `Bỏ qua dòng lỗi, nạp ${b.okRows} dòng` : 'Đóng', cancelText: 'Huỷ', okButtonProps: { disabled: !b.okRows },
-        content: <Table size="small" rowKey="line" pagination={{ pageSize: 8 }} dataSource={b.errors} columns={[{ title: 'Dòng', dataIndex: 'line', width: 70 }, { title: 'Lỗi', dataIndex: 'error' }]} />,
+        content: <RTable size="small" rowKey="line" pagination={{ pageSize: 8 }} dataSource={b.errors} columns={[{ title: 'Dòng', dataIndex: 'line', width: 70 }, { title: 'Lỗi', dataIndex: 'error' }]} />,
         onOk: () => b.okRows && act(() => send(file, rows, true), null) });
       return null;
     }
@@ -70,7 +70,7 @@ export function History() {
         <Col xs={12} lg={6}><Card><Statistic title="Ngày làm việc còn thiếu (365 ngày)" value={d ? miss : '–'} styles={{ content: { color: miss ? '#cf1322' : undefined } }} /></Card></Col>
       </Row>
       <Card title="Độ phủ theo thị trường" style={{ marginBottom: 16 }}>
-        <Table size="small" pagination={false} loading={!d} rowKey={r => r.market_id + r.kind} dataSource={cov} scroll={{ x: 760 }} columns={[
+        <RTable size="small" pagination={false} loading={!d} rowKey={r => r.market_id + r.kind} dataSource={cov} scroll={{ x: 760 }} columns={[
           { title: 'Thị trường', dataIndex: 'market_id', render: (v, r) => <span><b>{MP[v]?.name || v}</b> · {KIND[r.kind].toLowerCase()}</span> },
           { title: 'Từ ngày', dataIndex: 'd0', render: dmyS }, { title: 'Đến ngày', dataIndex: 'd1', render: dmyS },
           { title: 'Số ngày', dataIndex: 'n', align: 'right' as const, render: v => fmt(v) },

@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Card, Table, Statistic, Row, Col, Flex, Button, Segmented, Checkbox, Typography, Empty } from 'antd';
+import { Card, Statistic, Row, Col, Flex, Button, Segmented, Checkbox, Typography, Empty } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { MO, monthLabel, ymd } from '../../core/config.ts';
 import { L, D, N, fmt, pct, dstr, buy, sell, planAt, srcAt, isWk, QT06, yearAgo } from '../../core/store/data.ts';
-import { DevTag, FlagTag, logExport } from '../../core/ui/kit.tsx';
+import { DevTag, FlagTag, logExport, RTable } from '../../core/ui/kit.tsx';
 import { makeXlsx, download } from '../../core/lib/xlsx.ts';
 
 import { RateChart, series } from '../../core/ui/rate-chart.tsx';
@@ -66,7 +66,7 @@ export function ReportTab({ m }: { m: MarketView }) {
         {shown.length ? <RateChart m={m} data={data} keys={shown} height={340} /> : <Empty description="Chọn ít nhất một chuỗi" />}
       </Card>
       <Card title="Bảng số liệu theo ngày" extra={<Typography.Text type="secondary">Cuối tuần, ngày lễ lấy tỷ giá ngày công bố gần nhất trước đó (QT06)</Typography.Text>}>
-        <Table size="small" dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 1100 }} columns={[
+        <RTable size="small" dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 1100 }} columns={[
           { title: 'Ngày', dataIndex: 'd' },
           { title: 'Mua', dataIndex: 'b', align: 'right' as const, render: v => <span className="num">{fmt(v, m.dec)}</span> },
           { title: 'Bán', dataIndex: 's', align: 'right' as const, render: v => <span className="num">{fmt(v, m.dec)}</span> },

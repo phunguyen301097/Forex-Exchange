@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { Card, Table, Row, Col, Flex, Tag, Select, Segmented, Typography, Alert, App as AntApp } from 'antd';
+import { Card, Row, Col, Flex, Tag, Select, Segmented, Typography, Alert, App as AntApp } from 'antd';
 import { CheckCircleOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, XAxis, YAxis, Tooltip as RTooltip, Legend, CartesianGrid, BarChart, Bar, Cell, ReferenceLine } from 'recharts';
 import { TODAY, Y, MO, dm, monthLabel } from '../../core/config.ts';
 import { M, L, D, fmt, pct, dstr, verAt, S, endOf, actualEnd, vtgPlanEnd, fvDefault, fvPlanEnd } from '../../core/store/data.ts';
 import { fcNow } from '../forecast/fc-store.ts';
-import { PageHead, DevTag, useStore, useSer, EditBtn, useAction } from '../../core/ui/kit.tsx';
+import { PageHead, DevTag, useStore, useSer, EditBtn, useAction, RTable, useChartH } from '../../core/ui/kit.tsx';
 import { post } from '../../core/api/client.ts';
 import type { FcVersion } from '../../core/store/data.ts';
 
@@ -16,7 +16,7 @@ import type { FcVersion } from '../../core/store/data.ts';
 const months = () => [...Array(MO + 1)].map((_, i) => ({ value: i, label: monthLabel(i) + (i === MO ? ` (đến ${dm(TODAY)})` : '') }));
 const devOf = (a: number | null | undefined, p: number | null | undefined) => (p && a ? (a / p - 1) * 100 : null);
 export function Compare() {
-  const c = useSer();
+  const c = useSer(), cmpH = useChartH(420);
   const { role } = useStore();
   const { modal } = AntApp.useApp();
   const act = useAction();
@@ -62,7 +62,7 @@ export function Compare() {
           <Card title={'Thực tế cuối tháng so với kế hoạch · ' + months()[mo].label}
             extra={<Flex align="center" gap={6}><Typography.Text type="secondary">Kế hoạch dự báo</Typography.Text>
               <Select size="small" value={vSel} onChange={setVno} style={{ width: 200 }} aria-label="Phiên bản kế hoạch dự báo" options={vers.map(v => ({ value: v.v, label: vLabel(v) + (defV && v.v === defV.v ? ' (mặc định)' : '') }))} /></Flex>}>
-            <Table size="middle" pagination={false} dataSource={rows} scroll={{ x: 760 }} columns={[
+            <RTable size="middle" pagination={false} dataSource={rows} scroll={{ x: 760 }} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: m => <b>{m.name}</b> },
               { title: 'KH VTG cuối tháng', dataIndex: 'pl', align: 'right' as const, render: (v, r) => (v == null ? <Typography.Text type="secondary">Chưa có</Typography.Text> : <span className="num">{fmt(v, r.m.dec)} <Tag style={{ marginInlineEnd: 0 }}>v{r.v}</Tag></span>) },
               { title: 'KH dự báo cuối tháng', dataIndex: 'fp', align: 'right' as const, render: (v, r) => <span className="num">{v == null ? '–' : fmt(v, r.m.dec)}</span> },
@@ -74,7 +74,7 @@ export function Compare() {
         </Col>
         <Col xs={24} xl={9}>
           <Card title="Mức lệch theo thị trường (%)">
-            <ResponsiveContainer width="100%" height={420}>
+            <ResponsiveContainer width="100%" height={cmpH}>
               <BarChart data={rows.map(r => ({ n: r.m.name, dev: r.dev == null ? null : +r.dev.toFixed(2), devF: r.devF == null ? null : +r.devF.toFixed(2) }))} layout="vertical" margin={{ left: 20, right: 20 }}>
                 <CartesianGrid stroke={c.grid} horizontal={false} />
                 <XAxis type="number" tick={{ fontSize: 11, fill: c.axis }} stroke={c.grid} />
@@ -92,7 +92,7 @@ export function Compare() {
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} xl={16}>
           <Card title={`Bảng lệch theo tháng năm ${Y} (%)`} extra={<Segmented size="small" value={heatBy} onChange={setHeatBy} options={[{ value: 'vtg', label: 'So KH VTG' }, { value: 'fc', label: 'So KH dự báo' }]} />}>
-            <Table className="heat" size="small" pagination={false} dataSource={heat} scroll={{ x: 900 }} columns={[
+            <RTable mobile="scroll" className="heat" size="small" pagination={false} dataSource={heat} scroll={{ x: 900 }} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: m => m.name, fixed: 'left' as const, width: 120 },
               ...[...Array(12)].map((_, k) => ({ title: 'T' + (k + 1), dataIndex: k, align: 'center' as const, onCell: (r: Record<number, number | null>) => ({ style: { background: hc(r[k]) } }), render: (v: number | null) => <span className="num">{v == null ? '–' : fmt(v, 1)}</span> })),
             ]} />
@@ -101,7 +101,7 @@ export function Compare() {
         </Col>
         <Col xs={24} xl={8}>
           <Card title="Phiên bản kế hoạch dự báo">
-            <Table size="small" rowKey="v" pagination={{ pageSize: 6, showSizeChanger: false }} dataSource={[...M0.fv].reverse()} columns={[
+            <RTable size="small" rowKey="v" pagination={{ pageSize: 6, showSizeChanger: false }} dataSource={[...M0.fv].reverse()} columns={[
               { title: 'Bản', dataIndex: 'v', render: v => <b>v{v}</b> },
               { title: 'Chốt ngày', dataIndex: 'at', render: v => dstr(v) },
               { title: 'Cách chốt', dataIndex: 'how', render: v => <Tag color={v === 'Chốt tay' ? 'blue' : 'default'}>{v}</Tag> },

@@ -1,9 +1,9 @@
 import React from 'react';
-import { Card, Table, Statistic, Row, Col, Flex, Tag, Button, Timeline, Descriptions, Tooltip } from 'antd';
+import { Card, Statistic, Row, Col, Flex, Tag, Button, Timeline, Descriptions, Tooltip } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { vnTime } from '../../../core/config.ts';
 import { fmt } from '../../../core/store/data.ts';
-import { PageHead, go } from '../../../core/ui/kit.tsx';
+import { PageHead, go, RTable } from '../../../core/ui/kit.tsx';
 
 import { BST, ErrBox, bytes, dmyS, useGet } from '../shared.tsx';
 import type { AdminOverview, AuditPage } from '../../../../shared/contracts/admin.ts';
@@ -53,10 +53,10 @@ export function AdminDash() {
             ]} />
           </Card>
           <Card title="Thao tác gần đây" style={{ marginTop: 16 }} extra={<Button size="small" onClick={() => go('qt-nhat-ky')}>Xem nhật ký</Button>}>
-            <Table size="small" pagination={false} rowKey="id" dataSource={(audit?.rows || []).slice(0, 6)} loading={!audit} columns={[{ title: 'Thời điểm', dataIndex: 'at', width: 140, render: vnTime }, { title: 'Người', dataIndex: 'user_name' }, { title: 'Thao tác', dataIndex: 'action' }]} />
+            <RTable size="small" pagination={false} rowKey="id" dataSource={(audit?.rows || []).slice(0, 6)} loading={!audit} columns={[{ title: 'Thời điểm', dataIndex: 'at', width: 140, render: vnTime }, { title: 'Người', dataIndex: 'user_name' }, { title: 'Thao tác', dataIndex: 'action' }]} />
           </Card>
           <Card title="Lượt chạy bot gần đây" style={{ marginTop: 16 }}>
-            <Table size="small" pagination={false} rowKey="id" dataSource={o.runs.slice(0, 8)} columns={[
+            <RTable size="small" pagination={false} rowKey="id" dataSource={o.runs.slice(0, 8)} columns={[
               { title: 'Bắt đầu', dataIndex: 'started_at', render: vnTime, width: 140 },
               { title: 'Bot', dataIndex: 'kind', render: v => (v === 'news' ? 'Tin tức' : v === 'rates' ? 'Tỷ giá' : v) },
               { title: 'Cách chạy', dataIndex: 'trigger', render: (v: string) => (({ cron: 'Theo lịch', lazy: 'Khi mở ứng dụng', manual: 'Chạy ngay' } as Record<string, string>)[v] || v) },

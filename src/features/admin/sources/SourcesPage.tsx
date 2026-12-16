@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import type { TableColumnsType } from 'antd';
 import type { Dayjs } from 'dayjs';
-import { Card, Table, Flex, Tag, Button, Drawer, Form, Input, InputNumber, Select, Switch, Tabs, TimePicker, Typography, Tooltip, App as AntApp } from 'antd';
+import { Card, Flex, Tag, Button, Drawer, Form, Input, InputNumber, Select, Switch, Tabs, TimePicker, Typography, Tooltip, App as AntApp } from 'antd';
 import { SettingOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import { vnTime } from '../../../core/config.ts';
 import { fmt } from '../../../core/store/data.ts';
-import { PageHead, useStore, go, useAction } from '../../../core/ui/kit.tsx';
+import { PageHead, useStore, go, useAction, RTable } from '../../../core/ui/kit.tsx';
 import { post, put } from '../../../core/api/client.ts';
 
 import { BST, ErrBox, KIND, LVL, dmyS, hmT, useGet } from '../shared.tsx';
@@ -49,7 +49,7 @@ export function Sources() {
       <PageHead title="Nguồn và bot" tn="TN14.1 · ĐX5 · ĐX6" desc="Mỗi nguồn có cấu hình riêng: địa chỉ, cách đọc số, mức tự động, giờ chạy, số lần thử lại và phương án dự phòng. Đổi cấu hình có ghi nhật ký." />
       <ErrBox err={err} />
       <Tabs activeKey={tab} onChange={k => go(k === 'cau-hinh' ? 'qt-nguon' : 'qt-nguon/' + k)} items={[
-        { key: 'cau-hinh', label: 'Cấu hình nguồn', children: <Card><Table size="middle" rowKey="id" loading={!list} columns={cols} dataSource={list || []} pagination={false} scroll={{ x: 1150 }} /></Card> },
+        { key: 'cau-hinh', label: 'Cấu hình nguồn', children: <Card><RTable size="middle" rowKey="id" loading={!list} columns={cols} dataSource={list || []} pagination={false} scroll={{ x: 1150 }} /></Card> },
         { key: 'kiem-tra', label: 'Kết quả bot tỷ giá', children: <RateBotResults /> },
         { key: 'tin-tuc', label: 'Bot tin tức', children: <NewsBot /> },
       ]} />
@@ -88,7 +88,7 @@ function RunBtn({ r, busy, run }: { r: SourceRow; busy: string | null; run: (r: 
 }
 function SourceLog({ id }: { id: string }) {
   const [rows] = useGet<BotResultRow[]>('admin/bot/results?days=7&source=' + encodeURIComponent(id));
-  return <Table size="small" rowKey="id" loading={!rows} dataSource={rows || []} pagination={{ pageSize: 15, showSizeChanger: false }} columns={[
+  return <RTable size="small" rowKey="id" loading={!rows} dataSource={rows || []} pagination={{ pageSize: 15, showSizeChanger: false }} columns={[
     { title: 'Thời điểm', dataIndex: 'at', render: vnTime, width: 140 },
     { title: 'Kết quả', dataIndex: 'status', render: (v: BotStatus) => <Tag color={BST[v]?.[0]}>{BST[v]?.[1] || v}</Tag> },
     { title: 'Ngày số', dataIndex: 'src_date', render: dmyS },

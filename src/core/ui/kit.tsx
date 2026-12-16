@@ -1,9 +1,10 @@
-import React, { createContext, useContext, type ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useActionWith, type Action } from '../api/mutations.ts';
-import type { ButtonProps } from 'antd';
-import { Flex, Typography, Tag, Tooltip, Button, App as AntApp } from 'antd';
+import type { ButtonProps, TableProps } from 'antd';
+import { Flex, Typography, Tag, Tooltip, Button, Table, List, App as AntApp } from 'antd';
 import { S, flagColor, QT06, fmt } from '../store/data.ts';
 import { post } from '../api/client.ts';
+import { CFG } from '../config.ts';
 import type { Me, Role } from '../../../shared/contracts/auth.ts';
 
 // Quy ước màu cố định theo đề xuất P.ĐTTC, dùng chung mọi màn: tỷ giá tăng (nội tệ yếu đi) là đỏ kèm dấu +,
@@ -85,6 +86,7 @@ export const useAction = (): Action => useActionWith(useStore().reload);
 
 export interface ListItem { key: string | number; icon?: ReactNode; title: ReactNode; desc?: ReactNode; actions?: ReactNode }
 export function ItemList({ items, empty }: { items: ListItem[]; empty: ReactNode }) {
+  const mobile = useMobile();
   if (!items.length) return <Typography.Text type="secondary">{empty}</Typography.Text>;
   return (
     <div>
@@ -94,10 +96,76 @@ export function ItemList({ items, empty }: { items: ListItem[]; empty: ReactNode
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600 }}>{it.title}</div>
             <Typography.Text type="secondary">{it.desc}</Typography.Text>
+            {mobile && it.actions && <Flex gap={6} wrap style={{ marginTop: 8 }}>{it.actions}</Flex>}
           </div>
-          <Flex gap={6} wrap justify="flex-end">{it.actions}</Flex>
+          {!mobile && <Flex gap={6} wrap justify="flex-end">{it.actions}</Flex>}
         </Flex>
       ))}
     </div>
+  );
+}
+
+// Độ rộng màn hình theo điểm chuyển trong CFG.ui. Mọi màn dùng các hook này, không tự đặt media query riêng.
+export const MQ = {
+  mobile: `(max-width: ${CFG.ui.mobileMax + 0.98}px)`,
+  tablet: `(min-width: ${CFG.ui.mobileMax + 1}px) and (max-width: ${CFG.ui.tabletMax + 0.98}px)`,
+  narrow: `(max-width: ${CFG.ui.menuCollapseMax + 0.98}px)`,
+};
+const mm = (q: string) => typeof window !== 'undefined' && !!window.matchMedia?.(q).matches;
+export function useMedia(q: string): boolean {
+  const [v, setV] = useState(() => mm(q));
+  useEffect(() => {
+    const l = window.matchMedia?.(q); if (!l) return;
+    const f = (e: MediaQueryListEvent) => setV(e.matches); setV(l.matches);
+    l.addEventListener?.('change', f); return () => l.removeEventListener?.('change', f);
+  }, [q]);
+  return v;
+}
+export const useMobile = () => useMedia(MQ.mobile);
+// Chiều cao biểu đồ: điện thoại dùng CFG.ui.chartHeightMobile nếu biểu đồ cao hơn mức đó.
+export const useChartH = (h: number) => (useMobile() ? Math.min(h, CFG.ui.chartHeightMobile) : h);
+
+// Bảng dùng chung: máy tính và máy tính bảng là bảng antd như cũ; điện thoại hiện mỗi dòng thành một thẻ,
+// cột đầu làm tiêu đề thẻ, các cột còn lại là cặp nhãn: giá trị; cột không tiêu đề (nút thao tác) chiếm cả dòng.
+// Bảng dạng ma trận (heatmap, đối chiếu, tổng hợp tháng) đặt mobile="scroll" để giữ bảng và cuộn ngang.
+interface LeafCol { key?: React.Key; title?: ReactNode; dataIndex?: string | number | readonly (string | number)[]; render?: (v: unknown, r: unknown, i: number) => ReactNode; hidden?: boolean; children?: LeafCol[]; group?: ReactNode }
+const leafCols = (cols: LeafCol[], group?: ReactNode): LeafCol[] => cols.flatMap(c => (c.children ? leafCols(c.children, c.title) : [{ ...c, group }]));
+const cellOf = (c: LeafCol, r: Record<string, unknown>, i: number): ReactNode => {
+  const di = c.dataIndex;
+  const v = Array.isArray(di) ? di.reduce<unknown>((o, k) => (o as Record<string | number, unknown> | undefined)?.[k], r) : di != null ? r[di as string] : undefined;
+  return c.render ? c.render(v, r, i) : (v as ReactNode);
+};
+export function RTable<T extends object>({ mobile = 'cards', ...p }: TableProps<T> & { mobile?: 'cards' | 'scroll' }) {
+  const isM = useMobile();
+  if (!isM || mobile !== 'cards') return <Table<T> {...p} scroll={isM && mobile === 'scroll' ? { x: 'max-content', ...p.scroll } : p.scroll} />;
+  const data = (p.dataSource || []) as readonly T[];
+  const cols = leafCols((p.columns || []) as LeafCol[]).filter(c => !c.hidden);
+  const [head, ...rest] = cols;
+  const pg = p.pagination && typeof p.pagination === 'object' ? { pageSize: p.pagination.pageSize || 10, size: 'small' as const, align: 'center' as const, showSizeChanger: false } : false;
+  const rk = (r: T, i: number): React.Key => {
+    const k = p.rowKey;
+    return typeof k === 'function' ? k(r, i) : ((r as Record<string, unknown>)[(k as string) || 'key'] as React.Key) ?? i;
+  };
+  return (
+    <List<T> className="mcards" dataSource={data as T[]} pagination={pg} loading={!!p.loading} locale={p.locale?.emptyText != null ? { emptyText: p.locale.emptyText as ReactNode } : undefined} rowKey={r => rk(r, data.indexOf(r))}
+      renderItem={(r, i) => {
+        const ev = (p.onRow ? p.onRow(r, i) : {}) as { onClick?: React.MouseEventHandler<HTMLElement> };
+        const row = r as Record<string, unknown>;
+        return (
+          <div className={'mcard' + (ev.onClick ? ' clickable-row' : '')} onClick={ev.onClick}>
+            {head && <div className="mhead">{cellOf(head, row, i)}</div>}
+            <div className="mgrid">
+              {rest.map((c, k) => (c.title ? (
+                <React.Fragment key={String(c.key ?? c.dataIndex ?? k)}>
+                  <div className="mlab">{c.group ? <>{c.group} · </> : null}{c.title}</div>
+                  <div className="mval">{cellOf(c, row, i)}</div>
+                </React.Fragment>
+              ) : (
+                <div key={String(c.key ?? c.dataIndex ?? k)} className="mfull">{cellOf(c, row, i)}</div>
+              )))}
+            </div>
+          </div>
+        );
+      }} />
   );
 }

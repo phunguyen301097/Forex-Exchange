@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Card, Table, Statistic, Flex, Tag, Button, Typography, Tooltip } from 'antd';
+import { Card, Statistic, Flex, Tag, Button, Typography, Tooltip } from 'antd';
 import { PlayCircleOutlined, ReloadOutlined, LinkOutlined } from '@ant-design/icons';
 import { vnTime } from '../../../core/config.ts';
 import { MP, fmt } from '../../../core/store/data.ts';
-import { go, useAction } from '../../../core/ui/kit.tsx';
+import { go, useAction, RTable } from '../../../core/ui/kit.tsx';
 import { post } from '../../../core/api/client.ts';
 
 // Màn kỹ thuật: kết quả mỗi lượt bot đọc tỷ giá (lý do lỗi chỉ hiện ở đây, không ra màn nghiệp vụ).
@@ -29,7 +29,7 @@ export function RateBotResults() {
         {Object.entries(BST).map(([k, [, t]]) => <Card key={k} size="small" style={{ minWidth: 140 }}><Statistic title={t} value={o ? cnt(k) : '–'} /></Card>)}
       </Flex>
       <Card size="small" title="Lần đọc gần nhất của từng nguồn">
-        <Table size="small" loading={!o} dataSource={rows} pagination={false} scroll={{ x: 1100 }} columns={[
+        <RTable size="small" loading={!o} dataSource={rows} pagination={false} scroll={{ x: 1100 }} columns={[
           { title: 'Thị trường', dataIndex: 'market_name', width: 130, render: (v, r) => <a onClick={() => go('bieu-do/' + r.market_id)}><b>{v}</b><div style={{ fontSize: 11, opacity: .7 }}>{KIND[r.kind]}</div></a> },
           { title: 'Nguồn', dataIndex: 'name', render: (v, r) => <><div>{v}</div><Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.lvl}</Typography.Text></> },
           { title: 'Trạng thái', key: 's', width: 160, render: (_, r) => (r.r ? <Tag color={BST[r.r.status]?.[0]}>{BST[r.r.status]?.[1] || r.r.status}</Tag> : <Tag>{r.reader === 'manual' ? 'Nhập tay' : 'Chưa chạy'}</Tag>) },

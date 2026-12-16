@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { Card, Table, Statistic, Row, Col, Flex, Tag, Button, Select, Segmented, Modal, Form, InputNumber, Input, DatePicker, Timeline, Typography, Empty } from 'antd';
+import { Card, Statistic, Row, Col, Flex, Tag, Button, Select, Segmented, Modal, Form, InputNumber, Input, DatePicker, Timeline, Typography, Empty } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { Y, MO, ymd } from '../../core/config.ts';
 import { M, MP, L, D, fmt, dstr, verAt } from '../../core/store/data.ts';
 import { fcNow } from '../forecast/fc-store.ts';
-import { PageHead, useStore, EditBtn, go, useAction } from '../../core/ui/kit.tsx';
+import { PageHead, useStore, EditBtn, go, useAction, RTable } from '../../core/ui/kit.tsx';
 import { post } from '../../core/api/client.ts';
 
 import { mOpts } from '../../core/ui/rate-chart.tsx';
@@ -67,7 +67,7 @@ export function Plan() {
         </Col>
         <Col xs={24} lg={16}>
           <Card title={`Kế hoạch năm ${year} · USD/${m.cur}`}>
-            <Table size="small" pagination={false} dataSource={data} scroll={{ x: 500 }} columns={[
+            <RTable size="small" pagination={false} dataSource={data} scroll={{ x: 500 }} columns={[
               { title: 'Tháng', dataIndex: 'mo', render: v => 'Tháng ' + (v + 1) },
               ...vers.map(v => ({ title: <span>v{v.v}{v.draft ? ' (nháp)' : ''}</span>, dataIndex: 'v' + v.v, align: 'right' as const, render: (x: number | null, r: { eff?: number }) => <span className="num" style={{ fontWeight: r.eff === v.v ? 700 : 400, opacity: r.eff === v.v || v.draft ? 1 : .55 }}>{fmt(x, m.dec)}</span> })),
             ]} />

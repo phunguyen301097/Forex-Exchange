@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Card, Row, Col, Flex, Tag, Typography, Segmented, Checkbox, Table, Statistic, Alert, Tooltip, Switch, Button, App as AntApp } from 'antd';
+import { Card, Row, Col, Flex, Tag, Typography, Segmented, Checkbox, Statistic, Alert, Tooltip, Switch, Button, App as AntApp } from 'antd';
 import { PlayCircleOutlined, DownloadOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, ComposedChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ReferenceLine } from 'recharts';
 import { M, L, D, fmt, pct, S, isWk } from '../../core/store/data.ts';
 import type { MarketView } from '../../core/store/data.ts';
-import { useStore, useSer, EditBtn, logExport, useAction, go } from '../../core/ui/kit.tsx';
+import { useStore, useSer, EditBtn, logExport, useAction, go, RTable, useChartH, useMobile } from '../../core/ui/kit.tsx';
 import { post } from '../../core/api/client.ts';
 import { useForecast } from './fc-store.ts';
 import { MODELS } from '../../../shared/forecast/index.ts';
@@ -22,6 +22,7 @@ export function ForecastTab({ m }: { m: MarketView }) {
   const { role, dark } = useStore();
   const act = useAction();
   const { message } = AntApp.useApp();
+  const fcH = useChartH(380), mobile = useMobile();
   const c = useSer(), mc = MC[dark ? 'dark' : 'light'];
   const [hkSel, setHk] = useState<string | null>(null);
   const [toSel, setTo] = useState<string | null>(null);
@@ -72,12 +73,12 @@ export function ForecastTab({ m }: { m: MarketView }) {
         description={<span>{ASSUME_BS}{m.fr ? ' ' + ASSUME_FREE() : ''}</span>} />
       <Card style={{ marginBottom: 16 }}>
         <Flex gap={12} wrap align="center">
-          <Flex align="center" gap={6}><Typography.Text type="secondary">Mốc</Typography.Text>
+          <Flex vertical={mobile} align={mobile ? 'stretch' : 'center'} gap={6}><Typography.Text type="secondary">Mốc</Typography.Text>
             <Segmented<string> value={(picks.some(z => z.k === hk) ? hk : null) as string} onChange={setHk} options={picks.map(z => ({ value: z.k, label: <Tooltip title={z.label}><div style={{ lineHeight: 1.25, padding: '3px 0' }}>{z.short}<div style={{ fontSize: 11, opacity: .6 }}>{z.date}</div></div></Tooltip> }))} /></Flex>
-          <Flex align="center" gap={6}><Typography.Text type="secondary">Biểu đồ đến</Typography.Text>
+          <Flex vertical={mobile} align={mobile ? 'stretch' : 'center'} gap={6}><Typography.Text type="secondary">Biểu đồ đến</Typography.Text>
             <Segmented<string> value={to as string} onChange={setTo} options={years.map(z => ({ value: z.k, label: <Tooltip title={z.date}><div style={{ lineHeight: 1.25, padding: '3px 0' }}>{z.short.replace('Cuối ', '').replace(/^./, ch => ch.toUpperCase())}<div style={{ fontSize: 11, opacity: .6 }}>{new Date(z.t).getFullYear()}</div></div></Tooltip> }))} /></Flex>
           <Flex align="center" gap={6}><Switch checked={detail} onChange={setDetail} aria-label="Chi tiết mô hình" /><Typography.Text>Chi tiết mô hình</Typography.Text></Flex>
-          <div style={{ flex: 1 }} />
+          {!mobile && <div style={{ flex: 1 }} />}
           <Tooltip title={`Mỗi thị trường một sheet: từng ngày còn lại trong tháng, cuối các tháng, cuối các quý, cuối năm nay và ${CFG.forecast.yearsAhead} năm tiếp theo; đủ giá mua, bán, trung bình, tự do`}>
             <Button icon={<DownloadOutlined />} onClick={doExcel} disabled={!f}>Tải Excel</Button>
           </Tooltip>
@@ -95,7 +96,7 @@ export function ForecastTab({ m }: { m: MarketView }) {
         <Col xs={24} xl={16}>
           <Card title={`Thực tế và dự báo đến ${T ? T.short.toLowerCase() + ' · ' + T.date : ''}`}>
             {f ? (
-              <ResponsiveContainer width="100%" height={380}>
+              <ResponsiveContainer width="100%" height={fcH}>
                 <ComposedChart data={data} margin={{ top: 8, right: 16, left: 8 }}>
                   <CartesianGrid stroke={c.grid} vertical={false} />
                   <XAxis dataKey="d" tick={{ fontSize: 11, fill: c.axis }} stroke={c.grid} minTickGap={30} />
@@ -142,7 +143,7 @@ export function ForecastTab({ m }: { m: MarketView }) {
         </Col>
       </Row>
       <Card title="Bảng dự báo theo mốc" style={{ marginTop: 16 }} extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>Bấm một dòng để xem chi tiết mốc đó</Typography.Text>}>
-        <Table size="small" pagination={false} rowKey="k" scroll={{ x: 900 }} dataSource={tbl}
+        <RTable size="small" pagination={false} rowKey="k" scroll={{ x: 900 }} dataSource={tbl}
           onRow={r => ({ onClick: () => setHk(r.k), style: { cursor: 'pointer', background: r.k === hk ? 'rgba(51,140,237,.10)' : undefined } })}
           columns={[
             { title: 'Mốc', dataIndex: 'label', render: (v, r) => <span><b>{r.date}</b> · {r.rel}<div style={{ fontSize: 12, opacity: .65 }}>{v}</div></span> },
@@ -156,7 +157,7 @@ export function ForecastTab({ m }: { m: MarketView }) {
       </Card>
       {detail && <>
         <Card title={`Từng mô hình · mốc ${H ? H.date : ''}`} style={{ marginTop: 16 }}>
-          {H && <Table size="small" pagination={false} rowKey="k" scroll={{ x: 760 }}
+          {H && <RTable size="small" pagination={false} rowKey="k" scroll={{ x: 760 }}
             dataSource={[...MODELS.map(md => ({ k: md.k as string, name: md.name, desc: md.desc, v: H.models[md.k], st: H.stat[md.k], w: H.w[md.k] || 0 })), { k: 'ens', name: 'Ensemble', desc: 'Trung bình có trọng số của các mô hình trên.', v: H.ens, st: H.stat.ens, w: 1 }]}
             columns={[
               { title: 'Mô hình', dataIndex: 'name', render: (v, r) => <span><b style={{ color: mc[r.k] || c.buy }}>{v}</b>{r.k === best && <Tag color="success" style={{ marginLeft: 6 }}>MAPE thấp nhất</Tag>}</span> },
@@ -171,7 +172,7 @@ export function ForecastTab({ m }: { m: MarketView }) {
         <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
           <Col xs={24} xl={15}>
             <Card title="Kiểm định ngược Ensemble, các thị trường (TN11)" extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>MAPE · Theil U</Typography.Text>}>
-              <Table size="small" pagination={false} rowKey="id" scroll={{ x: 640 }} dataSource={M.map(x => ({ id: x.id, x, f: fc[x.id] }))}
+              <RTable size="small" pagination={false} rowKey="id" scroll={{ x: 640 }} dataSource={M.map(x => ({ id: x.id, x, f: fc[x.id] }))}
                 onRow={r => ({ onClick: () => go('du-bao/' + r.id), style: { cursor: 'pointer' } })}
                 columns={[
                   { title: 'Thị trường', dataIndex: 'x', render: x => <b style={{ color: x.id === mid ? c.buy : undefined }}>{x.name}</b> },
@@ -182,7 +183,7 @@ export function ForecastTab({ m }: { m: MarketView }) {
           </Col>
           <Col xs={24} xl={9}>
             <Card title="Giả định đầu vào">
-              <Table size="small" pagination={false} rowKey="id" dataSource={[...M.map(x => ({ id: x.id, n: x.name, i: x.i, pi: x.pi })), { id: 'us', n: 'Mỹ (USD)', i: CFG.forecast.usI, pi: CFG.forecast.usPi }]} columns={[
+              <RTable size="small" pagination={false} rowKey="id" dataSource={[...M.map(x => ({ id: x.id, n: x.name, i: x.i, pi: x.pi })), { id: 'us', n: 'Mỹ (USD)', i: CFG.forecast.usI, pi: CFG.forecast.usPi }]} columns={[
                 { title: 'Nước', dataIndex: 'n' },
                 { title: 'Lãi suất', dataIndex: 'i', align: 'right' as const, render: v => <span className="num">{fmt(v * 100, 1)}%</span> },
                 { title: 'Lạm phát', dataIndex: 'pi', align: 'right' as const, render: v => <span className="num">{fmt(v * 100, 1)}%</span> },
@@ -192,7 +193,7 @@ export function ForecastTab({ m }: { m: MarketView }) {
           </Col>
         </Row>
         <Card title="Lịch sử chạy dự báo" style={{ marginTop: 16 }}>
-          <Table size="small" rowKey="id" pagination={false} dataSource={S.runs} columns={[
+          <RTable size="small" rowKey="id" pagination={false} dataSource={S.runs} columns={[
             { title: 'Thời điểm', dataIndex: 'at', render: vnTime }, { title: 'Phạm vi', dataIndex: 'scope' }, { title: 'Mô hình', key: 'mod', render: () => 'Ensemble và 6 mô hình' },
             { title: 'Mốc', dataIndex: 'horizon' }, { title: 'Thời gian chạy', dataIndex: 'ms', align: 'right' as const, render: v => (v == null ? '–' : fmt(v) + ' ms') }, { title: 'Người chạy', dataIndex: 'user_name' },
           ]} />

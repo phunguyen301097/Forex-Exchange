@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Flex, Segmented, Select, Checkbox, Typography, Tag, Tooltip } from 'antd';
 import { ResponsiveContainer, ComposedChart, LineChart, Line, Bar, Area, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ReferenceLine, Cell } from 'recharts';
 import { fmt, pct } from '../../core/store/data.ts';
-import { useStore, useSer } from '../../core/ui/kit.tsx';
+import { useStore, useSer, useChartH, useMobile } from '../../core/ui/kit.tsx';
 import { dailyBars, hasDayCandle, resample, heikin, sma, ema, boll, rsi, macd } from '../../core/lib/ta.ts';
 import { addSessions } from '../../../shared/forecast/index.ts';
 import type { ForecastResult } from '../../../shared/forecast/index.ts';
@@ -71,6 +71,7 @@ function TipBox({ active, payload, dec, iv }: { active?: boolean; payload?: { pa
 
 export default function TechChart({ m, fc, height = 380 }: { m: MarketView; fc?: ForecastResult | null; height?: number }) {
   const { dark } = useStore();
+  const chartH = useChartH(height), mobile = useMobile();
   const c = useSer(), mode = dark ? 'dark' : 'light', up = UPC[mode], dn = DNC[mode], ovc = OVC[mode];
   const [range, setRange] = useState(126);
   const [ivSel, setIv] = useState<string>('D');
@@ -142,7 +143,7 @@ export default function TechChart({ m, fc, height = 380 }: { m: MarketView; fc?:
         <Segmented size="small" value={range} onChange={setRange} options={RANGE} />
         <Segmented size="small" value={iv} onChange={setIv} options={ivOpts} />
         <Select size="small" value={type} onChange={setType} options={TYPES} style={{ width: 130 }} />
-        <Select size="small" mode="multiple" value={ov} onChange={setOv} options={OVS} placeholder="Chỉ báo trên giá" style={{ minWidth: 220 }} maxTagCount="responsive" />
+        <Select size="small" mode="multiple" value={ov} onChange={setOv} options={OVS} placeholder="Chỉ báo trên giá" style={{ minWidth: mobile ? 0 : 220, width: mobile ? '100%' : undefined }} maxTagCount="responsive" />
         <Checkbox.Group value={panes} onChange={setPanes} options={PANES} />
         {fc && <Flex align="center" gap={6}><Typography.Text type="secondary" style={{ fontSize: 12 }}>Dự báo</Typography.Text>
           <Select size="small" value={fcH} onChange={setFcH} options={FCH} style={{ width: 100 }} /></Flex>}
@@ -150,11 +151,11 @@ export default function TechChart({ m, fc, height = 380 }: { m: MarketView; fc?:
       <Flex gap={14} wrap style={{ fontSize: 12, marginBottom: 6 }}>
         {!dayOk && <Tag color="gold" style={{ marginInlineEnd: 0 }}>Nguồn chỉ công bố 1 giá mỗi ngày · nến tuần, tháng gom từ giá ngày</Tag>}
         {last && last.o === last.h && last.h === last.l && <span className="num">Giá <b>{fmt(last.c, m.dec + 1)}</b> <span style={{ color: last.chg! >= 0 ? up : dn }}>{pct(last.chg)}</span></span>}
-        {last && !(last.o === last.h && last.h === last.l) && <span className="num">Mở <b>{fmt(last.o, m.dec + 1)}</b> · Cao <b>{fmt(last.h, m.dec + 1)}</b> · Thấp <b>{fmt(last.l, m.dec + 1)}</b> · Đóng <b>{fmt(last.c, m.dec + 1)}</b> <span style={{ color: last.chg! >= 0 ? up : dn }}>{pct(last.chg)}</span></span>}
+        {last && !(last.o === last.h && last.h === last.l) && <span className="num wrap-m">Mở <b>{fmt(last.o, m.dec + 1)}</b> · Cao <b>{fmt(last.h, m.dec + 1)}</b> · Thấp <b>{fmt(last.l, m.dec + 1)}</b> · Đóng <b>{fmt(last.c, m.dec + 1)}</b> <span style={{ color: last.chg! >= 0 ? up : dn }}>{pct(last.chg)}</span></span>}
         {ov.map(k => <span key={k} style={{ color: ovc[k === 'bb' ? 'bb' : k] }}>— {OVS.find(o => o.value === k)?.label}</span>)}
         {fc && fcH > 0 && <span style={{ color: c.buy }}>- - Ensemble, dải 80% và 95%</span>}
       </Flex>
-      <ResponsiveContainer width="100%" height={height}>
+      <ResponsiveContainer width="100%" height={chartH}>
         <ComposedChart data={rows} syncId={'tc-' + m.id} margin={{ top: 6, right: 8, left: 0, bottom: 0 }} barCategoryGap="18%">
           <CartesianGrid stroke={c.grid} vertical={false} />
           <XAxis dataKey="d" tick={tick} stroke={c.grid} minTickGap={36} />

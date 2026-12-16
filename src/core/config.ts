@@ -24,6 +24,18 @@ export interface AppConfig {
   holidays: HolidayRow[];
   thr: Partial<Thresholds>;
   raw: SystemParams | null; // tham số nguyên bản từ máy chủ, dùng cho màn Quản trị › Tham số hệ thống
+  ui: UiConfig;
+}
+/** Giao diện theo độ rộng màn hình (px). Mọi màn đọc từ đây qua useMedia/useMobile, không viết điểm chuyển rải rác. */
+export interface UiConfig {
+  /** từ đây trở xuống: điện thoại (menu ẩn, bảng chuyển thành thẻ) */
+  mobileMax: number;
+  /** từ mobileMax+1 đến đây: máy tính bảng */
+  tabletMax: number;
+  /** dưới mức này menu trái tự thu gọn để bảng điện đủ cột (laptop 1366, 1440) */
+  menuCollapseMax: number;
+  /** chiều cao tối đa của biểu đồ lớn trên điện thoại */
+  chartHeightMobile: number;
 }
 
 export const CFG: AppConfig = {
@@ -39,6 +51,7 @@ export const CFG: AppConfig = {
   holidays: [],
   thr: {},
   raw: null, // tham số nguyên bản từ máy chủ, dùng cho màn Quản trị › Tham số hệ thống
+  ui: { mobileMax: 767, tabletMax: 1199, menuCollapseMax: 1499, chartHeightMobile: 300 },
 };
 
 export let TODAY = new Date(), Y = TODAY.getFullYear(), MO = TODAY.getMonth(), QTR = Math.floor(MO / 3), START = new Date(Y, 0, 1), PAR_FROM: Date | null = null;

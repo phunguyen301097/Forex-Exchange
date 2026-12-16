@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Card, Table, Statistic, Row, Col, Button, Select, Segmented, Typography, Tooltip } from 'antd';
+import { Card, Statistic, Row, Col, Button, Select, Segmented, Typography, Tooltip } from 'antd';
 import { WarningOutlined, CloseCircleOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, XAxis, YAxis, Tooltip as RTooltip, CartesianGrid, BarChart, Bar, Cell, ReferenceLine } from 'recharts';
 import { CFG, Y, MO, monthLabel } from '../../core/config.ts';
@@ -7,7 +7,7 @@ import { M, MP, L, D, fmt, dstr, S, dayIdx, isWk, actualEnd, vtgPlanEnd } from '
 import { useForecast } from '../forecast/fc-store.ts';
 import { useNews, newsItems } from '../news/news-live.ts';
 import { newsRow } from '../news/NewsPage.tsx';
-import { PageHead, FlagTag, useSer, go, ItemList, chCol, signedPct } from '../../core/ui/kit.tsx';
+import { PageHead, FlagTag, useSer, go, ItemList, chCol, signedPct, RTable } from '../../core/ui/kit.tsx';
 
 import { mOpts } from '../../core/ui/rate-chart.tsx';
 import type { MarketView } from '../../core/store/data.ts';
@@ -52,20 +52,20 @@ export function Overview() {
       <PageHead title="Tổng quan" tn="TN07 · TN09" desc={`Tóm tắt tỷ giá USD ngày ${dstr(D[L])} của ${M.length} thị trường. Bấm vào một mục để mở trang chi tiết.`}
         extra={[<Button key="b" type="primary" onClick={() => go('bang-dien')}>Mở bảng điện</Button>]} />
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={12} lg={6}><Card hoverable onClick={() => go('bang-dien')} style={{ height: '100%' }}><Statistic title="Thị trường đã có số hôm nay" value={got} suffix={'/ ' + M.length} /></Card></Col>
-        <Col xs={12} lg={6}><Card style={{ height: '100%' }}>
+        <Col xs={24} sm={12} lg={6}><Card hoverable onClick={() => go('bang-dien')} style={{ height: '100%' }}><Statistic title="Thị trường đã có số hôm nay" value={got} suffix={'/ ' + M.length} /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card style={{ height: '100%' }}>
           <Statistic title={<Tooltip title="Giả định D6: chỉ tính chiều tăng của giá niêm yết trung bình, chờ P.ĐTTC xác nhận">Tăng mạnh nhất{top ? ' · ' + top.m.name : ''}</Tooltip>} value={top ? signedPct(top[up]) : '–'} styles={{ content: { color: top ? chCol(top[up]) : undefined } }} />
           <Segmented size="small" style={{ marginTop: 8 }} value={up} onChange={setUp} options={CHG} />
         </Card></Col>
-        <Col xs={12} lg={6}><Card hoverable onClick={() => go('so-sanh')} style={{ height: '100%' }}><Statistic title={<Tooltip title={`Tỷ giá trung bình mới nhất so với tỷ giá kế hoạch VTG cuối ${monthLabel(MO).toLowerCase()}`}>Lệch kế hoạch lớn nhất{maxDev ? ' · ' + maxDev.m.name : ''}</Tooltip>} value={maxDev ? signedPct(maxDev.dev) : 'Chưa có kế hoạch'} />
+        <Col xs={24} sm={12} lg={6}><Card hoverable onClick={() => go('so-sanh')} style={{ height: '100%' }}><Statistic title={<Tooltip title={`Tỷ giá trung bình mới nhất so với tỷ giá kế hoạch VTG cuối ${monthLabel(MO).toLowerCase()}`}>Lệch kế hoạch lớn nhất{maxDev ? ' · ' + maxDev.m.name : ''}</Tooltip>} value={maxDev ? signedPct(maxDev.dev) : 'Chưa có kế hoạch'} />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>So kế hoạch cuối {monthLabel(MO).toLowerCase()}</Typography.Text></Card></Col>
-        <Col xs={12} lg={6}><Card hoverable onClick={() => go('tin-tuc')} style={{ height: '100%' }}><Statistic title="Tin tức 24 giờ qua" value={news24} suffix="tin" />
+        <Col xs={24} sm={12} lg={6}><Card hoverable onClick={() => go('tin-tuc')} style={{ height: '100%' }}><Statistic title="Tin tức 24 giờ qua" value={news24} suffix="tin" />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>{M.length} thị trường</Typography.Text></Card></Col>
       </Row>
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={15}>
           <Card title="Biến động thực tế" extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>Giá niêm yết trung bình · bấm một dòng để mở biểu đồ</Typography.Text>}>
-            <Table size="small" pagination={false} scroll={{ x: 620 }} dataSource={rows} rowClassName={() => 'clickable-row'} onRow={r => ({ onClick: () => go('bieu-do/' + r.m.id) })} columns={[
+            <RTable size="small" pagination={false} scroll={{ x: 620 }} dataSource={rows} rowClassName={() => 'clickable-row'} onRow={r => ({ onClick: () => go('bieu-do/' + r.m.id) })} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: m => <div><b>{m.name}</b><div style={{ fontSize: 12, opacity: .65 }}>USD/{m.cur}</div></div> },
               { title: 'Trung bình ' + dstr(D[L]).slice(0, 5), dataIndex: 'mid', align: 'right' as const, render: (v, r) => <b className="num">{fmt(v, r.m.dec)}</b> },
               { title: 'So hôm trước', dataIndex: 'd', align: 'right' as const, render: pc, sorter: (a, b) => a.d - b.d },
@@ -95,7 +95,7 @@ export function Overview() {
         </Col>
         <Col xs={24} xl={15}>
           <Card title="Dự báo" extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>% so với hôm nay · bấm một dòng để mở trang Dự báo</Typography.Text>}>
-            <Table size="small" pagination={false} scroll={{ x: 560 }} dataSource={rows} rowClassName={() => 'clickable-row'} onRow={r => ({ onClick: () => go('du-bao/' + r.m.id) })} columns={[
+            <RTable size="small" pagination={false} scroll={{ x: 560 }} dataSource={rows} rowClassName={() => 'clickable-row'} onRow={r => ({ onClick: () => go('du-bao/' + r.m.id) })} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: m => <b>{m.name}</b> },
               { title: 'Hôm nay', dataIndex: 'mid', align: 'right' as const, render: (v, r) => <span className="num">{fmt(v, r.m.dec)}</span> },
               ...([[hM, 'tháng'], [hQ, 'quý'], [hY, 'năm']] as [Horizon | undefined, string][]).filter(([h]) => h).reduce<{ h: Horizon; w: string[] }[]>((a, [h, w]) => { const o = a.find(x => x.h.k === h!.k); if (o) o.w.push(w); else a.push({ h: h!, w: [w] }); return a; }, [])

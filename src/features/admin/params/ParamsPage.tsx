@@ -1,11 +1,11 @@
 import React from 'react';
-import { Card, Row, Col, Flex, Button, Form, InputNumber, DatePicker, TimePicker, Typography, Descriptions, Switch, Table, Alert } from 'antd';
+import { Card, Row, Col, Flex, Button, Form, InputNumber, DatePicker, TimePicker, Typography, Descriptions, Switch, Alert } from 'antd';
 import { PlusOutlined, MinusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { CFG, TODAY, START, QN, dmy } from '../../../core/config.ts';
 import { AUTO_FROM_S } from '../../../core/store/data.ts';
-import { PageHead, go, useAction } from '../../../core/ui/kit.tsx';
+import { PageHead, go, useAction, RTable } from '../../../core/ui/kit.tsx';
 import { put } from '../../../core/api/client.ts';
 
 import { hmT, useGet, dmyS } from '../shared.tsx';
@@ -136,7 +136,7 @@ function PublicViewCard() {
       {err ? <Typography.Text type="secondary">Chưa đọc được thống kê lượt xem: {err}</Typography.Text> : (
         <>
           <Typography.Text type="secondary">7 ngày gần nhất: {sum('opens')} lượt mở trang, khoảng {sum('visitors')} người xem theo ngày{sum('limited') ? `, ${sum('limited')} lần bị chặn vì đọc quá nhanh` : ''}. Không lưu địa chỉ IP, chỉ lưu mã ẩn danh đổi mỗi ngày.</Typography.Text>
-          {days.length > 0 && <Table size="small" style={{ marginTop: 8 }} pagination={false} rowKey="d" dataSource={days} columns={[
+          {days.length > 0 && <RTable size="small" style={{ marginTop: 8 }} pagination={false} rowKey="d" dataSource={days} columns={[
             { title: 'Ngày', dataIndex: 'd', render: (v: string) => dmyS(v) },
             { title: 'Lượt mở', dataIndex: 'opens', align: 'right' as const },
             { title: 'Người xem', dataIndex: 'visitors', align: 'right' as const },

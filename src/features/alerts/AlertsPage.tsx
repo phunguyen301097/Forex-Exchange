@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Card, Table, Row, Col, Flex, Tag, Segmented, Modal, Form, InputNumber, Input, Typography, Tooltip, App as AntApp } from 'antd';
+import { Card, Row, Col, Flex, Tag, Segmented, Modal, Form, InputNumber, Input, Typography, Tooltip, App as AntApp } from 'antd';
 import { WarningOutlined, CheckCircleOutlined, EditOutlined, CloseCircleOutlined } from '@ant-design/icons';
 import { TODAY, dmy, vnTime } from '../../core/config.ts';
 import { M, MP, L, fmt, buy, sell, S, isWk } from '../../core/store/data.ts';
-import { PageHead, FlagTag, useStore, EditBtn, go, useAction, ItemList } from '../../core/ui/kit.tsx';
+import { PageHead, FlagTag, useStore, EditBtn, go, useAction, ItemList, RTable } from '../../core/ui/kit.tsx';
 import { post, ApiError } from '../../core/api/client.ts';
 import type { AlertView, MarketView } from '../../core/store/data.ts';
 
@@ -59,7 +59,7 @@ export function Alerts() {
         </Col>
         <Col xs={24} xl={11}>
           <Card title="Bảng nhập tay hằng ngày (ĐX1)" extra={<Typography.Text type="secondary">Ngày {dmy(TODAY)}</Typography.Text>}>
-            <Table size="small" pagination={false} dataSource={daily} columns={[
+            <RTable size="small" pagination={false} dataSource={daily} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: (m, r) => <span>{m.name}<span style={{ opacity: .6 }}>{r.free ? ' · tự do' : ' · niêm yết'}</span></span> },
               { title: 'Hôm nay', dataIndex: 'st', render: f => <FlagTag f={f} /> },
               { title: '', key: 'a', align: 'right' as const, render: (_, r) => <EditBtn role={role} size="small" icon={<EditOutlined />} type={r.ok ? 'default' : 'primary'} onClick={() => openEntry(r.m, r.free)}>{r.ok ? 'Sửa' : 'Nhập'}</EditBtn> },
@@ -68,7 +68,7 @@ export function Alerts() {
         </Col>
       </Row>
       <Card title="Lịch sử sửa số liệu" style={{ marginTop: 16 }}>
-        <Table size="small" rowKey="id" pagination={{ pageSize: 10, showSizeChanger: false }} dataSource={S.log} scroll={{ x: 800 }} columns={[
+        <RTable size="small" rowKey="id" pagination={{ pageSize: 10, showSizeChanger: false }} dataSource={S.log} scroll={{ x: 800 }} columns={[
           { title: 'Thời điểm', dataIndex: 'at', render: v => vnTime(v), width: 140 }, { title: 'Người sửa', dataIndex: 'user_name' },
           { title: 'Số liệu', key: 'm', render: (_, r) => `${MP[r.market_id]?.name} · ${KIND_LBL[r.kind]} · ${r.d.split('-').reverse().join('/')}` },
           { title: 'Số cũ', key: 'o', className: 'num', render: (_, r) => kv(r.old_buy, r.old_sell, r.old_mid) }, { title: 'Số mới', key: 'n', className: 'num', render: (_, r) => kv(r.new_buy, r.new_sell, r.new_mid) }, { title: 'Lý do', dataIndex: 'reason' },
