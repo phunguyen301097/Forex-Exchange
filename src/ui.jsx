@@ -63,6 +63,7 @@ export function logAct(user, type, a) {
 }
 
 export function ItemList({ items, empty }) {
+  const mobile = useMobile();
   if (!items.length) return <Typography.Text type="secondary">{empty}</Typography.Text>;
   return (
     <div>
@@ -72,8 +73,9 @@ export function ItemList({ items, empty }) {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600 }}>{it.title}</div>
             <Typography.Text type="secondary">{it.desc}</Typography.Text>
+            {mobile && it.actions && <Flex gap={6} wrap style={{ marginTop: 8 }}>{it.actions}</Flex>}
           </div>
-          <Flex gap={6} wrap justify="flex-end">{it.actions}</Flex>
+          {!mobile && <Flex gap={6} wrap justify="flex-end">{it.actions}</Flex>}
         </Flex>
       ))}
     </div>

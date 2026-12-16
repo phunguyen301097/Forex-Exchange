@@ -175,14 +175,14 @@ export function ReportTab({ m }) {
         </Flex>
       </Card>
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title="Cao nhất kỳ" value={fmt(hi, m.dec)} /></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title="Thấp nhất kỳ" value={fmt(lo, m.dec)} /></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title="Trung bình kỳ" value={fmt(avg, m.dec)} /></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title="Thay đổi trong kỳ" value={pct(chg)} /></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title="Hôm nay so kế hoạch tháng" value={pct(planDev)} /></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title="So cùng kỳ năm trước" value={pct(yoy)} /></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title="Cùng kỳ năm trước" value={fmt(m.mid[L - 365], m.dec)} /></Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card size="small"><Statistic title={`Kế hoạch ${monthLabel(MO).toLowerCase()}`} value={fmt(planAt(m, L), m.dec)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="Cao nhất kỳ" value={fmt(hi, m.dec)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="Thấp nhất kỳ" value={fmt(lo, m.dec)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="Trung bình kỳ" value={fmt(avg, m.dec)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="Thay đổi trong kỳ" value={pct(chg)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="Hôm nay so kế hoạch tháng" value={pct(planDev)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="So cùng kỳ năm trước" value={pct(yoy)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="Cùng kỳ năm trước" value={fmt(m.mid[L - 365], m.dec)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title={`Kế hoạch ${monthLabel(MO).toLowerCase()}`} value={fmt(planAt(m, L), m.dec)} /></Card></Col>
       </Row>
       <Card title="Thực tế, kế hoạch và cùng kỳ năm trước" extra={step > 1 && <Typography.Text type="secondary">Hiển thị mỗi {step} ngày một điểm</Typography.Text>} style={{ marginBottom: 16 }}>
         {shown.length ? <RateChart m={m} data={data} keys={shown} height={340} /> : <Empty description="Chọn ít nhất một chuỗi" />}
