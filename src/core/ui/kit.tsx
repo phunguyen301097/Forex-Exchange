@@ -16,6 +16,26 @@ export const chCol = (v: number | null | undefined) => (v == null || isNaN(v) ? 
 export const signed = (v: number | null | undefined, d = 0) => (v == null || isNaN(v) ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v), d));
 export const signedPct = (v: number | null | undefined, d = 2) => (v == null || isNaN(v) ? '–' : signed(v, d) + '%');
 
+// Lệch nhiều: chữ đậm, nền tô nhạt cùng màu chiều. Ngưỡng theo loại số, lấy từ Quản trị › Ngưỡng (không viết cứng):
+// day = biến động một ngày (so hôm trước, so tham chiếu); long = kỳ dài (đầu tháng, đầu năm, cùng kỳ, 1 tuần...); plan = lệch kế hoạch (mức cần giải trình).
+export type ThrKind = 'day' | 'long' | 'plan';
+export const thrOf = (k: ThrKind): number => {
+  const t = S.thr, v = k === 'plan' ? t.planBad : k === 'day' ? t.day : t.long;
+  return v == null || isNaN(v) ? Infinity : v;
+};
+export const isBig = (pct: number | null | undefined, k: ThrKind) => pct != null && !isNaN(pct) && Math.abs(pct) >= thrOf(k);
+const BG_UP = 'rgba(235,98,99,.16)', BG_DN = 'rgba(10,172,35,.16)';
+/** Kiểu chữ cho một con số tăng giảm: màu theo dấu; vượt ngưỡng thì đậm và có nền. pct: % dùng để so ngưỡng (mặc định chính v). */
+export function chStyle(v: number | null | undefined, k?: ThrKind, pct?: number | null): React.CSSProperties {
+  const c = chCol(v);
+  if (!k || !isBig(pct === undefined ? v : pct, k) || !v) return { color: c };
+  return { color: c, fontWeight: 700, background: v > 0 ? BG_UP : BG_DN, borderRadius: 4, padding: '0 4px' };
+}
+/** Một con số tăng giảm có dấu, màu, tô đậm khi vượt ngưỡng. Dùng ở mọi màn để cùng một quy ước. */
+export function Chg({ v, k, pct, d = 2, unit = '%', className }: { v: number | null | undefined; k?: ThrKind; pct?: number | null; d?: number; unit?: string; className?: string }) {
+  return <span className={'num' + (className ? ' ' + className : '')} style={chStyle(v, k, pct)}>{v == null || isNaN(v) ? '–' : signed(v, d) + unit}</span>;
+}
+
 /** Ngữ cảnh chung của khung ứng dụng: người dùng, chế độ tối, trang đang mở, hàm tải lại dữ liệu. */
 export interface AppCtx {
   role: Role;
@@ -58,11 +78,12 @@ export function PageHead({ title, tn, desc, extra }: { title: ReactNode; tn?: Re
   );
 }
 
+/** Lệch so với kế hoạch (%): màu theo dấu như mọi số tăng giảm; từ mức cần theo dõi thì có viền, từ mức cần giải trình thì đậm và có nền. */
 export function DevTag({ v }: { v: number | null | undefined }) {
   if (v == null || isNaN(v)) return <span>–</span>;
-  const a = Math.abs(v), t = S.thr;
-  const c = a >= (t.planBad ?? Infinity) ? 'error' : a >= (t.planWarn ?? Infinity) ? 'warning' : 'success';
-  return <Tag color={c} className="num">{(v > 0 ? '+' : '') + v.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</Tag>;
+  const warn = v !== 0 && Math.abs(v) >= (S.thr.planWarn ?? Infinity) && !isBig(v, 'plan');
+  const st = chStyle(v, 'plan');
+  return <span className="num" style={{ ...st, padding: '0 5px', borderRadius: 4, border: '1px solid ' + (warn ? chCol(v) : 'transparent') }}>{signedPct(v)}</span>;
 }
 // Nhãn hiển thị cho người dùng nghiệp vụ; lý do kỹ thuật chỉ ở khu Quản trị.
 const FLAG_LBL: Record<string, string> = { 'Lỗi nguồn': 'Chưa có số' };

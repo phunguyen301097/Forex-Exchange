@@ -77,6 +77,7 @@ const ThrPatch = looseObject({
   planWarn: optNum(0, 50, 'Mức cần theo dõi'),
   planBad: optNum(0, 50, 'Mức cần giải trình'),
   day: optNum(0, 50, 'Biến động một ngày'),
+  long: optNum(0, 100, 'Biến động kỳ dài'),
   mape: optNum(0, 100, 'MAPE tối đa'),
   match: optNum(0, 10, 'Sai số coi là khớp'),
   remind: optMatch(HM, 'Giờ nhắc dạng HH:MM'),
@@ -88,7 +89,7 @@ const ThrPatch = looseObject({
 export function applyThresholdsPatch(cur: Thresholds, body: unknown, activeUserIds: number[]): Thresholds {
   const p = parse(ThrPatch, body) || {};
   const next: Thresholds = {
-    planWarn: p.planWarn ?? cur.planWarn, planBad: p.planBad ?? cur.planBad, day: p.day ?? cur.day, mape: p.mape ?? cur.mape, match: p.match ?? cur.match,
+    planWarn: p.planWarn ?? cur.planWarn, planBad: p.planBad ?? cur.planBad, day: p.day ?? cur.day, long: p.long ?? cur.long, mape: p.mape ?? cur.mape, match: p.match ?? cur.match,
     remind: p.remind ?? cur.remind, ch: p.ch ?? cur.ch, to: p.to ? p.to.filter(x => activeUserIds.includes(x)) : cur.to,
   };
   if (next.planBad < next.planWarn) throw bad('Mức cần giải trình phải lớn hơn hoặc bằng mức cần theo dõi');

@@ -7,7 +7,7 @@ import { M, MP, L, D, fmt, dstr, S, dayIdx, isWk, actualEnd, vtgPlanEnd } from '
 import { useForecast } from '../forecast/fc-store.ts';
 import { useNews, newsItems } from '../news/news-live.ts';
 import { newsRow } from '../news/NewsPage.tsx';
-import { PageHead, FlagTag, useSer, go, ItemList, chCol, signedPct, RTable } from '../../core/ui/kit.tsx';
+import { PageHead, FlagTag, useSer, go, ItemList, chCol, chStyle, signedPct, RTable, Chg as ChgN } from '../../core/ui/kit.tsx';
 
 import { mOpts } from '../../core/ui/rate-chart.tsx';
 import type { MarketView } from '../../core/store/data.ts';
@@ -43,10 +43,10 @@ export function Overview() {
   const hz0 = rows[0].f ? rows[0].f.hz : [];
   const hM = firstKind(hz0, 'month'), hQ = firstKind(hz0, 'quarter'), hY = firstKind(hz0, 'year');
   const same = hM && hQ && hY && hM.k === hQ.k && hQ.k === hY.k;
-  const fcCol = (h: Horizon | undefined, title: string) => ({ title: <Tooltip title={h ? h.label : ''}>{title}</Tooltip>, key: title, align: 'right' as const, render: (_: unknown, r: { f?: ForecastResult }) => { const z = r.f && h && r.f.hz.find(q => q.k === h.k); return z ? <span className="num" style={{ color: chCol((z.ens / r.f!.last - 1) * 100) }}>{signedPct((z.ens / r.f!.last - 1) * 100)}</span> : '…'; } });
+  const fcCol = (h: Horizon | undefined, title: string) => ({ title: <Tooltip title={h ? h.label : ''}>{title}</Tooltip>, key: title, align: 'right' as const, render: (_: unknown, r: { f?: ForecastResult }) => { const z = r.f && h && r.f.hz.find(q => q.k === h.k); return z ? <ChgN v={(z.ens / r.f!.last - 1) * 100} k="long" /> : '…'; } });
   const cr = chgRow(MP[cm]);
   const chartData = CHG.map(o => ({ n: 'So ' + o.label.toLowerCase(), v: +cr[o.value as Chg].toFixed(2) }));
-  const pc = (v: number | null) => <span className="num" style={{ color: chCol(v) }}>{signedPct(v)}</span>;
+  const pc = (k: 'day' | 'long') => (v: number | null) => <ChgN v={v} k={k} />;
   return (
     <>
       <PageHead title="Tổng quan" tn="TN07 · TN09" desc={`Tóm tắt tỷ giá USD ngày ${dstr(D[L])} của ${M.length} thị trường. Bấm vào một mục để mở trang chi tiết.`}
@@ -54,10 +54,10 @@ export function Overview() {
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={24} sm={12} lg={6}><Card hoverable onClick={() => go('bang-dien')} style={{ height: '100%' }}><Statistic title="Thị trường đã có số hôm nay" value={got} suffix={'/ ' + M.length} /></Card></Col>
         <Col xs={24} sm={12} lg={6}><Card style={{ height: '100%' }}>
-          <Statistic title={<Tooltip title="Giả định D6: chỉ tính chiều tăng của giá niêm yết trung bình, chờ P.ĐTTC xác nhận">Tăng mạnh nhất{top ? ' · ' + top.m.name : ''}</Tooltip>} value={top ? signedPct(top[up]) : '–'} styles={{ content: { color: top ? chCol(top[up]) : undefined } }} />
+          <Statistic title={<Tooltip title="Giả định D6: chỉ tính chiều tăng của giá niêm yết trung bình, chờ P.ĐTTC xác nhận">Tăng mạnh nhất{top ? ' · ' + top.m.name : ''}</Tooltip>} value={top ? signedPct(top[up]) : '–'} styles={{ content: top ? chStyle(top[up], up === 'd' ? 'day' : 'long') : undefined }} />
           <Segmented size="small" style={{ marginTop: 8 }} value={up} onChange={setUp} options={CHG} />
         </Card></Col>
-        <Col xs={24} sm={12} lg={6}><Card hoverable onClick={() => go('so-sanh')} style={{ height: '100%' }}><Statistic title={<Tooltip title={`Tỷ giá trung bình mới nhất so với tỷ giá kế hoạch VTG cuối ${monthLabel(MO).toLowerCase()}`}>Lệch kế hoạch lớn nhất{maxDev ? ' · ' + maxDev.m.name : ''}</Tooltip>} value={maxDev ? signedPct(maxDev.dev) : 'Chưa có kế hoạch'} />
+        <Col xs={24} sm={12} lg={6}><Card hoverable onClick={() => go('so-sanh')} style={{ height: '100%' }}><Statistic title={<Tooltip title={`Tỷ giá trung bình mới nhất so với tỷ giá kế hoạch VTG cuối ${monthLabel(MO).toLowerCase()}`}>Lệch kế hoạch lớn nhất{maxDev ? ' · ' + maxDev.m.name : ''}</Tooltip>} value={maxDev ? signedPct(maxDev.dev) : 'Chưa có kế hoạch'} styles={{ content: maxDev ? chStyle(maxDev.dev, 'plan') : undefined }} />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>So kế hoạch cuối {monthLabel(MO).toLowerCase()}</Typography.Text></Card></Col>
         <Col xs={24} sm={12} lg={6}><Card hoverable onClick={() => go('tin-tuc')} style={{ height: '100%' }}><Statistic title="Tin tức 24 giờ qua" value={news24} suffix="tin" />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>{M.length} thị trường</Typography.Text></Card></Col>
@@ -68,9 +68,9 @@ export function Overview() {
             <RTable size="small" pagination={false} scroll={{ x: 620 }} dataSource={rows} rowClassName={() => 'clickable-row'} onRow={r => ({ onClick: () => go('bieu-do/' + r.m.id) })} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: m => <div><b>{m.name}</b><div style={{ fontSize: 12, opacity: .65 }}>USD/{m.cur}</div></div> },
               { title: 'Trung bình ' + dstr(D[L]).slice(0, 5), dataIndex: 'mid', align: 'right' as const, render: (v, r) => <b className="num">{fmt(v, r.m.dec)}</b> },
-              { title: 'So hôm trước', dataIndex: 'd', align: 'right' as const, render: pc, sorter: (a, b) => a.d - b.d },
-              { title: 'So đầu tháng', dataIndex: 'mo', align: 'right' as const, render: pc, sorter: (a, b) => a.mo - b.mo },
-              { title: 'So đầu năm', dataIndex: 'y', align: 'right' as const, render: pc, sorter: (a, b) => a.y - b.y },
+              { title: 'So hôm trước', dataIndex: 'd', align: 'right' as const, render: pc('day'), sorter: (a, b) => a.d - b.d },
+              { title: 'So đầu tháng', dataIndex: 'mo', align: 'right' as const, render: pc('long'), sorter: (a, b) => a.mo - b.mo },
+              { title: 'So đầu năm', dataIndex: 'y', align: 'right' as const, render: pc('long'), sorter: (a, b) => a.y - b.y },
               { title: 'Trạng thái', dataIndex: 'flag', render: f => <FlagTag f={f} /> },
             ]} />
             <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: '8px 0 0' }}>Đầu tháng, đầu năm là tỷ giá chốt ngày cuối tháng, cuối năm trước. Bảng biến động giá tự do chờ P.ĐTTC xác nhận (D7).</Typography.Paragraph>

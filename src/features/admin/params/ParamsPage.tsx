@@ -82,7 +82,7 @@ export function Params() {
                 <Form.Item name={['forecast', 'usI']} label="Lãi suất USD dùng cho mô hình" style={{ flex: 1, minWidth: 160 }}><InputNumber min={-5} max={50} step={0.25} style={{ width: '100%' }} suffix="%/năm" /></Form.Item>
                 <Form.Item name={['forecast', 'usPi']} label="Lạm phát USD" style={{ flex: 1, minWidth: 160 }}><InputNumber min={-5} max={50} step={0.1} style={{ width: '100%' }} suffix="%/năm" /></Form.Item>
               </Flex>
-              <Typography.Text type="secondary">Kế hoạch dự báo tự chốt đầu mỗi tháng; chuyên viên chốt thêm ở So sánh kế hoạch.</Typography.Text>
+              <Typography.Text type="secondary">KH phần mềm dự báo tự chốt đầu mỗi tháng; chuyên viên chốt thêm ở So sánh kế hoạch.</Typography.Text>
             </Card>
             <Card title="Tin tức" style={{ marginTop: 16 }}>
               <Flex gap={12} wrap>

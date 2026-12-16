@@ -4,7 +4,7 @@ import type { TableColumnsType } from 'antd';
 import { InfoCircleOutlined } from '@ant-design/icons';
 import { MP, fmt } from '../../core/store/data.ts';
 import { CFG, vnHM } from '../../core/config.ts';
-import { PageHead, go, UP, DN, chCol, signed, signedPct, useStore, useMobile } from '../../core/ui/kit.tsx';
+import { PageHead, go, UP, DN, chCol, chStyle, signed, signedPct, useStore, useMobile } from '../../core/ui/kit.tsx';
 import { useLive } from './live.ts';
 import type { BoardCell, BoardQuote, BoardTick } from '../../../shared/contracts/rates.ts';
 
@@ -89,15 +89,15 @@ export default function Board() {
       { title: 'Mua', dataIndex: 'b', align: 'right' as const, width: 76, render: (v, r) => <Flash v={v}><span style={{ color: C(r), opacity: r.held ? .55 : 1 }}>{n(v, r.m.dec)}</span></Flash> },
       { title: 'Bán', dataIndex: 's', align: 'right' as const, width: 76, render: (v, r) => <Flash v={v}><span style={{ color: C(r), opacity: r.held ? .55 : 1 }}>{n(v, r.m.dec)}</span></Flash> },
       { title: 'Trung bình', dataIndex: 'mid', align: 'right' as const, width: 80, render: (v, r) => <Flash v={v}><b style={{ color: C(r), opacity: r.held ? .55 : 1 }}>{n(v, r.m.dec)}</b></Flash> },
-      { title: '+/−', dataIndex: 'ch', align: 'right' as const, width: 58, render: (v, r) => <span className="num" style={{ color: chCol(v) }}>{signed(v, r.m.dec)}</span> },
-      { title: '%', dataIndex: 'chp', align: 'right' as const, width: 62, render: v => <span className="num" style={{ color: chCol(v) }}>{signedPct(v)}</span> },
+      { title: '+/−', dataIndex: 'ch', align: 'right' as const, width: 58, render: (v, r) => <span className="num" style={chStyle(v, 'day', r.chp)}>{signed(v, r.m.dec)}</span> },
+      { title: '%', dataIndex: 'chp', align: 'right' as const, width: 62, render: v => <span className="num" style={chStyle(v, 'day')}>{signedPct(v)}</span> },
     ] },
     ...(guest && !anyFree ? [] : ([{ title: <Tooltip title={guest ? `Giá tự do chụp ở giờ chốt phiên; giá chốt cuối ngày lấy lúc ${CFG.p2pSnapshot} giờ nước sở tại.` : `Giá tự do lấy từ Binance P2P, chụp ở giờ chốt phiên; giá chốt cuối ngày lấy lúc ${CFG.p2pSnapshot} giờ nước sở tại (giả định D3). Thị trường không có nguồn tự động thì chuyên viên nhập tay.`}>Tự do</Tooltip>, children: [
       { title: <Tooltip title="Giá tự do chốt ngày có số liền trước">Tham chiếu</Tooltip>, key: 'fref', dataIndex: 'fref', align: 'right' as const, width: 76, render: (v, r) => (v == null ? <span style={{ color: '#5b6474' }}>–</span> : <span className="num" style={{ color: '#d28e05' }}>{n(v, r.m.dec)}</span>) },
       { title: 'Giá', dataIndex: 'fv', align: 'right' as const, width: 80, render: (v, r) => (!r.hasFree ? <span style={{ color: '#5b6474' }}>–</span> : v == null ? <Tooltip title="Chưa có giá tự do cho phiên này"><Tag color="warning" style={{ marginInlineEnd: 0 }}>{r.fwait && !guest ? 'Chờ nhập' : 'Chưa có'}</Tag></Tooltip> : <Flash v={v}><b style={{ color: chCol(r.fch) }}>{n(v, r.m.dec)}</b></Flash>) },
-      { title: '+/−', dataIndex: 'fch', align: 'right' as const, width: 58, render: (v, r) => <span className="num" style={{ color: chCol(v) }}>{signed(v, r.m.dec)}</span> },
-      { title: '%', dataIndex: 'fchp', align: 'right' as const, width: 62, render: v => <span className="num" style={{ color: chCol(v) }}>{signedPct(v)}</span> },
-      { title: <Tooltip title="Giá tự do lệch so với giá niêm yết trung bình">Lệch NY</Tooltip>, key: 'fdev', dataIndex: 'fdev', align: 'right' as const, width: 68, render: v => <span className="num" style={{ color: v == null ? '#5b6474' : undefined }}>{v == null ? '–' : signedPct(v, 1)}</span> },
+      { title: '+/−', dataIndex: 'fch', align: 'right' as const, width: 58, render: (v, r) => <span className="num" style={chStyle(v, 'day', r.fchp)}>{signed(v, r.m.dec)}</span> },
+      { title: '%', dataIndex: 'fchp', align: 'right' as const, width: 62, render: v => <span className="num" style={chStyle(v, 'day')}>{signedPct(v)}</span> },
+      { title: <Tooltip title="Giá tự do lệch so với giá niêm yết trung bình">Lệch NY</Tooltip>, key: 'fdev', dataIndex: 'fdev', align: 'right' as const, width: 68, render: v => <span className="num" style={{ color: v == null ? '#5b6474' : chCol(v) }}>{v == null ? '–' : signedPct(v, 1)}</span> },
     ] }] as TableColumnsType<Row>)),
     { title: <Tooltip title="Giờ chốt phiên theo giờ Việt Nam; +1 là sáng hôm sau. Rê chuột vào ô để xem giờ nước sở tại.">Chốt (VN)</Tooltip>, key: 'upd', dataIndex: 'upd', width: 66, align: 'center' as const, render: (v, r) => <Tooltip title={r.updTip}><span className="num" style={{ fontSize: 12, color: '#9aa4b5' }}>{v}</span></Tooltip> },
     { title: 'Trạng thái', dataIndex: 'st', width: 118, render: v => v },
@@ -124,7 +124,7 @@ export default function Board() {
             {!mobile && rows.filter(r => r.hasFree).map(r => (
               <div key={r.key} className="tile" style={{ cursor: 'pointer' }} onClick={() => go('bieu-do/' + r.key)}>
                 <div className="tlab">Tự do · {r.m.name} ›</div>
-                <div className="tval mono">{r.fv != null ? fmt(r.fv, r.m.dec) : '–'} <span style={{ fontSize: 13, color: chCol(r.fchp) }}>{r.fv == null ? (r.fwait && !guest ? 'chờ nhập' : '') : signedPct(r.fchp)}</span></div>
+                <div className="tval mono">{r.fv != null ? fmt(r.fv, r.m.dec) : '–'} <span style={{ fontSize: 13, ...chStyle(r.fchp, 'day') }}>{r.fv == null ? (r.fwait && !guest ? 'chờ nhập' : '') : signedPct(r.fchp)}</span></div>
               </div>))}
           </Flex>
           <Flex gap={18} wrap align="center" className="legend">
@@ -133,6 +133,7 @@ export default function Board() {
             <Tooltip title="Tham chiếu niêm yết là trung bình mua bán chốt ngày trước của chính nguồn đó; tham chiếu tự do là giá tự do chốt cuối ngày trước.">
               <span style={{ cursor: 'help' }}><i style={{ background: '#d28e05' }} />Bằng tham chiếu <InfoCircleOutlined style={{ fontSize: 11 }} /></span>
             </Tooltip>
+            <span><b style={{ color: UP, background: 'rgba(235,98,99,.16)', borderRadius: 4, padding: '0 4px' }}>+{CFG.thr?.day ?? 2}%</b> Chữ đậm nền màu: biến động từ {CFG.thr?.day ?? 2}% trở lên</span>
             <span>Ô nhấp nháy khi có số mới</span>
             <span style={{ marginLeft: mobile ? 0 : 'auto', color: '#5aa7f5' }}>{mobile ? 'Chạm một thẻ để mở Biểu đồ của thị trường đó' : 'Bấm một dòng để mở Biểu đồ của thị trường đó'}</span>
           </Flex>
@@ -158,14 +159,14 @@ interface BoardRow {
 // Dòng 1: tên và giá trung bình kèm +/−; dòng 2: tham chiếu, mua, bán; dòng 3: giá tự do (nếu có); cuối: giờ chốt và trạng thái.
 function MobileRow({ r, guest }: { r: BoardRow; guest: boolean }) {
   const m = r.m, d = m.dec, col = r.ch == null ? undefined : chCol(r.ch), op = r.held ? .55 : 1;
-  const cell = (l: string, v: React.ReactNode, c?: string) => <div><div className="l">{l}</div><div className="num" style={{ color: c }}>{v}</div></div>;
+  const cell = (l: string, v: React.ReactNode, c?: string | React.CSSProperties) => <div><div className="l">{l}</div><div className="num"><span style={typeof c === 'string' || c == null ? { color: c } : c}>{v}</span></div></div>;
   return (
     <div className="bcard" onClick={() => go('bieu-do/' + m.id)}>
       <div className="r1">
         <div><div className="nm">{m.name}</div><div className="cur">USD/{m.cur} ›</div></div>
         <div style={{ opacity: op }}>
           <div className="px num"><Flash v={r.mid}><span style={{ color: col }}>{fmt(r.mid, d)}</span></Flash></div>
-          <div className="chg num" style={{ color: chCol(r.ch) }}>{signed(r.ch, d)} ({signedPct(r.chp)})</div>
+          <div className="chg num"><span style={chStyle(r.ch, 'day', r.chp)}>{signed(r.ch, d)} ({signedPct(r.chp)})</span></div>
         </div>
       </div>
       <div className="r2">
@@ -176,8 +177,8 @@ function MobileRow({ r, guest }: { r: BoardRow; guest: boolean }) {
       {r.hasFree && (
         <div className="r2">
           {cell('Tự do', r.fv == null ? (r.fwait && !guest ? 'Chờ nhập' : '–') : fmt(r.fv, d), r.fv == null ? '#d28e05' : chCol(r.fchp))}
-          {cell('% tự do', r.fv == null ? '–' : signedPct(r.fchp), chCol(r.fchp))}
-          {cell('Lệch NY', r.fdev == null ? '–' : signedPct(r.fdev, 1))}
+          {cell('% tự do', r.fv == null ? '–' : signedPct(r.fchp), chStyle(r.fchp, 'day'))}
+          {cell('Lệch NY', r.fdev == null ? '–' : signedPct(r.fdev, 1), r.fdev == null ? undefined : chCol(r.fdev))}
         </div>
       )}
       <div className="r3"><span>Chốt {r.upd} giờ VN</span>{r.st}</div>

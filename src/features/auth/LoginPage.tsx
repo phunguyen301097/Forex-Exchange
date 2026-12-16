@@ -2,11 +2,12 @@ import React, { useState } from 'react';
 import { Card, Form, Input, Button, Alert, Typography, Flex } from 'antd';
 import { LockOutlined, MailOutlined } from '@ant-design/icons';
 import { post } from '../../core/api/client.ts';
+import { Logo, APP_NAME, BRAND_RED } from '../../app/brand/Brand.tsx';
 import type { Me } from '../../../shared/contracts/auth.ts';
 
 const Box = ({ children }: { children: React.ReactNode }) => (
-  <Flex align="center" justify="center" style={{ minHeight: '100vh', background: 'linear-gradient(160deg,#0b1f3a,#123a6b)', padding: 16 }}>
-    <Card style={{ width: 400, maxWidth: '100%' }}>{children}</Card>
+  <Flex align="center" justify="center" style={{ minHeight: '100vh', background: '#f3f4f6', padding: 16 }}>
+    <Card style={{ width: 400, maxWidth: '100%', borderTop: '3px solid ' + BRAND_RED }}>{children}</Card>
   </Flex>
 );
 
@@ -18,7 +19,8 @@ export function LoginPage({ onDone, onBack }: { onDone: () => void; onBack?: () 
   };
   return (
     <Box>
-      <Typography.Title level={3} style={{ marginTop: 0, marginBottom: 4 }}>Hệ thống tỷ giá</Typography.Title>
+      <Logo dark={false} height={40} />
+      <Typography.Title level={4} style={{ marginTop: 10, marginBottom: 4 }}>{APP_NAME}</Typography.Title>
       <Typography.Text type="secondary">Đăng nhập bằng tài khoản được Quản trị P.KTCN cấp</Typography.Text>
       {err && <Alert type="error" showIcon title={err} style={{ marginTop: 16 }} />}
       <Form layout="vertical" onFinish={submit} style={{ marginTop: 16 }} requiredMark={false}>

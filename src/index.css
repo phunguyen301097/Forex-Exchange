@@ -76,3 +76,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica N
 .bcard .r2{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;font-size:12px}
 .bcard .r2 .l{color:#9aa4b5;font-size:11px}
 .bcard .r3{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid #1e2636;font-size:12px;color:#9aa4b5;flex-wrap:wrap}
+
+/* Điểm nhấn đỏ Viettel (ít, nền trắng vẫn là chính): nút thu gọn menu, vạch mục menu đang chọn ở khu nghiệp vụ. */
+.vt-sider .ant-layout-sider-trigger{border-top:1px solid rgba(128,128,128,.18)}
+.vt-sider .ant-layout-sider-trigger .anticon{color:#ee0033;font-size:15px}
+.vt-sider.ant-layout-sider-dark .ant-layout-sider-trigger .anticon{color:#ff4d6d}
+.vt-biz .ant-menu-inline .ant-menu-item-selected{box-shadow:inset 3px 0 0 #ee0033}
+.vt-biz.ant-layout-sider-dark .ant-menu-inline .ant-menu-item-selected{box-shadow:inset 3px 0 0 #ff4d6d}

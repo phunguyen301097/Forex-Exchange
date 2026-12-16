@@ -2,9 +2,8 @@ import React, { useEffect } from 'react';
 import { Card, Flex, Typography, Tag, Select, Button } from 'antd';
 import { LineChartOutlined, FileTextOutlined, RiseOutlined } from '@ant-design/icons';
 import { M, MP, L, D, fmt, dstr, srcAt } from '../../core/store/data.ts';
-import { useStore, go, FlagTag, signed, signedPct } from '../../core/ui/kit.tsx';
+import { useStore, go, FlagTag, signed, signedPct, chCol, chStyle } from '../../core/ui/kit.tsx';
 import { dailyBars } from '../../core/lib/ta.ts';
-import { UPC, DNC } from '../chart/TechChart.tsx';
 
 // Ba trang theo thị trường, mỗi trang một tính năng, chỉ có ở đúng một chỗ trong mã.
 // Đường dẫn luôn có mã thị trường: #bieu-do/vn, #bao-cao/vn, #du-bao/vn. Trang khác chỉ link tới đây.
@@ -30,7 +29,7 @@ export default function MarketHead({ page, children }: { page: string; children?
   const m = useMarket();
   const P = MKT_PAGES.find(p => p.key === page) || MKT_PAGES[0];
   const b = dailyBars(m), a = b[b.length - 1], p = b[b.length - 2], ch = a && p ? a.c - p.c : null, chp = a && p ? (a.c / p.c - 1) * 100 : null;
-  const col = ch == null ? undefined : ch > 0 ? UPC[dark ? 'dark' : 'light'] : ch < 0 ? DNC[dark ? 'dark' : 'light'] : undefined;
+  const col = ch == null ? undefined : chCol(ch);
   return (
     <Card style={{ marginBottom: 16 }}>
       <Flex justify="space-between" align="center" wrap gap={16}>
@@ -43,7 +42,7 @@ export default function MarketHead({ page, children }: { page: string; children?
           </Flex>
           <Flex align="baseline" gap={10} wrap style={{ marginTop: 4 }}>
             <span className="num" style={{ fontSize: 26, fontWeight: 700, color: col }}>{fmt(a?.c, m.dec)}</span>
-            <span className="num" style={{ color: col }}>{signed(ch, m.dec)} ({signedPct(chp)})</span>
+            <span className="num" style={chStyle(ch, 'day', chp)}>{signed(ch, m.dec)} ({signedPct(chp)})</span>
             <Typography.Text type="secondary">trung bình niêm yết ngày {dstr(D[L])}</Typography.Text>
           </Flex>
         </div>

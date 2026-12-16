@@ -26,12 +26,13 @@ export function Thresholds() {
             <Card title="Lệch so với kế hoạch">
               <Flex gap={12}>
                 <Form.Item name="planWarn" label="Mức cần theo dõi" style={{ flex: 1 }}>{pctIn}</Form.Item>
-                <Form.Item name="planBad" label="Mức cần giải trình" style={{ flex: 1 }}>{pctIn}</Form.Item>
+                <Form.Item name="planBad" label="Mức cần giải trình" tooltip="Lệch kế hoạch từ mức này trở lên thì số được tô đậm trên mọi màn" style={{ flex: 1 }}>{pctIn}</Form.Item>
               </Flex>
             </Card>
             <Card title="Biến động và độ chính xác" style={{ marginTop: 16 }}>
               <Flex gap={12} wrap>
-                <Form.Item name="day" label="Biến động một ngày" style={{ flex: 1, minWidth: 150 }}>{pctIn}</Form.Item>
+                <Form.Item name="day" label="Biến động một ngày" tooltip="So hôm trước, so tham chiếu: vượt mức này thì số được tô đậm và đưa vào cảnh báo" style={{ flex: 1, minWidth: 150 }}>{pctIn}</Form.Item>
+                <Form.Item name="long" label="Biến động kỳ dài" tooltip="So đầu tháng, đầu năm, cùng kỳ, 1 tuần, 1 tháng, 1 năm: vượt mức này thì số được tô đậm" style={{ flex: 1, minWidth: 150 }}><InputNumber min={0} max={100} step={0.5} style={{ width: '100%' }} suffix="%" /></Form.Item>
                 <Form.Item name="mape" label="MAPE dự báo tối đa" style={{ flex: 1, minWidth: 150 }}><InputNumber min={0} max={100} step={0.5} style={{ width: '100%' }} suffix="%" /></Form.Item>
                 <Form.Item name="match" label="Sai số coi là khớp" style={{ flex: 1, minWidth: 150 }}><InputNumber min={0} max={10} step={0.01} style={{ width: '100%' }} suffix="%" /></Form.Item>
               </Flex>

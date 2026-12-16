@@ -18,6 +18,8 @@ export interface Thresholds {
   planWarn: number;
   planBad: number;
   day: number;
+  /** biến động kỳ dài (so đầu tháng, đầu năm, cùng kỳ, 1 tuần, 1 tháng, 1 năm): vượt thì tô đậm */
+  long: number;
   mape: number;
   match: number;
   remind: string;

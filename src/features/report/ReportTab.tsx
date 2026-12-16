@@ -3,7 +3,7 @@ import { Card, Statistic, Row, Col, Flex, Button, Segmented, Checkbox, Typograph
 import { DownloadOutlined } from '@ant-design/icons';
 import { MO, monthLabel, ymd } from '../../core/config.ts';
 import { L, D, N, fmt, pct, dstr, buy, sell, planAt, srcAt, isWk, QT06, yearAgo } from '../../core/store/data.ts';
-import { DevTag, FlagTag, logExport, RTable } from '../../core/ui/kit.tsx';
+import { DevTag, FlagTag, logExport, RTable, Chg } from '../../core/ui/kit.tsx';
 import { makeXlsx, download } from '../../core/lib/xlsx.ts';
 
 import { RateChart, series } from '../../core/ui/rate-chart.tsx';
@@ -56,9 +56,9 @@ export function ReportTab({ m }: { m: MarketView }) {
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Cao nhất kỳ" value={fmt(hi, m.dec)} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Thấp nhất kỳ" value={fmt(lo, m.dec)} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Trung bình kỳ" value={fmt(avg, m.dec)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="Thay đổi trong kỳ" value={pct(chg)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="Hôm nay so kế hoạch tháng" value={pct(planDev)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="So cùng kỳ năm trước" value={pct(yoy)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="Thay đổi trong kỳ" value={chg ?? 0} formatter={() => <Chg v={chg} k="long" />} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="Hôm nay so kế hoạch tháng" value={planDev ?? 0} formatter={() => <Chg v={planDev} k="plan" />} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="So cùng kỳ năm trước" value={yoy ?? 0} formatter={() => <Chg v={yoy} k="long" />} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Cùng kỳ năm trước" value={fmt(lyV, m.dec)} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title={`Kế hoạch ${monthLabel(MO).toLowerCase()}`} value={pl ? fmt(pl, m.dec) : 'Chưa có'} /></Card></Col>
       </Row>
