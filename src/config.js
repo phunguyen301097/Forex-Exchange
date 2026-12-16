@@ -55,6 +55,14 @@ export const CFG = {
     overviewItems: 5, // số tin hiện ở Tổng quan; xem hết ở trang Tin tức
   },
 
+  // Giao diện theo độ rộng màn hình (px). Mọi màn đọc từ đây, không viết điểm chuyển rải rác.
+  ui: {
+    mobileMax: 767, // từ đây trở xuống: điện thoại (menu ẩn, bảng chuyển thành thẻ)
+    tabletMax: 1199, // từ mobileMax+1 đến đây: máy tính bảng
+    menuCollapseMax: 1499, // dưới mức này menu trái tự thu gọn để bảng điện đủ cột (laptop 1366, 1440)
+    chartHeightMobile: 300, // chiều cao biểu đồ lớn trên điện thoại
+  },
+
   // Ngưỡng cảnh báo mặc định (Quản trị › Ngưỡng cảnh báo sửa được ngay trong demo)
   thr: { planWarn: 2, planBad: 5, day: 2, mape: 5, match: 0.01, retry: 3, gap: 10, alertMin: 30 },
 };

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Card, Table, Statistic, Row, Col, Flex, Tag, Button, Select, Segmented, Checkbox, Modal, Form, InputNumber, Input, DatePicker, Timeline, Typography, Empty, Alert, Tooltip, App as AntApp, Result } from 'antd';
+import { Card, Statistic, Row, Col, Flex, Tag, Button, Select, Segmented, Checkbox, Modal, Form, InputNumber, Input, DatePicker, Timeline, Typography, Empty, Alert, Tooltip, App as AntApp, Result } from 'antd';
 import { ExclamationCircleOutlined, WarningOutlined, CheckCircleOutlined, DownloadOutlined, EditOutlined, PlusOutlined, PlayCircleOutlined, ThunderboltOutlined, CloseCircleOutlined, MinusOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as RTooltip, Legend, CartesianGrid, BarChart, Bar, Cell, ComposedChart, Area, ReferenceLine } from 'recharts';
 import dayjs from 'dayjs';
@@ -8,7 +8,7 @@ import { M, MP, L, D, N, fmt, pct, dstr, buy, sell, planAt, freeDev, srcAt, verA
 import { fcNow, useForecast } from '../fcStore.js';
 import { useNews, newsItems, SAMPLE } from '../newsLive.js';
 import { newsRow } from './news.jsx';
-import { PageHead, DevTag, FlagTag, useStore, useSer, EditBtn, canEdit, go, logAct, ItemList, chCol, signedPct } from '../ui.jsx';
+import { PageHead, DevTag, FlagTag, useStore, useSer, EditBtn, canEdit, go, logAct, ItemList, chCol, signedPct, RTable, useChartH } from '../ui.jsx';
 
 const mOpts = M.map(m => ({ value: m.id, label: `${m.name} (${m.cur})` }));
 const shortD = t => String(t.getDate()).padStart(2, '0') + '/' + String(t.getMonth() + 1).padStart(2, '0') + '/' + String(t.getFullYear()).slice(2);
@@ -24,11 +24,11 @@ function series(m, from, to, step = 1) {
 }
 
 function RateChart({ m, data, keys, height = 300 }) {
-  const c = useSer();
+  const c = useSer(), chartH = useChartH(height);
   const names = { buy: 'Mua', sell: 'Bán', mid: 'Trung bình', fr: 'Tự do', plan: 'Kế hoạch', ly: 'Cùng kỳ năm trước' };
   const col = { buy: c.buy, sell: c.sell, mid: c.mid, fr: c.free, plan: c.plan, ly: c.axis };
   return (
-    <ResponsiveContainer width="100%" height={height}>
+    <ResponsiveContainer width="100%" height={chartH}>
       <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
         <CartesianGrid stroke={c.grid} vertical={false} />
         <XAxis dataKey="d" tick={{ fontSize: 11, fill: c.axis }} minTickGap={40} stroke={c.grid} />
@@ -77,20 +77,20 @@ export function Overview() {
       <PageHead title="Tổng quan" tn="TN07 · TN09" desc={`Tóm tắt tỷ giá USD ngày ${dstr(D[L])} của 9 thị trường. Bấm vào một mục để mở trang chi tiết.`}
         extra={[<Button key="b" type="primary" onClick={() => go('bang-dien')}>Mở bảng điện</Button>]} />
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={12} lg={6}><Card hoverable onClick={() => go('bang-dien')} style={{ height: '100%' }}><Statistic title="Thị trường đã có số hôm nay" value={got} suffix="/ 9" /></Card></Col>
-        <Col xs={12} lg={6}><Card style={{ height: '100%' }}>
+        <Col xs={24} sm={12} lg={6}><Card hoverable onClick={() => go('bang-dien')} style={{ height: '100%' }}><Statistic title="Thị trường đã có số hôm nay" value={got} suffix="/ 9" /></Card></Col>
+        <Col xs={24} sm={12} lg={6}><Card style={{ height: '100%' }}>
           <Statistic title={<Tooltip title="Giả định D6: chỉ tính chiều tăng của giá niêm yết trung bình, chờ P.ĐTTC xác nhận">Tăng mạnh nhất · {top.m.name}</Tooltip>} value={signedPct(top[up])} styles={{ content: { color: chCol(top[up]) } }} />
           <Segmented size="small" style={{ marginTop: 8 }} value={up} onChange={setUp} options={CHG} />
         </Card></Col>
-        <Col xs={12} lg={6}><Card hoverable onClick={() => go('so-sanh')} style={{ height: '100%' }}><Statistic title={<Tooltip title={`Tỷ giá trung bình mới nhất so với tỷ giá kế hoạch VTG cuối ${monthLabel(MO).toLowerCase()}`}>Lệch kế hoạch lớn nhất · {maxDev.m.name}</Tooltip>} value={signedPct(maxDev.dev)} />
+        <Col xs={24} sm={12} lg={6}><Card hoverable onClick={() => go('so-sanh')} style={{ height: '100%' }}><Statistic title={<Tooltip title={`Tỷ giá trung bình mới nhất so với tỷ giá kế hoạch VTG cuối ${monthLabel(MO).toLowerCase()}`}>Lệch kế hoạch lớn nhất · {maxDev.m.name}</Tooltip>} value={signedPct(maxDev.dev)} />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>So kế hoạch cuối {monthLabel(MO).toLowerCase()}</Typography.Text></Card></Col>
-        <Col xs={12} lg={6}><Card hoverable onClick={() => go('tin-tuc')} style={{ height: '100%' }}><Statistic title="Tin tức 24 giờ qua" value={newsSample ? SAMPLE.length : news24} suffix="tin" />
+        <Col xs={24} sm={12} lg={6}><Card hoverable onClick={() => go('tin-tuc')} style={{ height: '100%' }}><Statistic title="Tin tức 24 giờ qua" value={newsSample ? SAMPLE.length : news24} suffix="tin" />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>{newsSample ? 'Tin minh hoạ' : '9 thị trường'}</Typography.Text></Card></Col>
       </Row>
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={15}>
           <Card title="Biến động thực tế" extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>Giá niêm yết trung bình · bấm một dòng để mở biểu đồ</Typography.Text>}>
-            <Table size="small" pagination={false} scroll={{ x: 620 }} dataSource={rows} rowClassName={() => 'clickable-row'} onRow={r => ({ onClick: () => go('bieu-do/' + r.m.id) })} columns={[
+            <RTable size="small" pagination={false} scroll={{ x: 620 }} dataSource={rows} rowClassName={() => 'clickable-row'} onRow={r => ({ onClick: () => go('bieu-do/' + r.m.id) })} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: m => <div><b>{m.name}</b><div style={{ fontSize: 12, opacity: .65 }}>USD/{m.cur}</div></div> },
               { title: 'Trung bình ' + dstr(D[L]).slice(0, 5), dataIndex: 'mid', align: 'right', render: (v, r) => <b className="num">{fmt(v, r.m.dec)}</b> },
               { title: 'So hôm trước', dataIndex: 'd', align: 'right', render: pc, sorter: (a, b) => a.d - b.d },
@@ -120,7 +120,7 @@ export function Overview() {
         </Col>
         <Col xs={24} xl={15}>
           <Card title="Dự báo" extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>% so với hôm nay · bấm một dòng để mở trang Dự báo</Typography.Text>}>
-            <Table size="small" pagination={false} scroll={{ x: 560 }} dataSource={rows} rowClassName={() => 'clickable-row'} onRow={r => ({ onClick: () => go('du-bao/' + r.m.id) })} columns={[
+            <RTable size="small" pagination={false} scroll={{ x: 560 }} dataSource={rows} rowClassName={() => 'clickable-row'} onRow={r => ({ onClick: () => go('du-bao/' + r.m.id) })} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: m => <b>{m.name}</b> },
               { title: 'Hôm nay', dataIndex: 'mid', align: 'right', render: (v, r) => <span className="num">{fmt(v, r.m.dec)}</span> },
               ...[[hM, 'tháng'], [hQ, 'quý'], [hY, 'năm']].filter(([h]) => h).reduce((a, [h, w]) => { const o = a.find(x => x.h.k === h.k); if (o) o.w.push(w); else a.push({ h, w: [w] }); return a; }, [])
@@ -188,7 +188,7 @@ export function ReportTab({ m }) {
         {shown.length ? <RateChart m={m} data={data} keys={shown} height={340} /> : <Empty description="Chọn ít nhất một chuỗi" />}
       </Card>
       <Card title="Bảng số liệu theo ngày" extra={<Typography.Text type="secondary">{m.id === 'vn' ? `Trước ${AUTO_FROM_S} là số lịch sử của MB Bank · ` : ''}Cuối tuần, ngày lễ lấy tỷ giá ngày công bố gần nhất trước đó (QT06)</Typography.Text>}>
-        <Table size="small" dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 1100 }} columns={[
+        <RTable size="small" dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 1100 }} columns={[
           { title: 'Ngày', dataIndex: 'd' },
           { title: 'Mua', dataIndex: 'b', align: 'right', render: v => <span className="num">{fmt(v, m.dec)}</span> },
           { title: 'Bán', dataIndex: 's', align: 'right', render: v => <span className="num">{fmt(v, m.dec)}</span> },
@@ -212,6 +212,7 @@ export function ReportTab({ m }) {
 const MONTHS = [...Array(MO + 1)].map((_, i) => ({ value: i, label: monthLabel(i) + (i === MO ? ` (đến ${dm(TODAY)})` : '') }));
 const devOf = (a, p) => (p ? (a / p - 1) * 100 : null);
 export function Compare() {
+  const cmpH = useChartH(420);
   const c = useSer();
   const { role, bump } = useStore();
   const { message, modal } = AntApp.useApp();
@@ -255,7 +256,7 @@ export function Compare() {
           <Card title={'Thực tế cuối tháng so với kế hoạch · ' + MONTHS[mo].label}
             extra={<Flex align="center" gap={6}><Typography.Text type="secondary">Kế hoạch dự báo</Typography.Text>
               <Select size="small" value={vSel} onChange={setVno} style={{ width: 200 }} aria-label="Phiên bản kế hoạch dự báo" options={vers.map(v => ({ value: v.v, label: vLabel(v) + (defV && v.v === defV.v ? ' (mặc định)' : '') }))} /></Flex>}>
-            <Table size="middle" pagination={false} dataSource={rows} scroll={{ x: 760 }} columns={[
+            <RTable size="middle" pagination={false} dataSource={rows} scroll={{ x: 760 }} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: m => <b>{m.name}</b> },
               { title: 'KH VTG cuối tháng', dataIndex: 'pl', align: 'right', render: (v, r) => <span className="num">{fmt(v, r.m.dec)} <Tag style={{ marginInlineEnd: 0 }}>v{r.v}</Tag></span> },
               { title: 'KH dự báo cuối tháng', dataIndex: 'fp', align: 'right', render: (v, r) => <span className="num">{v == null ? '–' : fmt(v, r.m.dec)}</span> },
@@ -267,7 +268,7 @@ export function Compare() {
         </Col>
         <Col xs={24} xl={9}>
           <Card title="Mức lệch theo thị trường (%)">
-            <ResponsiveContainer width="100%" height={420}>
+            <ResponsiveContainer width="100%" height={cmpH}>
               <BarChart data={rows.map(r => ({ n: r.m.name, dev: +r.dev.toFixed(2), devF: r.devF == null ? null : +r.devF.toFixed(2) }))} layout="vertical" margin={{ left: 20, right: 20 }}>
                 <CartesianGrid stroke={c.grid} horizontal={false} />
                 <XAxis type="number" tick={{ fontSize: 11, fill: c.axis }} stroke={c.grid} />
@@ -285,7 +286,7 @@ export function Compare() {
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} xl={16}>
           <Card title={`Bảng lệch theo tháng năm ${Y} (%)`} extra={<Segmented size="small" value={heatBy} onChange={setHeatBy} options={[{ value: 'vtg', label: 'So KH VTG' }, { value: 'fc', label: 'So KH dự báo' }]} />}>
-            <Table className="heat" size="small" pagination={false} dataSource={heat} scroll={{ x: 900 }} columns={[
+            <RTable mobile="scroll" className="heat" size="small" pagination={false} dataSource={heat} scroll={{ x: 900 }} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: m => m.name, fixed: 'left', width: 120 },
               ...[...Array(12)].map((_, k) => ({ title: 'T' + (k + 1), dataIndex: k, align: 'center', onCell: r => ({ style: { background: hc(r[k]) } }), render: v => <span className="num">{v == null ? '–' : fmt(v, 1)}</span> })),
             ]} />
@@ -294,7 +295,7 @@ export function Compare() {
         </Col>
         <Col xs={24} xl={8}>
           <Card title="Phiên bản kế hoạch dự báo">
-            <Table size="small" rowKey="v" pagination={{ pageSize: 6, showSizeChanger: false }} dataSource={[...MP.vn.fv].reverse()} columns={[
+            <RTable size="small" rowKey="v" pagination={{ pageSize: 6, showSizeChanger: false }} dataSource={[...MP.vn.fv].reverse()} columns={[
               { title: 'Bản', dataIndex: 'v', render: v => <b>v{v}</b> },
               { title: 'Chốt ngày', dataIndex: 'at', render: v => dstr(v) },
               { title: 'Cách chốt', dataIndex: 'how', render: v => <Tag color={v === 'Chốt tay' ? 'blue' : 'default'}>{v}</Tag> },
@@ -355,7 +356,7 @@ export function Plan() {
         </Col>
         <Col xs={24} lg={16}>
           <Card title={`Kế hoạch năm ${Y} · USD/${m.cur}`}>
-            <Table size="small" pagination={false} dataSource={data} scroll={{ x: 500 }} columns={[
+            <RTable size="small" pagination={false} dataSource={data} scroll={{ x: 500 }} columns={[
               { title: 'Tháng', dataIndex: 'mo', render: v => 'Tháng ' + (v + 1) },
               ...m.ver.map(v => ({ title: <span>v{v.v}{v.draft ? ' (nháp)' : ''}</span>, dataIndex: 'v' + v.v, align: 'right', render: (x, r) => <span className="num" style={{ fontWeight: r.eff === v.v ? 700 : 400, opacity: r.eff === v.v || v.draft ? 1 : .55 }}>{fmt(x, m.dec)}</span> })),
             ]} />
@@ -423,7 +424,7 @@ export function Alerts() {
         </Col>
         <Col xs={24} xl={11}>
           <Card title="Bảng nhập tay hằng ngày (ĐX1)" extra={<Typography.Text type="secondary">Ngày {dmy(TODAY)}</Typography.Text>}>
-            <Table size="small" pagination={false} dataSource={daily} columns={[
+            <RTable size="small" pagination={false} dataSource={daily} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: (m, r) => <span>{m.name}<span style={{ opacity: .6 }}>{r.free ? ' · tự do' : ' · niêm yết'}</span></span> },
               { title: 'Hôm nay', dataIndex: 'st', render: f => <FlagTag f={f} /> },
               { title: '', key: 'a', align: 'right', render: (_, r) => <EditBtn role={role} size="small" icon={<EditOutlined />} type={r.ok ? 'default' : 'primary'} onClick={() => openEntry(r.m, r.free)}>{r.ok ? 'Sửa' : 'Nhập'}</EditBtn> },
@@ -432,7 +433,7 @@ export function Alerts() {
         </Col>
       </Row>
       <Card title="Lịch sử sửa số liệu" style={{ marginTop: 16 }}>
-        <Table size="small" rowKey="k" pagination={false} dataSource={S.log} scroll={{ x: 700 }} columns={[
+        <RTable size="small" rowKey="k" pagination={false} dataSource={S.log} scroll={{ x: 700 }} columns={[
           { title: 'Thời điểm', dataIndex: 't' }, { title: 'Người sửa', dataIndex: 'u' }, { title: 'Số liệu', dataIndex: 'm' },
           { title: 'Số cũ', dataIndex: 'o', className: 'num' }, { title: 'Số mới', dataIndex: 'n', className: 'num' }, { title: 'Lý do', dataIndex: 'w' },
         ]} />
@@ -464,12 +465,12 @@ export function Recon() {
     <>
       <PageHead title="Đối chiếu chạy song song" tn="ĐX2" desc={`So số bot lấy với số chuyên viên nhập tay trong giai đoạn chạy song song ${PAR_FROM_S} – ${dmy(TODAY)}. Khớp khi lệch dưới ${fmt(S.thr.match, 2)}%.`} />
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={8}><Card><Statistic title="Tỷ lệ khớp" value={RC.rate} precision={1} suffix="%" styles={{ content: { color: RC.rate >= 95 ? '#389e0d' : '#cf1322' } }} /></Card></Col>
+        <Col xs={8}><Card><Statistic title="Tỷ lệ khớp" value={RC.rate} precision={1} decimalSeparator="," suffix="%" styles={{ content: { color: RC.rate >= 95 ? '#389e0d' : '#cf1322' } }} /></Card></Col>
         <Col xs={8}><Card><Statistic title="Ô lệch" value={x} /></Card></Col>
         <Col xs={8}><Card><Statistic title="Ô thiếu số" value={miss} /></Card></Col>
       </Row>
       <Card title="Kết quả theo ngày" extra={<Flex gap={12}><span>{ic('k')} Khớp</span><span>{ic('x')} Lệch</span><span>{ic('m')} Thiếu</span></Flex>}>
-        <Table className="recon" size="small" pagination={false} dataSource={rows} scroll={{ x: 700 }} columns={[
+        <RTable mobile="scroll" className="recon" size="small" pagination={false} dataSource={rows} scroll={{ x: 700 }} columns={[
           { title: 'Thị trường', dataIndex: 'm', render: m => m.name, fixed: 'left', width: 120 },
           ...RD.map((i, j) => ({ title: String(D[i].getDate()).padStart(2, '0') + '/12', dataIndex: 'd' + j, align: 'center', render: ic })),
         ]} />

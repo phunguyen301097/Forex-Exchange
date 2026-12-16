@@ -1,8 +1,8 @@
 import React from 'react';
-import { Card, Table, Tag, Button, Flex, Alert, Typography, Tooltip, Statistic } from 'antd';
+import { Card, Tag, Button, Flex, Alert, Typography, Tooltip, Statistic } from 'antd';
 import { ReloadOutlined, LinkOutlined } from '@ant-design/icons';
 import { MP, fmt, p2 } from '../data.js';
-import { go } from '../ui.jsx';
+import { go, RTable } from '../ui.jsx';
 import { useLive, loadLive, ST, hasNum } from '../live.js';
 
 const hm = iso => { if (!iso) return '–'; const d = new Date(iso); return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ' ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1); };
@@ -38,7 +38,7 @@ export function LiveCheck() {
         ))}
       </Flex>
       <Card size="small" title={s.data ? 'Lần đọc lúc ' + hm(s.data.readAt) : 'Đang đọc 9 nguồn…'}>
-        <Table size="small" columns={columns} dataSource={rows} loading={s.loading && !rows.length} pagination={false} scroll={{ x: 1100 }} />
+        <RTable size="small" columns={columns} dataSource={rows} loading={s.loading && !rows.length} pagination={false} scroll={{ x: 1100 }} />
       </Card>
       <Typography.Paragraph type="secondary" style={{ marginTop: 12, fontSize: 12 }}>
         Mua, Bán là số đọc thẳng từ nguồn; quy tắc lấy cột nào vẫn chờ P.ĐTTC chốt. Cột Số mẫu là số giả lập của demo để so. Nguồn nào không có số thì người dùng thấy nhãn Chưa có số trên Bảng điện; lý do chi tiết chỉ hiện ở đây.

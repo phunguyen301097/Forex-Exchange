@@ -1,7 +1,7 @@
-import React, { createContext, useContext } from 'react';
-import { Flex, Typography, Tag, Tooltip, Button } from 'antd';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { Flex, Typography, Tag, Tooltip, Button, Table, List } from 'antd';
 import { S, flagColor, QT06, fmt } from './data.js';
-import { TODAY, dmy } from './config.js';
+import { TODAY, dmy, CFG } from './config.js';
 
 // Quy ước màu cố định theo đề xuất P.ĐTTC, dùng chung mọi màn: tỷ giá tăng (nội tệ yếu đi) là đỏ kèm dấu +,
 // tỷ giá giảm (nội tệ mạnh lên) là xanh kèm dấu −. Không còn tuỳ chọn kiểu bảng chứng khoán.
@@ -63,6 +63,7 @@ export function logAct(user, type, a) {
 }
 
 export function ItemList({ items, empty }) {
+  const mobile = useMobile();
   if (!items.length) return <Typography.Text type="secondary">{empty}</Typography.Text>;
   return (
     <div>
@@ -72,10 +73,67 @@ export function ItemList({ items, empty }) {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600 }}>{it.title}</div>
             <Typography.Text type="secondary">{it.desc}</Typography.Text>
+            {mobile && it.actions && <Flex gap={6} wrap style={{ marginTop: 8 }}>{it.actions}</Flex>}
           </div>
-          <Flex gap={6} wrap justify="flex-end">{it.actions}</Flex>
+          {!mobile && <Flex gap={6} wrap justify="flex-end">{it.actions}</Flex>}
         </Flex>
       ))}
     </div>
   );
 }
+
+// Độ rộng màn hình theo điểm chuyển trong CFG.ui. Mọi màn dùng hook này, không tự đặt media query riêng.
+export const MQ = {
+  mobile: `(max-width: ${CFG.ui.mobileMax + 0.98}px)`,
+  tablet: `(min-width: ${CFG.ui.mobileMax + 1}px) and (max-width: ${CFG.ui.tabletMax + 0.98}px)`,
+  narrow: `(max-width: ${CFG.ui.menuCollapseMax + 0.98}px)`,
+};
+const mm = q => typeof window !== 'undefined' && !!window.matchMedia?.(q).matches;
+export function useMedia(q) {
+  const [v, setV] = useState(() => mm(q));
+  useEffect(() => {
+    const l = window.matchMedia?.(q); if (!l) return;
+    const f = e => setV(e.matches); setV(l.matches);
+    l.addEventListener?.('change', f); return () => l.removeEventListener?.('change', f);
+  }, [q]);
+  return v;
+}
+export const useMobile = () => useMedia(MQ.mobile);
+
+// Bảng dùng chung: máy tính và máy tính bảng là bảng antd như cũ; điện thoại hiện mỗi dòng thành một thẻ,
+// cột đầu làm tiêu đề thẻ, các cột còn lại là cặp nhãn: giá trị. Bảng dạng ma trận (heatmap, đối chiếu) đặt mobile="scroll" để giữ bảng và cuộn ngang.
+const leafCols = (cols, group) => cols.flatMap(c => (c.children ? leafCols(c.children, c.title) : [{ ...c, group }]));
+const cellOf = (c, r, i) => { const v = Array.isArray(c.dataIndex) ? c.dataIndex.reduce((o, k) => o?.[k], r) : c.dataIndex != null ? r[c.dataIndex] : undefined; return c.render ? c.render(v, r, i) : v; };
+const rkey = (rowKey, r, i) => (typeof rowKey === 'function' ? rowKey(r) : r[rowKey || 'key'] ?? i);
+export function RTable({ mobile = 'cards', ...p }) {
+  const isM = useMobile();
+  if (!isM || mobile !== 'cards') return <Table {...p} scroll={isM && mobile === 'scroll' ? { x: 'max-content', ...p.scroll } : p.scroll} />;
+  const cols = leafCols(p.columns || []).filter(c => !c.hidden);
+  const [head, ...rest] = cols;
+  const pg = p.pagination && typeof p.pagination === 'object' ? { pageSize: p.pagination.pageSize || 10, size: 'small', align: 'center', showSizeChanger: false } : false;
+  return (
+    <List className="mcards" dataSource={p.dataSource || []} pagination={pg} locale={p.locale} rowKey={(r) => rkey(p.rowKey, r, (p.dataSource || []).indexOf(r))}
+      renderItem={(r, i) => {
+        const ev = p.onRow ? p.onRow(r, i) : {};
+        return (
+          <div className={'mcard' + (ev.onClick ? ' clickable-row' : '')} onClick={ev.onClick}>
+            {head && <div className="mhead">{cellOf(head, r, i)}</div>}
+            <div className="mgrid">
+              {rest.map((c, k) => (c.title ? (
+                <React.Fragment key={c.key || c.dataIndex || k}>
+                  <div className="mlab">{c.group ? <>{c.group} · </> : null}{c.title}</div>
+                  <div className="mval">{cellOf(c, r, i)}</div>
+                </React.Fragment>
+              ) : (
+                // cột không tiêu đề (thường là nút thao tác): chiếm cả dòng, xuống hàng khi chật
+                <div key={c.key || c.dataIndex || k} className="mfull">{cellOf(c, r, i)}</div>
+              )))}
+            </div>
+          </div>
+        );
+      }} />
+  );
+}
+
+// Chiều cao biểu đồ: điện thoại dùng CFG.ui.chartHeightMobile nếu biểu đồ cao hơn mức đó.
+export const useChartH = h => (useMobile() ? Math.min(h, CFG.ui.chartHeightMobile) : h);

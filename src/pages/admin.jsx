@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Card, Table, Statistic, Row, Col, Flex, Tag, Button, Drawer, Form, Input, InputNumber, Select, Switch, Tabs, Timeline, Modal, DatePicker, Checkbox, TimePicker, Typography, Alert, Descriptions, Progress, Tooltip, App as AntApp } from 'antd';
+import { Card, Statistic, Row, Col, Flex, Tag, Button, Drawer, Form, Input, InputNumber, Select, Switch, Tabs, Timeline, Modal, DatePicker, Checkbox, TimePicker, Typography, Alert, Descriptions, Progress, Tooltip, App as AntApp } from 'antd';
 import { SettingOutlined, PlayCircleOutlined, PlusOutlined, DeleteOutlined, DownloadOutlined, UploadOutlined, CheckOutlined, MinusOutlined, CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { CFG, CFG_KEY, TODAY, START, QN, dmy, ymd, at } from '../config.js';
 import { M, MP, L, N, S, SRC, RN, ME, srcStatus, srcLog, I0612, dstr, D, fmt, HIST_TO_S, AUTO_FROM_S, toVN } from '../data.js';
-import { PageHead, useStore, go, logAct } from '../ui.jsx';
+import { PageHead, useStore, go, logAct, RTable } from '../ui.jsx';
 import { LiveCheck } from './livesrc.jsx';
 import { NewsSourceCheck } from './news.jsx';
 import { useLive, hasNum } from '../live.js';
@@ -58,7 +58,7 @@ export function AdminDash() {
             ]} />
           </Card>
           <Card title="Thao tác gần đây" style={{ marginTop: 16 }} extra={<Button size="small" onClick={() => go('qt-nhat-ky')}>Xem nhật ký</Button>}>
-            <Table size="small" pagination={false} rowKey={r => r.t + r.a} dataSource={S.act.slice(0, 4)} columns={[{ title: 'Thời điểm', dataIndex: 't', width: 140 }, { title: 'Người', dataIndex: 'u' }, { title: 'Thao tác', dataIndex: 'a' }]} />
+            <RTable size="small" pagination={false} rowKey={r => r.t + r.a} dataSource={S.act.slice(0, 4)} columns={[{ title: 'Thời điểm', dataIndex: 't', width: 140 }, { title: 'Người', dataIndex: 'u' }, { title: 'Thao tác', dataIndex: 'a' }]} />
           </Card>
         </Col>
       </Row>
@@ -96,7 +96,7 @@ export function Sources() {
       <PageHead title="Nguồn và bot" tn="TN14.1 · ĐX5 · ĐX6" desc="Mỗi nguồn có cấu hình riêng: địa chỉ, cách đọc số, mức tự động, giờ chạy, số lần thử lại và phương án dự phòng."
         extra={[<Button key="n" type="primary" icon={<PlusOutlined />} onClick={() => message.info('Bản demo chưa có màn thêm nguồn mới; dùng Cấu hình để xem các trường.')}>Thêm nguồn</Button>]} />
       <Tabs activeKey={tab} onChange={k => go(k === 'cau-hinh' ? 'qt-nguon' : 'qt-nguon/' + k)} items={[
-        { key: 'cau-hinh', label: 'Cấu hình nguồn', children: <Card><Table size="middle" rowKey="k" columns={cols} dataSource={SRC} pagination={false} scroll={{ x: 1150 }} /></Card> },
+        { key: 'cau-hinh', label: 'Cấu hình nguồn', children: <Card><RTable size="middle" rowKey="k" columns={cols} dataSource={SRC} pagination={false} scroll={{ x: 1150 }} /></Card> },
         { key: 'kiem-tra', label: 'Bot đọc tỷ giá (trực tiếp)', children: <LiveCheck /> },
         { key: 'tin-tuc', label: 'Bot đọc tin tức', children: <NewsSourceCheck /> },
       ]} />
@@ -122,7 +122,7 @@ export function Sources() {
               <Form.Item name="on" label="Đang bật" valuePropName="checked"><Switch /></Form.Item>
             </Form>) },
           { key: 'l', label: 'Nhật ký chạy hôm nay', children: (
-            <Table size="small" pagination={false} rowKey="t" dataSource={srcLog(ed).map(x => ({ t: x[0], s: x[1], n: x[2], d: x[3] }))} columns={[
+            <RTable size="small" pagination={false} rowKey="t" dataSource={srcLog(ed).map(x => ({ t: x[0], s: x[1], n: x[2], d: x[3] }))} columns={[
               { title: 'Giờ (địa phương)', dataIndex: 't' },
               { title: 'Kết quả', dataIndex: 's', render: v => <Tag color={v === 'Thành công' ? 'success' : v === 'Lỗi' ? 'error' : 'warning'}>{v}</Tag> },
               { title: 'Lần', dataIndex: 'n' }, { title: 'Chi tiết', dataIndex: 'd' },
@@ -147,7 +147,7 @@ export function Schedule() {
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={14}>
           <Card title="Lịch chạy theo nguồn">
-            <Table size="small" pagination={false} rowKey="k" dataSource={SRC} scroll={{ x: 640 }} columns={[
+            <RTable size="small" pagination={false} rowKey="k" dataSource={SRC} scroll={{ x: 640 }} columns={[
               { title: 'Nguồn', key: 'n', render: (_, r) => <span><b>{r.m.name}</b> · {r.free ? 'tự do' : r.name}</span> },
               { title: 'Giờ địa phương', key: 'l', render: (_, r) => <span className="num">{r.run} ({r.tz})</span> },
               { title: 'Quy đổi GMT+7', key: 'v', render: (_, r) => <b className="num">{at7(r)}</b>, sorter: (a, b) => at7(a).localeCompare(at7(b)) },
@@ -158,7 +158,7 @@ export function Schedule() {
         </Col>
         <Col xs={24} xl={10}>
           <Card title="Ngày nghỉ lễ" extra={<Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => setOpen(true)}>Thêm</Button>}>
-            <Table size="small" pagination={false} rowKey={r => (r.md || r.d) + r.n} dataSource={hol} columns={[
+            <RTable size="small" pagination={false} rowKey={r => (r.md || r.d) + r.n} dataSource={hol} columns={[
               { title: 'Ngày', key: 'd', render: (_, r) => (r.md ? <span>{r.md.slice(3)}/{r.md.slice(0, 2)} <Tag>Hằng năm</Tag></span> : dayjs(r.d).format('DD/MM/YYYY')), width: 140 },
               { title: 'Thị trường', dataIndex: 'm', render: v => (v === '*' || v.length === M.length ? <Tag>Tất cả</Tag> : v.map(x => <Tag key={x}>{MP[x].name}</Tag>)) },
               { title: 'Ghi chú', dataIndex: 'n' },
@@ -328,7 +328,7 @@ export function Users() {
       <PageHead title="Người dùng và phân quyền" tn="TN15" desc="Đăng nhập bằng tài khoản công ty (SSO). Ba vai trò; Quản trị không sửa được số liệu nghiệp vụ để tách quyền."
         extra={[<Button key="a" type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>Thêm người dùng</Button>]} />
       <Card title="Người dùng" style={{ marginBottom: 16 }}>
-        <Table size="middle" rowKey="k" pagination={false} dataSource={S.users} scroll={{ x: 800 }} columns={[
+        <RTable size="middle" rowKey="k" pagination={false} dataSource={S.users} scroll={{ x: 800 }} columns={[
           { title: 'Họ tên', dataIndex: 'n', render: (v, r) => <div><b>{v}</b><div style={{ fontSize: 12, opacity: .65 }}>{r.email}</div></div> },
           { title: 'Đơn vị', dataIndex: 'u' },
           { title: 'Vai trò', dataIndex: 'r', render: (v, r) => <Select size="small" value={v} style={{ width: 190 }} options={Object.entries(RN).map(([value, label]) => ({ value, label }))} onChange={x => { r.r = x; logAct(ME[role], 'Người dùng', `Đổi vai trò ${r.n} thành ${RN[x]}`); bump(); }} /> },
@@ -337,7 +337,7 @@ export function Users() {
         ]} />
       </Card>
       <Card title="Ma trận quyền">
-        <Table size="small" pagination={false} rowKey={r => r[0]} dataSource={MATRIX} columns={[
+        <RTable size="small" pagination={false} rowKey={r => r[0]} dataSource={MATRIX} columns={[
           { title: 'Chức năng', dataIndex: 0 },
           ...['viewer', 'cv', 'admin'].map((k, j) => ({ title: RN[k], dataIndex: j + 1, align: 'center', render: v => (v ? <CheckOutlined style={{ color: '#389e0d' }} /> : <MinusOutlined style={{ opacity: .35 }} />) })),
         ]} />
@@ -371,7 +371,7 @@ export function Audit() {
           <Select allowClear placeholder="Người thao tác" value={user} onChange={setUser} style={{ width: 200 }} options={[...new Set(S.act.map(r => r.u))].map(v => ({ value: v, label: v }))} />
           <Input.Search allowClear placeholder="Tìm trong nội dung" onSearch={setQ} onChange={e => !e.target.value && setQ('')} style={{ width: 260 }} />
         </Flex>
-        <Table size="middle" rowKey={r => r.t + r.u + r.a} dataSource={data} pagination={{ pageSize: 10 }} columns={[
+        <RTable size="middle" rowKey={r => r.t + r.u + r.a} dataSource={data} pagination={{ pageSize: 10 }} columns={[
           { title: 'Thời điểm', dataIndex: 't', width: 160 },
           { title: 'Người', dataIndex: 'u', width: 170 },
           { title: 'Loại', dataIndex: 'type', width: 130, render: v => <Tag color={TYPE[v]}>{v}</Tag> },
@@ -398,7 +398,7 @@ export function History() {
         <Col xs={12} lg={6}><Card><Statistic title="Ngày còn thiếu" value={rows.reduce((a, r) => a + r.miss, 0)} /></Card></Col>
       </Row>
       <Card title="Độ phủ theo thị trường" style={{ marginBottom: 16 }}>
-        <Table size="small" pagination={false} dataSource={rows} scroll={{ x: 760 }} columns={[
+        <RTable size="small" pagination={false} dataSource={rows} scroll={{ x: 760 }} columns={[
           { title: 'Thị trường', dataIndex: 'm', render: m => <b>{m.name}</b> },
           { title: 'Từ ngày', dataIndex: 'from' }, { title: 'Số ngày', dataIndex: 'days', render: v => fmt(v) },
           { title: 'Thiếu', dataIndex: 'miss', render: v => (v ? <Tag color="error">{v} ngày</Tag> : <Tag color="success">Đủ</Tag>) },
