@@ -1,9 +1,9 @@
 import React from 'react';
-import { Card, Table, Tag, Button, Flex, Alert, Typography, Select, Statistic, Tooltip } from 'antd';
+import { Card, Tag, Button, Flex, Alert, Typography, Select, Statistic, Tooltip } from 'antd';
 import { ReloadOutlined, LinkOutlined } from '@ant-design/icons';
 import { M, MP } from '../data.js';
 import { CFG } from '../config.js';
-import { PageHead, go, useStore, ItemList } from '../ui.jsx';
+import { PageHead, go, useStore, ItemList, RTable } from '../ui.jsx';
 import { useNews, loadNews, newsItems, SAMPLE, NST, whenVN } from '../newsLive.js';
 
 // Trang Tin tức: tính năng tin tức chỉ có ở đây. Tổng quan chỉ hiện vài tin mới nhất và link sang trang này.
@@ -76,7 +76,7 @@ export function NewsSourceCheck() {
         <Card size="small" style={{ minWidth: 160 }}><Statistic title="Tin GDELT" value={g ? g.items.length : '–'} /></Card>
       </Flex>
       <Card size="small" title="Kết quả thử từng nguồn tin" style={{ marginBottom: 12 }}>
-        <Table size="small" columns={cols} dataSource={cbRows} loading={s.loading && !cbRows.length} pagination={false} scroll={{ x: 800 }} />
+        <RTable size="small" columns={cols} dataSource={cbRows} loading={s.loading && !cbRows.length} pagination={false} scroll={{ x: 800 }} />
       </Card>
       <Card size="small" title="Chưa nối (theo mục G5.5 SUPER STAR)">
         <Typography.Paragraph style={{ fontSize: 13, margin: 0 }}>

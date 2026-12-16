@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Flex, Segmented, Select, Checkbox, Typography, Tag, Tooltip } from 'antd';
 import { ResponsiveContainer, ComposedChart, LineChart, Line, Bar, Area, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ReferenceLine, Cell } from 'recharts';
 import { fmt, pct } from '../data.js';
-import { useStore, useSer } from '../ui.jsx';
+import { useStore, useSer, useChartH, useMobile } from '../ui.jsx';
 import { dailyBars, hasDayCandle, resample, heikin, sma, ema, boll, rsi, macd } from '../ta.js';
 import { addSessions } from '../forecast.js';
 
@@ -60,6 +60,7 @@ function TipBox({ active, payload, dec, iv }) {
 export default function TechChart({ m, fc, height = 380 }) {
   const { dark } = useStore();
   const c = useSer(), mode = dark ? 'dark' : 'light', up = UPC[mode], dn = DNC[mode], ovc = OVC[mode];
+  const chartH = useChartH(height), mobile = useMobile();
   const [range, setRange] = useState(126);
   const [ivSel, setIv] = useState('D');
   const [type, setType] = useState('line'); // mặc định biểu đồ đường: xem được theo ngày ở mọi thị trường
@@ -130,7 +131,7 @@ export default function TechChart({ m, fc, height = 380 }) {
         <Segmented size="small" value={range} onChange={setRange} options={RANGE} />
         <Segmented size="small" value={iv} onChange={setIv} options={ivOpts} />
         <Select size="small" value={type} onChange={setType} options={TYPES} style={{ width: 130 }} />
-        <Select size="small" mode="multiple" value={ov} onChange={setOv} options={OVS} placeholder="Chỉ báo trên giá" style={{ minWidth: 220 }} maxTagCount="responsive" />
+        <Select size="small" mode="multiple" value={ov} onChange={setOv} options={OVS} placeholder="Chỉ báo trên giá" style={{ minWidth: mobile ? 0 : 220, width: mobile ? '100%' : undefined }} maxTagCount="responsive" />
         <Checkbox.Group value={panes} onChange={setPanes} options={PANES} />
         {fc && <Flex align="center" gap={6}><Typography.Text type="secondary" style={{ fontSize: 12 }}>Dự báo</Typography.Text>
           <Select size="small" value={fcH} onChange={setFcH} options={FCH} style={{ width: 100 }} /></Flex>}
@@ -142,7 +143,7 @@ export default function TechChart({ m, fc, height = 380 }) {
         {ov.map(k => <span key={k} style={{ color: ovc[k === 'bb' ? 'bb' : k] }}>— {OVS.find(o => o.value === k).label}</span>)}
         {fc && fcH > 0 && <span style={{ color: c.buy }}>- - Ensemble, dải 80% và 95%</span>}
       </Flex>
-      <ResponsiveContainer width="100%" height={height}>
+      <ResponsiveContainer width="100%" height={chartH}>
         <ComposedChart data={rows} syncId={'tc-' + m.id} margin={{ top: 6, right: 8, left: 0, bottom: 0 }} barCategoryGap="18%">
           <CartesianGrid stroke={c.grid} vertical={false} />
           <XAxis dataKey="d" tick={tick} stroke={c.grid} minTickGap={36} />

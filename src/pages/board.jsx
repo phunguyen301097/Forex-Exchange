@@ -3,7 +3,7 @@ import { ConfigProvider, theme, Card, Table, Segmented, Flex, Tag, Tooltip } fro
 import { InfoCircleOutlined } from '@ant-design/icons';
 import { M, L, D, fmt, buy, sell, rng, p2, dstr, pubVN, toVN } from '../data.js';
 import { CFG, dm } from '../config.js';
-import { PageHead, go, UP, DN, chCol, signed, signedPct } from '../ui.jsx';
+import { PageHead, go, UP, DN, chCol, signed, signedPct, useMobile } from '../ui.jsx';
 import { useLive, byId, hasNum } from '../live.js';
 
 // Giả định D2 (chờ P.ĐTTC xác nhận): số phiên và giờ chốt lấy từ cấu hình (CFG.sessions), giờ nước sở tại.
@@ -43,6 +43,7 @@ export default function Board() {
   const [ph, setPh] = useState(PHIEN[PHIEN.length - 1].k);
   const [dataSrc, setDataSrc] = useState('real');
   const lv = useLive(), LR = byId(lv);
+  const mobile = useMobile();
   const seenRef = useRef({});
   const realOn = dataSrc === 'real';
   const P = PHIEN.find(p => p.k === ph);
@@ -156,9 +157,10 @@ export default function Board() {
               <span style={{ cursor: 'help' }}><i style={{ background: '#d28e05' }} />Bằng tham chiếu <InfoCircleOutlined style={{ fontSize: 11 }} /></span>
             </Tooltip>
             <span>Ô nhấp nháy khi có số mới</span>
-            <span style={{ marginLeft: 'auto', color: '#5aa7f5' }}>Bấm một dòng để mở Biểu đồ của thị trường đó</span>
+            <span style={{ marginLeft: mobile ? 0 : 'auto', color: '#5aa7f5' }}>{mobile ? 'Chạm một thẻ để mở Biểu đồ của thị trường đó' : 'Bấm một dòng để mở Biểu đồ của thị trường đó'}</span>
           </Flex>
-          <Table size="small" bordered columns={columns} dataSource={rows} pagination={false} tableLayout="fixed" scroll={{ x: 'max-content' }} onRow={r => ({ onClick: () => go('bieu-do/' + r.key), style: { cursor: 'pointer' } })} />
+          {mobile ? rows.map(r => <MobileRow key={r.key} r={r} realOn={realOn} />)
+            : <Table size="small" bordered columns={columns} dataSource={rows} pagination={false} tableLayout="fixed" scroll={{ x: 'max-content' }} onRow={r => ({ onClick: () => go('bieu-do/' + r.key), style: { cursor: 'pointer' } })} />}
           <Card size="small" style={{ marginTop: 16, background: '#121826' }} title={`Nhật ký ${P.label.toLowerCase()} ngày ${dayShown}`}>
             <div className="feed">
               {feed.map((e, k) => <div className="it" key={k}><span style={{ color: LV[e.lv] }}>●</span><span>{e.x}</span></div>)}
@@ -167,5 +169,36 @@ export default function Board() {
         </div>
       </ConfigProvider>
     </>
+  );
+}
+
+// Điện thoại: mỗi thị trường một thẻ, cùng số và cùng màu với bảng trên máy tính (không cuộn ngang).
+// Dòng 1: tên và giá trung bình kèm +/−; dòng 2: tham chiếu, mua, bán; dòng 3: giá tự do (nếu có), giờ chốt, trạng thái.
+function MobileRow({ r, realOn }) {
+  const m = r.m, d = m.dec, col = r.ch == null ? undefined : chCol(r.ch);
+  const cell = (l, v, c) => <div><div className="l">{l}</div><div className="num" style={{ color: c }}>{v}</div></div>;
+  return (
+    <div className="bcard" onClick={() => go('bieu-do/' + m.id)}>
+      <div className="r1">
+        <div><div className="nm">{m.name}</div><div className="cur">USD/{m.cur} ›</div></div>
+        <div>
+          <div className="px num"><Flash v={r.mid}><span style={{ color: col }}>{fmt(r.mid, d)}</span></Flash></div>
+          <div className="chg num" style={{ color: chCol(r.ch) }}>{signed(r.ch, d)} ({signedPct(r.chp)})</div>
+        </div>
+      </div>
+      <div className="r2">
+        {cell('Tham chiếu', r.ref == null ? '–' : fmt(r.ref, d), r.ref == null ? '#5b6474' : '#d28e05')}
+        {cell('Mua', fmt(r.b, d), col)}
+        {cell('Bán', fmt(r.s, d), col)}
+      </div>
+      {m.fr && (
+        <div className="r2">
+          {cell(realOn ? 'Tự do · số mẫu' : 'Tự do', r.fv == null ? 'Chờ nhập' : fmt(r.fv, d), r.fv == null ? '#d28e05' : chCol(r.fch))}
+          {cell('+/− tự do', r.fv == null ? '–' : signedPct(r.fchp), chCol(r.fchp))}
+          {cell('Lệch NY', r.fdev == null ? '–' : signedPct(r.fdev, 1))}
+        </div>
+      )}
+      <div className="r3"><span>Chốt {r.upd} giờ VN</span>{r.st}</div>
+    </div>
   );
 }
