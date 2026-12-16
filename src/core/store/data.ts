@@ -15,12 +15,12 @@ import type { SystemParams } from '../../../shared/contracts/settings.ts';
 
 type Num = number | null;
 /** Một phiên bản kế hoạch VTG của thị trường (giá trị theo 12 tháng). */
-export interface PlanVersion { id: number; year: number; v: number; eff: Date; by: string; note: string | null; vals: number[]; draft: boolean }
+export interface PlanVersion { id: number; year: number; v: number; eff: Date; by: string; note: string | null; vals: number[]; buy: number[] | null; sell: number[] | null; base: number | null; name: string | null; draft: boolean }
 /** Một phiên bản kế hoạch dự báo đã chốt: tháng (0–11) -> giá trị. */
 export interface FcVersion { v: number; at: Date; by: string; how: string; vals: Record<number, number> }
 /** Thị trường phía trình duyệt: thông tin danh mục cộng các chuỗi theo ngày (chỉ số i ứng với D[i]). */
 export interface MarketView {
-  id: string; name: string; cur: string; dec: number; tz: string; i: number; pi: number; intra: string | null;
+  id: string; name: string; cur: string; dec: number; tz: string; i: number; pi: number; intra: string | null; aliases: string;
   rule: string | null; src: string; url: string; run?: string; lvl?: string; lag: number; freeSrc: string | null; freeManual: boolean;
   mid: Num[]; b: Num[]; s: Num[]; flag: string[]; srcs: (string | null)[]; has: boolean[];
   fr: Num[] | null; frFlag?: (string | null)[]; frMissing: boolean;
@@ -164,7 +164,7 @@ export function initData(boot: Bootstrap): void {
     const m = (old[mk.id] || {}) as MarketView;
     for (const k of Object.keys(m)) delete (m as unknown as Record<string, unknown>)[k];
     Object.assign(m, {
-      id: mk.id, name: mk.name, cur: mk.cur, dec: mk.dec, tz: mk.tz, i: mk.i, pi: mk.pi, intra: mk.intra ? mk.intra_note || 'Nguồn cập nhật nhiều lần trong ngày' : null,
+      id: mk.id, name: mk.name, aliases: mk.aliases || '', cur: mk.cur, dec: mk.dec, tz: mk.tz, i: mk.i, pi: mk.pi, intra: mk.intra ? mk.intra_note || 'Nguồn cập nhật nhiều lần trong ngày' : null,
       rule: listedSrc?.rule || mk.rule, src: listedSrc?.name || '–', url: listedSrc?.url || '', run: listedSrc?.run_at, lvl: listedSrc?.lvl, lag: listedSrc?.lag || 0,
       freeSrc: freeSrc?.name || null, freeManual: !!freeSrc?.manual,
     });
@@ -176,7 +176,7 @@ export function initData(boot: Bootstrap): void {
       m.fr = fs.mid; m.frFlag = fs.flag; m.frMissing = !fs.has[L] && !noQuote(mk.id, L);
     } else { m.fr = null; m.frMissing = false; }
     m.ohlc = boot.ohlc[mk.id] ? Object.fromEntries(Object.entries(boot.ohlc[mk.id]).map(([d, v]) => [idx.get(d), v] as const).filter(([i]) => i != null)) : null;
-    m.verAll = boot.plans.filter(p => p.market_id === mk.id).map(p => ({ id: p.id, year: p.year, v: p.v, eff: parseYmd(p.eff) as Date, by: p.by_name, note: p.note, vals: p.vals.map(Number), draft: p.draft }));
+    m.verAll = boot.plans.filter(p => p.market_id === mk.id).map(p => ({ id: p.id, year: p.year, v: p.v, eff: parseYmd(p.eff) as Date, by: p.by_name, note: p.note, vals: p.vals.map(Number), buy: p.buy ? p.buy.map(Number) : null, sell: p.sell ? p.sell.map(Number) : null, base: p.base == null ? null : Number(p.base), name: p.name, draft: p.draft }));
     m.ver = m.verAll.filter(p => p.year === Y);
     m.fv = boot.fcVersions.map(v => {
       const vals: Record<number, number> = {}; for (const [k, x] of Object.entries(v.vals[mk.id] || {})) if (+k.slice(0, 4) === Y) vals[+k.slice(5) - 1] = x;

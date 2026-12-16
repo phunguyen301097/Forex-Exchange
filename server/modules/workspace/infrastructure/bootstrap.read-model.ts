@@ -17,7 +17,7 @@ export class BootstrapReadModel {
 
   /** Phiên bản kế hoạch từ năm fromYear. */
   plans(fromYear: number) {
-    return this.db.query(`select id, market_id, year, v, eff::text as eff, vals, note, by_name, draft, created_at from plan_version where year >= $1 order by market_id, year, v`, [fromYear]);
+    return this.db.query(`select id, market_id, year, v, eff::text as eff, vals, buy, sell, base, name, note, by_name, draft, created_at from plan_version where year >= $1 order by market_id, year, v`, [fromYear]);
   }
 
   /** Một câu không tham số (một lượt đi về): dự báo đã chốt, cảnh báo, vết sửa, lượt chạy dự báo, mốc dữ liệu. */

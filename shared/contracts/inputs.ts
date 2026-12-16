@@ -86,23 +86,40 @@ export const CreateMarketInput = body({ id: z.unknown(), ...marketFields }).tran
 export const UpdateMarketInput = body({ ...marketFields, active: optFlag });
 
 /* ---------- Kế hoạch ---------- */
-const PlanVals = z.unknown().transform((v, ctx) => {
-  if (!Array.isArray(v) || v.length !== 12) return fail(ctx, 'Cần đủ 12 tháng');
+const twelve = (v: unknown): string | number[] => {
+  if (!Array.isArray(v) || v.length !== 12) return 'Cần đủ 12 tháng';
   const out: number[] = [];
-  for (const [k, x] of v.entries()) { const n = Number(x); if (!Number.isFinite(n) || n <= 0) return fail(ctx, `Tháng ${k + 1} phải là số dương`); out.push(n); }
+  for (const [k, x] of v.entries()) { const n = Number(x); if (!Number.isFinite(n) || n <= 0) return `Tháng ${k + 1} phải là số dương`; out.push(n); }
   return out;
-});
-export const CreatePlanInput = body({ market: z.unknown(), year: z.unknown(), eff: z.unknown(), vals: z.unknown(), note: z.unknown(), draft: flag })
+};
+/** Một phiên bản kế hoạch: vals là tỷ giá trung bình 12 tháng; tên, tỷ giá tháng 12 năm trước, giá mua, bán có thể bỏ trống. */
+const planItem = (v: Record<string, unknown>, ctx: z.RefinementCtx, needNote: boolean) => {
+  const year = Number(v.year);
+  if (!Number.isInteger(year)) return fail(ctx, 'Năm không hợp lệ');
+  const eff = String(v.eff || '');
+  if (!YMD.test(eff) || Number(eff.slice(0, 4)) > year + 1) return fail(ctx, 'Ngày hiệu lực không hợp lệ');
+  const vals = twelve(v.vals);
+  if (typeof vals === 'string') return fail(ctx, vals);
+  const opt12 = (x: unknown, what: string) => { if (x == null) return null; const r = twelve(x); return typeof r === 'string' ? fail(ctx, `${what}: ${r.toLowerCase()}`) : r; };
+  const buy = opt12(v.buy, 'Tỷ giá mua'), sell = opt12(v.sell, 'Tỷ giá bán');
+  const base = v.base == null || v.base === '' ? null : Number(v.base);
+  if (base != null && (!Number.isFinite(base) || base <= 0)) return fail(ctx, 'Tỷ giá tháng 12 năm trước phải là số dương');
+  const name = v.name == null ? null : String(v.name).trim().slice(0, 120) || null;
+  const note = String(v.note || '').trim();
+  if (needNote && note.length < 3) return fail(ctx, 'Cần ghi lý do để lưu vết');
+  return { market: v.market, year, eff, vals, buy, sell, base, name, note };
+};
+export const CreatePlanInput = body({ market: z.unknown(), year: z.unknown(), eff: z.unknown(), vals: z.unknown(), buy: z.unknown(), sell: z.unknown(), base: z.unknown(), name: z.unknown(), note: z.unknown(), draft: flag })
+  .transform((v, ctx) => ({ ...planItem(v, ctx, true), draft: v.draft }));
+/** Tải file kế hoạch theo mẫu: nhiều phiên bản một lần, cùng một lý do, lưu nháp hoặc ban hành. */
+export const ImportPlanInput = body({ items: z.unknown(), note: z.unknown(), draft: flag })
   .transform((v, ctx) => {
-    const year = Number(v.year);
-    if (!Number.isInteger(year)) return fail(ctx, 'Năm không hợp lệ');
-    const eff = String(v.eff || '');
-    if (!YMD.test(eff) || Number(eff.slice(0, 4)) > year + 1) return fail(ctx, 'Ngày hiệu lực không hợp lệ');
-    const vals = PlanVals.safeParse(v.vals);
-    if (!vals.success) return fail(ctx, vals.error.issues[0].message);
     const note = String(v.note || '').trim();
     if (note.length < 3) return fail(ctx, 'Cần ghi lý do để lưu vết');
-    return { market: v.market, year, eff, vals: vals.data, note, draft: v.draft };
+    if (!Array.isArray(v.items) || !v.items.length) return fail(ctx, 'File không có phiên bản kế hoạch nào có số');
+    if (v.items.length > 500) return fail(ctx, 'Tối đa 500 phiên bản mỗi lần tải');
+    const items = v.items.map(x => planItem({ ...(x as Record<string, unknown>), note }, ctx, false));
+    return { items, note, draft: v.draft };
   });
 
 /* ---------- Dự báo ---------- */

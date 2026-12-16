@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Card, Row, Col, Flex, Tag, Select, Segmented, Typography, Alert, App as AntApp } from 'antd';
+import { Card, Row, Col, Flex, Tag, Select, Segmented, Typography, Alert, Tooltip, App as AntApp } from 'antd';
 import { CheckCircleOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, XAxis, YAxis, Tooltip as RTooltip, CartesianGrid, BarChart, Bar, Cell, ReferenceLine } from 'recharts';
 import { TODAY, Y, MO, dm, monthLabel } from '../../core/config.ts';
@@ -29,7 +29,7 @@ export function Compare() {
   const vSel = vno && vers.some(v => v.v === vno) ? vno : defV && defV.v;
   const rows = M.map(m => {
     const pl = vtgPlanEnd(m, mo), fp = fvPlanEnd(m, mo, vSel), act = actualEnd(m, mo);
-    return { key: m.id, m, pl, v: verAt(m, new Date(Y, mo, 1))?.v, fp: fp && fp.val, act, dev: devOf(act, pl), devF: fp ? devOf(act, fp.val) : null };
+    return { key: m.id, m, pl, v: verAt(m, new Date(Y, mo, 1))?.v, vn: verAt(m, new Date(Y, mo, 1))?.name, fp: fp && fp.val, act, dev: devOf(act, pl), devF: fp ? devOf(act, fp.val) : null };
   });
   const heat = M.map(m => ({ key: m.id, m, ...Object.fromEntries([...Array(12)].map((_, k) => { const p = heatBy === 'vtg' ? vtgPlanEnd(m, k) : fvPlanEnd(m, k)?.val; return [k, devOf(actualEnd(m, k), p)]; })) }));
   const bad = S.thr.planBad as number, warn = S.thr.planWarn as number;
@@ -70,7 +70,7 @@ export function Compare() {
               <Select size="small" value={vSel} onChange={setVno} style={{ width: 200 }} aria-label="Phiên bản kế hoạch phần mềm dự báo" options={vers.map(v => ({ value: v.v, label: vLabel(v) + (defV && v.v === defV.v ? ' (mặc định)' : '') }))} /></Flex>}>
             <RTable size="middle" pagination={false} dataSource={rows} scroll={{ x: 760 }} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: m => <b>{m.name}</b> },
-              { title: 'KH VTG cuối tháng', dataIndex: 'pl', align: 'right' as const, render: (v, r) => (v == null ? <Typography.Text type="secondary">Chưa có</Typography.Text> : <span className="num">{fmt(v, r.m.dec)} <Tag style={{ marginInlineEnd: 0 }}>v{r.v}</Tag></span>) },
+              { title: 'KH VTG cuối tháng', dataIndex: 'pl', align: 'right' as const, render: (v, r) => (v == null ? <Typography.Text type="secondary">Chưa có</Typography.Text> : <span className="num">{fmt(v, r.m.dec)} <Tooltip title={r.vn || undefined}><Tag style={{ marginInlineEnd: 0 }}>v{r.v}</Tag></Tooltip></span>) },
               { title: 'KH phần mềm dự báo cuối tháng', dataIndex: 'fp', align: 'right' as const, render: (v, r) => <span className="num">{v == null ? '–' : fmt(v, r.m.dec)}</span> },
               { title: mo === 11 ? 'Thực tế mới nhất' : 'Thực tế cuối tháng', dataIndex: 'act', align: 'right' as const, render: (v, r) => <b className="num">{fmt(v, r.m.dec)}</b> },
               { title: 'Lệch KH VTG', dataIndex: 'dev', align: 'right' as const, render: v => <DevTag v={v} />, sorter: (a, b) => (a.dev as number) - (b.dev as number) },
