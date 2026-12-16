@@ -119,12 +119,15 @@ export function RTable({ mobile = 'cards', ...p }) {
           <div className={'mcard' + (ev.onClick ? ' clickable-row' : '')} onClick={ev.onClick}>
             {head && <div className="mhead">{cellOf(head, r, i)}</div>}
             <div className="mgrid">
-              {rest.map((c, k) => (
+              {rest.map((c, k) => (c.title ? (
                 <React.Fragment key={c.key || c.dataIndex || k}>
                   <div className="mlab">{c.group ? <>{c.group} · </> : null}{c.title}</div>
                   <div className="mval">{cellOf(c, r, i)}</div>
                 </React.Fragment>
-              ))}
+              ) : (
+                // cột không tiêu đề (thường là nút thao tác): chiếm cả dòng, xuống hàng khi chật
+                <div key={c.key || c.dataIndex || k} className="mfull">{cellOf(c, r, i)}</div>
+              )))}
             </div>
           </div>
         );
