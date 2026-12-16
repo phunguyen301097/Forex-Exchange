@@ -125,11 +125,8 @@ function PublicViewCard() {
   return (
     <Card title="Xem không cần đăng nhập" style={{ marginTop: 16 }}>
       <Form.Item name={['publicView', 'enabled']} label="Cho xem tỷ giá không cần đăng nhập" valuePropName="checked"
-        extra="Bật thì ai có đường dẫn cũng xem được Bảng điện và Biểu đồ. Báo cáo, dự báo, kế hoạch, cảnh báo, tin tức và Quản trị vẫn phải đăng nhập.">
+        extra="Bật thì ai có đường dẫn cũng xem được Bảng điện (gồm giá tự do), Biểu đồ và Tin tức, chỉ xem, không xuất file. Tổng quan, báo cáo, dự báo, kế hoạch, cảnh báo và Quản trị vẫn phải đăng nhập.">
         <Switch checkedChildren="Bật" unCheckedChildren="Tắt" />
-      </Form.Item>
-      <Form.Item name={['publicView', 'showFree']} label="Hiện giá tự do cho người xem không đăng nhập" valuePropName="checked" extra="Tắt thì chỉ hiện tỷ giá niêm yết.">
-        <Switch checkedChildren="Hiện" unCheckedChildren="Ẩn" />
       </Form.Item>
       <Flex gap={12} wrap>
         <div style={{ flex: 1, minWidth: 150 }}><Form.Item name={['publicView', 'perMinute']} label="Số lần đọc tối đa mỗi phút, mỗi người xem" rules={[{ required: true }]}><InputNumber min={10} max={1000} style={{ width: '100%' }} suffix="lần" /></Form.Item></div>

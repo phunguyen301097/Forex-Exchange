@@ -63,7 +63,7 @@ server/
 │  ├─ scheduler/          /api/cron/tick, khoá job, dọn dữ liệu cũ
 │  ├─ monitoring/         bảng điều khiển Quản trị
 │  ├─ workspace/          bootstrap: dữ liệu đầu phiên cho giao diện
-│  ├─ public-view/        xem không cần đăng nhập: GET public/* (Bảng điện, Biểu đồ đã lọc), giới hạn lượt đọc, thống kê lượt xem
+│  ├─ public-view/        xem không cần đăng nhập: GET public/* (Bảng điện, Biểu đồ đã lọc, Tin tức), giới hạn lượt đọc, thống kê lượt xem
 │  └─ audit/              nhật ký thao tác, xuất Excel
 ├─ dev.ts                 chạy API trên máy cá nhân
 └─ cli.ts                 migrate, tick bằng dòng lệnh
@@ -328,4 +328,4 @@ Bảng không có khoá ngoài: `holiday` (theo mã thị trường hoặc tất
 | Toàn vẹn | Chống CSRF bằng tiêu đề `x-requested-with`; SameSite=Lax |
 | Ghi log | Đăng nhập, sửa số, cấu hình, xuất file đều ghi `audit_log` |
 | SSRF | Bot chỉ gọi địa chỉ cố định trong mã, không nhận địa chỉ từ người dùng |
-| Xem không đăng nhập | API riêng `public/*`, mặc định tắt (Tham số › `publicView.enabled`); chỉ trả tỷ giá (ngày, mua, bán, trung bình), không cờ nhập tay, nguồn, người nhập, cảnh báo, kế hoạch, dự báo, tham số nội bộ; giới hạn số lần đọc mỗi phút theo người xem (429); không lưu IP, chỉ băm IP kèm ngày; mở trang không kích hoạt bot |
+| Xem không đăng nhập | API riêng `public/*`, mặc định tắt (Tham số › `publicView.enabled`); chỉ trả tỷ giá niêm yết và tự do (ngày, mua, bán, trung bình) và tin tức, không có xuất file, không cờ nhập tay, nguồn, người nhập, cảnh báo, kế hoạch, dự báo, tham số nội bộ; giới hạn số lần đọc mỗi phút theo người xem (429); không lưu IP, chỉ băm IP kèm ngày; mở trang không kích hoạt bot |

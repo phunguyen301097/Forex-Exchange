@@ -80,15 +80,15 @@ export const FLAG: Record<string, string> = { auto: 'Tự động', manual: 'Th�
 
 // Xem không cần đăng nhập: dữ liệu đọc qua API public/* (chỉ Bảng điện, Biểu đồ), số không kèm cờ và nguồn.
 export let GUEST = false;
-/** Trang mở được khi xem không đăng nhập (đường dẫn cũ #thi-truong chuyển sang Biểu đồ). */
-export const PUBLIC_PAGES = ['bang-dien', 'bieu-do', 'thi-truong'];
+/** Trang mở được khi xem không đăng nhập (đường dẫn cũ #thi-truong chuyển sang Biểu đồ). Không có xuất file. */
+export const PUBLIC_PAGES = ['bang-dien', 'bieu-do', 'tin-tuc', 'thi-truong'];
 export const setGuest = (v: boolean) => { GUEST = v; };
 /** Đường dẫn API đọc tỷ giá theo chế độ đang dùng. */
 export const ratesPath = (p: 'rates/today' | 'rates/history') => (GUEST ? 'public/' + p : p);
 /** Dữ liệu ban đầu khi xem không đăng nhập: dựng thành dạng Bootstrap, các phần nội bộ để trống.
  *  Tham số không có trong bản công khai lấy giá trị đang có ở CFG (giao diện chỉ dùng tham số Bảng điện và Biểu đồ). */
 export function guestBootstrap(p: PublicBootstrap): Bootstrap {
-  const params = { ...p.params, parallelFrom: null, forecast: { ...CFG.forecast }, news: { ...CFG.news } } as SystemParams;
+  const params = { ...p.params, parallelFrom: null, forecast: { ...CFG.forecast } } as SystemParams;
   return {
     ...p, me: null, params, thr: { remind: CFG.freeReminder } as Thresholds, sources: [], plans: [], fcVersions: [], alerts: [], edits: [], runs: [], firstAuto: {}, lastImport: null,
     rates: p.rates as unknown as GroupedRates, // bộ dựng chuỗi đọc được bộ số không cờ (xem buildSeries)

@@ -1,4 +1,4 @@
-// Chế độ xem không cần đăng nhập (GET public/*): chỉ dữ liệu Bảng điện và Biểu đồ.
+// Chế độ xem không cần đăng nhập (GET public/*): Bảng điện, Biểu đồ (gồm giá tự do) và Tin tức. Không xuất file.
 // Không có: cờ nhập tay, nguồn từng ngày, người nhập, cảnh báo, kế hoạch, dự báo, ngưỡng, tham số nội bộ.
 import type { HolidayRow, Market } from './catalog.js';
 import type { BoardMarket, BoardStatus } from './rates.js';
@@ -12,7 +12,7 @@ export type PublicGroupedRates = Record<string, { listed: PublicRateTuple[]; fre
 export type PublicBoardStatus = Exclude<BoardStatus, 'manual' | 'wait_manual'>;
 
 /** Tham số giao diện cần để vẽ Bảng điện và Biểu đồ. */
-export type PublicParams = Pick<SystemParams, 'sessions' | 'p2pSnapshot' | 'liveRefreshMinutes' | 'historyYears' | 'bootYears'>;
+export type PublicParams = Pick<SystemParams, 'sessions' | 'p2pSnapshot' | 'liveRefreshMinutes' | 'historyYears' | 'bootYears' | 'news'>;
 
 /** GET public/bootstrap. */
 export interface PublicBootstrap {
@@ -22,7 +22,6 @@ export interface PublicBootstrap {
   start: string;
   loaded: { from: string; hasOlder: boolean };
   params: PublicParams;
-  /** has_free = false khi tham số không cho xem giá tự do */
   markets: Market[];
   holidays: HolidayRow[];
   rates: PublicGroupedRates;

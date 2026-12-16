@@ -3,8 +3,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publicBoard, publicCell, publicRates, publicStatus } from '../../server/modules/public-view/domain/policy.js';
 
-const pv = (showFree: boolean) => ({ enabled: true, showFree, perMinute: 60, keepDays: 90 });
-
 test('trạng thái công khai không phân biệt nhập tay', () => {
   assert.equal(publicStatus('manual'), 'ok');
   assert.equal(publicStatus('wait_manual'), 'pending');
@@ -21,16 +19,14 @@ test('ô bảng điện bỏ cờ, nguồn, giờ nguồn', () => {
   assert.equal(c.runAt, null);
 });
 
-test('chuỗi theo ngày bỏ cờ, nguồn; giá tự do theo tham số', () => {
+test('chuỗi theo ngày bỏ cờ, nguồn (cả niêm yết và tự do)', () => {
   const g = { vn: { listed: [['2026-12-15', 1, 2, 1.5, 'manual', 'Nhập tay']], free: [['2026-12-15', null, null, 1.7, 'auto', 'Binance']] } } as any;
-  assert.deepEqual(publicRates(g, pv(false)), { vn: { listed: [['2026-12-15', 1, 2, 1.5]], free: [] } });
-  assert.deepEqual(publicRates(g, pv(true)).vn.free, [['2026-12-15', null, null, 1.7]]);
+  assert.deepEqual(publicRates(g), { vn: { listed: [['2026-12-15', 1, 2, 1.5]], free: [['2026-12-15', null, null, 1.7]] } });
 });
 
-test('bảng điện: không có giá tự do khi tắt, không có giờ bot chạy', () => {
+test('bảng điện: giá tự do đã lọc, không có giờ bot chạy', () => {
   const cell = { status: 'ok' as const, cur: null, ref: null, ticks: [], source: 'x', runAt: null };
   const t = { now: 'n', lastRun: 'l', refreshMinutes: 10, markets: [{ id: 'la', localDate: 'd', day: 'd', workday: true, sessions: [], listed: cell, free: cell }] };
-  assert.equal(publicBoard(t, pv(false)).markets[0].free, undefined);
-  assert.ok(publicBoard(t, pv(true)).markets[0].free);
-  assert.equal(publicBoard(t, pv(true)).lastRun, null);
+  assert.equal(publicBoard(t).markets[0].free?.source, null);
+  assert.equal(publicBoard(t).lastRun, null);
 });

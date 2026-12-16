@@ -1,4 +1,4 @@
-// Module Xem không cần đăng nhập: API public/* chỉ trả dữ liệu Bảng điện và Biểu đồ đã lọc,
+// Module Xem không cần đăng nhập: API public/* chỉ trả dữ liệu Bảng điện, Biểu đồ (đã lọc) và Tin tức,
 // bật/tắt và giới hạn tần suất bằng tham số publicView; đếm lượt xem ẩn danh.
 import type { Executor } from '../../kernel/db/database.js';
 import { HitRepository } from './infrastructure/hit.repository.js';

@@ -51,7 +51,6 @@ const ParamsPatch = looseObject({
   }),
   publicView: looseObject({
     enabled: optFlag.optional(),
-    showFree: optFlag.optional(),
     perMinute: optInt(10, 1000, 'Số lần xem tối đa mỗi phút'),
     keepDays: optInt(7, 3650, 'Số ngày giữ thống kê lượt xem'),
   }),

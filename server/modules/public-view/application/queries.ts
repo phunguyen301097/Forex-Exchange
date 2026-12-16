@@ -5,8 +5,9 @@ import { addDaysYmd, localDate, VN_TZ } from '../../../kernel/time.js';
 import type { HolidayRow, Market } from '../../../../shared/contracts/catalog.js';
 import type { GroupedRates, RatesHistory, RatesToday } from '../../../../shared/contracts/rates.js';
 import type { Settings } from '../../../../shared/contracts/settings.js';
+import type { NewsList } from '../../../../shared/contracts/news.js';
 import type { PublicBootstrap, PublicRatesHistory, PublicRatesToday, PublicViewStats } from '../../../../shared/contracts/public.js';
-import { publicBoard, publicMarkets, publicParams, publicRates } from '../domain/policy.js';
+import { publicBoard, publicParams, publicRates } from '../domain/policy.js';
 import { visitorId, type HitRepository } from '../infrastructure/hit.repository.js';
 
 /** Cổng sang module khác. */
@@ -22,6 +23,8 @@ export interface PublicViewDeps {
   dayCandles(from: string): Promise<Record<string, Record<string, number[]>>>;
   windows(params: Settings['params'], today: string): { start: string; bootFrom: string };
   firstRate(): Promise<string | null>;
+  /** Tin tức (tin báo chí công khai, cùng danh sách trang Tin tức nội bộ). */
+  news(hours?: number): Promise<NewsList>;
 }
 
 // Công tắc tắt: trả đúng lỗi như khi gọi API nội bộ mà chưa đăng nhập, không để lộ là có chế độ xem công khai.
@@ -42,7 +45,6 @@ export class PublicViewQueries {
 
   async bootstrap(ip: string | null): Promise<PublicBootstrap> {
     const { params } = await this.gate(ip, true);
-    const pv = params.publicView;
     const today = localDate(VN_TZ);
     const { start, bootFrom } = this.deps.windows(params, today);
     const [cat, rates, ohlc, first] = await Promise.all([this.deps.catalog(), this.deps.ratesFrom(bootFrom), this.deps.dayCandles(addDaysYmd(today, -400)), this.deps.firstRate()]);
@@ -50,19 +52,24 @@ export class PublicViewQueries {
       env: process.env.APP_ENV || process.env.VERCEL_ENV || 'local',
       serverNow: new Date().toISOString(), today, start,
       loaded: { from: bootFrom, hasOlder: !!first && first < bootFrom && bootFrom > start },
-      params: publicParams(params), markets: publicMarkets(cat.markets, pv), holidays: cat.holidays, rates: publicRates(rates, pv), ohlc,
+      params: publicParams(params), markets: cat.markets, holidays: cat.holidays, rates: publicRates(rates), ohlc,
     };
   }
 
   async today(ip: string | null): Promise<PublicRatesToday> {
-    const { params } = await this.gate(ip, false);
-    return publicBoard(await this.deps.today(), params.publicView);
+    await this.gate(ip, false);
+    return publicBoard(await this.deps.today());
   }
 
   async history(ip: string | null): Promise<PublicRatesHistory> {
-    const { params } = await this.gate(ip, false);
+    await this.gate(ip, false);
     const h = await this.deps.history();
-    return { from: h.from, to: h.to, rates: publicRates(h.rates, params.publicView) };
+    return { from: h.from, to: h.to, rates: publicRates(h.rates) };
+  }
+
+  async news(ip: string | null, hours?: number): Promise<NewsList> {
+    await this.gate(ip, false);
+    return this.deps.news(hours);
   }
 
   /** Quản trị: lượt xem ẩn danh theo ngày. */

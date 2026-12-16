@@ -57,13 +57,12 @@ test('chỉ Quản trị bật được công tắc; có ghi nhật ký', async 
   const r = await setPv({ enabled: true });
   assert.equal(r.status, 200);
   assert.equal(r.body.publicView.enabled, true);
-  assert.equal(r.body.publicView.showFree, false);
   const a = await call('GET', 'admin/audit?type=' + encodeURIComponent('Cấu hình'), { cookie: admin });
   assert.ok(a.body.rows.some(x => JSON.stringify(x).includes('publicView.enabled')));
 });
 
-test('bật: chỉ có tỷ giá và biểu đồ, không có kế hoạch, dự báo, cảnh báo, nguồn, người nhập, tham số nội bộ', async () => {
-  await setPv({ enabled: true, showFree: false });
+test('bật: chỉ có tỷ giá, biểu đồ, tin tức; không có kế hoạch, dự báo, cảnh báo, nguồn, người nhập, tham số nội bộ', async () => {
+  await setPv({ enabled: true });
   // chuyên viên nhập tay một số: bản công khai không được lộ là số nhập tay
   const d = (await q(`select (now() at time zone 'America/Port-au-Prince')::date::text as d`))[0].d;
   const prev = (await q(`select mid from rate where market_id = 'ht' and kind = 'listed' and d < $1 order by d desc limit 1`, [d]))[0];
@@ -73,11 +72,10 @@ test('bật: chỉ có tỷ giá và biểu đồ, không có kế hoạch, dự
   const b = await call('GET', 'public/bootstrap', { headers: ip(3) });
   assert.equal(b.status, 200, JSON.stringify(b.body));
   assert.deepEqual(Object.keys(b.body).sort(), ['env', 'holidays', 'loaded', 'markets', 'ohlc', 'params', 'rates', 'serverNow', 'start', 'today'].sort());
-  assert.deepEqual(Object.keys(b.body.params).sort(), ['bootYears', 'historyYears', 'liveRefreshMinutes', 'p2pSnapshot', 'sessions']);
+  assert.deepEqual(Object.keys(b.body.params).sort(), ['bootYears', 'historyYears', 'liveRefreshMinutes', 'news', 'p2pSnapshot', 'sessions']);
   assert.equal(b.body.markets.length, 9);
-  assert.ok(b.body.markets.every(x => x.has_free === false));
   assert.ok(b.body.rates.vn.listed.length > 200);
-  assert.ok(Object.values(b.body.rates).every(x => x.free.length === 0 && x.listed.every(t => t.length === 4)));
+  assert.ok(Object.values(b.body.rates).every(x => [...x.listed, ...x.free].every(t => t.length === 4)));
 
   const t = await call('GET', 'public/rates/today', { headers: ip(3) });
   assert.equal(t.status, 200);
@@ -85,8 +83,8 @@ test('bật: chỉ có tỷ giá và biểu đồ, không có kế hoạch, dự
   assert.equal(ht.listed.status, 'ok');
   assert.equal(ht.listed.cur.flag, undefined);
   assert.equal(ht.listed.source, null);
-  assert.ok(t.body.markets.every(x => !x.free));
-  assert.ok(t.body.markets.every(x => !['manual', 'wait_manual'].includes(x.listed?.status)));
+  assert.ok(t.body.markets.every(x => ![x.listed?.status, x.free?.status].some(s => s === 'manual' || s === 'wait_manual')));
+  assert.ok(t.body.markets.every(x => !x.free || (x.free.source === null && !x.free.cur?.flag)));
 
   const h = await call('GET', 'public/rates/history', { headers: ip(3) });
   assert.equal(h.status, 200);
@@ -96,14 +94,24 @@ test('bật: chỉ có tỷ giá và biểu đồ, không có kế hoạch, dự
   }
 });
 
-test('giá tự do chỉ có khi Quản trị cho xem', async () => {
-  await setPv({ enabled: true, showFree: true });
+test('giá tự do và tin tức xem được khi bật; tắt thì đóng như API nội bộ', async () => {
+  await setPv({ enabled: true });
   const b = await call('GET', 'public/bootstrap', { headers: ip(4) });
   assert.ok(b.body.markets.some(x => x.has_free));
   assert.ok(Object.values(b.body.rates).some(x => x.free.length > 0));
   const t = await call('GET', 'public/rates/today', { headers: ip(4) });
   assert.ok(t.body.markets.some(x => x.free));
-  await setPv({ showFree: false });
+  const n = await call('GET', 'public/news?hours=48', { headers: ip(4) });
+  assert.equal(n.status, 200, JSON.stringify(n.body));
+  assert.deepEqual(Object.keys(n.body).sort(), ['hours', 'items', 'updatedAt']);
+  assert.equal(n.body.hours, 48);
+  assert.ok(Array.isArray(n.body.items));
+  assert.equal((await call('GET', 'news', { headers: ip(4) })).status, 401);
+  assert.equal((await call('POST', 'public/news', { headers: ip(4) })).status, 405);
+  // không có API xuất file công khai
+  assert.equal((await call('GET', 'public/export', { headers: ip(4) })).status, 404);
+  await setPv({ enabled: false });
+  assert.equal((await call('GET', 'public/news', { headers: ip(4) })).status, 401);
 });
 
 test('API công khai chỉ đọc: không nhận phương thức ghi', async () => {

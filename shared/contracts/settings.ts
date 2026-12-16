@@ -11,7 +11,7 @@ export interface SystemParams {
   bot: { tickMinutes: number; lastSessionGraceMinutes: number; keepResultDays: number };
   auth: { sessionHours: number; maxFailed: number; lockMinutes: number; minPasswordLength: number };
   /** Xem không cần đăng nhập: chỉ Bảng điện và Biểu đồ. enabled tắt thì API công khai trả 401 như khi chưa đăng nhập. */
-  publicView: { enabled: boolean; showFree: boolean; perMinute: number; keepDays: number };
+  publicView: { enabled: boolean; perMinute: number; keepDays: number };
 }
 export type Channel = 'app' | 'email' | 'sms';
 export interface Thresholds {

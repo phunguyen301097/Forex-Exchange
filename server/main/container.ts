@@ -98,6 +98,7 @@ export function createContainer() {
     history: () => rates.queries.history(),
     ratesFrom: async from => groupRates(await rates.queries.range(from, '9999-12-31')),
     dayCandles: from => workspace.dayCandles(from),
+    news: hours => news.list(hours),
     firstRate: () => workspace.firstRate(),
   });
 

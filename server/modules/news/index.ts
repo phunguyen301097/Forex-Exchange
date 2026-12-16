@@ -12,5 +12,6 @@ export type { NewsRunOptions } from './application/commands.js';
 export function createNewsModule(deps: NewsDeps & { db: Executor }) {
   const repo = new NewsRepository(deps.db);
   const commands = new NewsCommands(repo, deps);
-  return { run: (o?: NewsRunOptions) => commands.run(o), routes: newsRoutes(new NewsQueries(repo, deps)) };
+  const queries = new NewsQueries(repo, deps);
+  return { run: (o?: NewsRunOptions) => commands.run(o), routes: newsRoutes(queries), list: (hours?: number) => queries.list(hours) };
 }
