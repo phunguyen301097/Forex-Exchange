@@ -245,6 +245,17 @@ test('bảng điện gộp truy vấn cho kết quả đúng như truy vấn t�
   assert.ok(b.alerts.every(a => typeof a.created_at === 'string' && a.created_at.endsWith('Z')));
 });
 
+test('xuất lịch sử: toàn bộ không giới hạn số năm, theo khoảng, sai ngày bị chặn, cần đăng nhập', async () => {
+  const count = R => Object.values(R).reduce((s, x) => s + x.listed.length + x.free.length, 0);
+  const all = await call('GET', 'rates/export', { cookie: viewer });
+  assert.equal(all.status, 200);
+  assert.equal(count(all.body.rates), (await q(`select count(*)::int as n from rate`))[0].n);
+  const part = await call('GET', 'rates/export?from=2026-01-01&to=2026-01-31', { cookie: viewer });
+  assert.equal(count(part.body.rates), (await q(`select count(*)::int as n from rate where d between '2026-01-01' and '2026-01-31'`))[0].n);
+  assert.equal((await call('GET', 'rates/export?from=01/01/2026', { cookie: viewer })).status, 400);
+  assert.equal((await call('GET', 'rates/export')).status, 401);
+});
+
 test('danh mục thị trường: thêm (tạo sẵn nguồn nhập tay), sửa, xoá ẩn khỏi bảng điện, khôi phục; chọn bot cho nguồn', async () => {
   const add = await call('POST', 'admin/markets', { cookie: admin, body: { id: 'cm', name: 'Cameroun', cur: 'xaf', tz: 'Africa/Douala', dec: 2, has_free: true, aliases: 'Cameroon, Nexttel' } });
   assert.equal(add.status, 400, 'mã tiền phải in hoa');

@@ -5,6 +5,7 @@ import { MO, monthLabel, ymd } from '../../core/config.ts';
 import { L, D, N, fmt, pct, dstr, buy, sell, planAt, srcAt, isWk, QT06, yearAgo } from '../../core/store/data.ts';
 import { DevTag, FlagTag, logExport, RTable, Chg } from '../../core/ui/kit.tsx';
 import { makeXlsx, download } from '../../core/lib/xlsx.ts';
+import { ExportMenu } from '../../core/ui/export-menu.tsx';
 
 import { RateChart, series } from '../../core/ui/rate-chart.tsx';
 import type { SeriesKey } from '../../core/ui/rate-chart.tsx';
@@ -48,7 +49,7 @@ export function ReportTab({ m }: { m: MarketView }) {
         <Flex gap={12} wrap align="center">
           <Segmented value={rg} onChange={setRg} options={Object.keys(RG)} />
           <Checkbox.Group value={shown} onChange={setKeys} options={opts} />
-          <Flex gap={8} style={{ marginLeft: "auto" }}><Button icon={<DownloadOutlined />} onClick={() => exp('Excel')}>Xuất Excel</Button>
+          <Flex gap={8} style={{ marginLeft: "auto" }}><ExportMenu marketId={m.id} current={{ label: `Đang hiển thị (${rg}, USD/${m.cur})`, run: () => exp('Excel') }} />
           <Button icon={<DownloadOutlined />} onClick={() => exp('PDF')}>Xuất PDF</Button></Flex>
         </Flex>
       </Card>

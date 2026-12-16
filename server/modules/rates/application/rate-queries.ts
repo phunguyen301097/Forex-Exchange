@@ -62,6 +62,16 @@ export class RateQueries {
     return { from: start, to: bootFrom, rates: groupRates(bootFrom > start ? await this.repo.range(start, bootFrom) : []) };
   }
 
+  /** Xuất lịch sử (Báo cáo, Dự báo): số đã lưu trong khoảng [from, to], không giới hạn theo historyYears.
+   *  Bỏ trống from/to là toàn bộ lịch sử. Trả cả ngày có số đầu và cuối để trình duyệt dựng file. */
+  async exportRange(from: string | null, to: string | null) {
+    const today = localDate(VN_TZ);
+    const a = from || '1900-01-01', b = to && to < today ? to : today;
+    if (a > b) return { from: a, to: b, rates: {} };
+    const rows = await this.repo.range(a, addDaysYmd(b, 1));
+    return { from: rows.length ? rows[0].d : a, to: rows.length ? rows[rows.length - 1].d : b, rates: groupRates(rows) };
+  }
+
   /** Quản trị › Dữ liệu lịch sử: độ phủ theo thị trường và số ngày làm việc thiếu số trong 365 ngày. */
   async coverage(sampleAllowed: boolean) {
     const today = localDate(VN_TZ);

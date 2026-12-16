@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Card, Row, Col, Flex, Tag, Typography, Segmented, Checkbox, Statistic, Alert, Tooltip, Switch, Button, App as AntApp } from 'antd';
-import { PlayCircleOutlined, DownloadOutlined } from '@ant-design/icons';
+import { PlayCircleOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, ComposedChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ReferenceLine } from 'recharts';
 import { M, L, D, fmt, pct, S, isWk } from '../../core/store/data.ts';
 import type { MarketView } from '../../core/store/data.ts';
@@ -9,6 +9,7 @@ import { post } from '../../core/api/client.ts';
 import { useForecast } from './fc-store.ts';
 import { MODELS } from '../../../shared/forecast/index.ts';
 import type { ForecastResult, ModelKey, ModelStat } from '../../../shared/forecast/index.ts';
+import { ExportMenu } from '../../core/ui/export-menu.tsx';
 import { downloadForecast, halfSpread, ASSUME_BS, ASSUME_FREE } from './fc-export.ts';
 import { CFG, TODAY, dmy, vnTime } from '../../core/config.ts';
 
@@ -80,7 +81,7 @@ export function ForecastTab({ m }: { m: MarketView }) {
           <Flex align="center" gap={6}><Switch checked={detail} onChange={setDetail} aria-label="Chi tiết mô hình" /><Typography.Text>Chi tiết mô hình</Typography.Text></Flex>
           {!mobile && <div style={{ flex: 1 }} />}
           <Tooltip title={`Mỗi thị trường một sheet: từng ngày còn lại trong tháng, cuối các tháng, cuối các quý, cuối năm nay và ${CFG.forecast.yearsAhead} năm tiếp theo; đủ giá mua, bán, trung bình, tự do`}>
-            <Button icon={<DownloadOutlined />} onClick={doExcel} disabled={!f}>Tải Excel</Button>
+            <span><ExportMenu marketId={mid} label="Tải Excel" current={{ label: `Dự báo đang hiển thị (${M.length} thị trường)`, run: doExcel }} /></span>
           </Tooltip>
           <Tooltip title="Sáu mô hình chạy song song ngay trong trình duyệt cho mọi thị trường; con số chính là Ensemble, trộn theo sai số kiểm định ngược (TN10, TN11, TN12).">
             <span><EditBtn role={role} type="primary" icon={<PlayCircleOutlined />} loading={busy} onClick={doRun}>Chạy lại dự báo</EditBtn></span>
