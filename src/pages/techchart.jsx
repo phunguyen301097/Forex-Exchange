@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Flex, Segmented, Select, Checkbox, Typography, Tag, Tooltip } from 'antd';
 import { ResponsiveContainer, ComposedChart, LineChart, Line, Bar, Area, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ReferenceLine, Cell } from 'recharts';
 import { fmt, pct } from '../data.js';
-import { useStore, useSer, useChartH, useMobile } from '../ui.jsx';
+import { useStore, useSer, useChartH, useMobile, chCol } from '../ui.jsx';
 import { dailyBars, hasDayCandle, resample, heikin, sma, ema, boll, rsi, macd } from '../ta.js';
 import { addSessions } from '../forecast.js';
 
@@ -23,7 +23,8 @@ const FCH = [{ value: 0, label: 'Tắt' }, { value: 1, label: '1 tháng' }, { va
 const p2 = n => String(n).padStart(2, '0');
 const lab = (t, iv) => { const d = new Date(t); return iv === 'M' ? p2(d.getMonth() + 1) + '/' + d.getFullYear() : p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + String(d.getFullYear()).slice(2); };
 
-export const UPC = { light: '#0aac23', dark: '#2fbf4a' }, DNC = { light: '#eb6263', dark: '#e5534b' };
+// Nến theo quy ước chung của P.ĐTTC (ngược bảng chứng khoán): tăng đỏ, giảm xanh lá.
+export const UPC = { light: '#eb6263', dark: '#e5534b' }, DNC = { light: '#0aac23', dark: '#2fbf4a' };
 const OVC = { light: { ma20: '#f2a600', ma50: '#8b5cf6', ema20: '#00b894', bb: '#8c8c8c' }, dark: { ma20: '#d28e05', ma50: '#a78bfa', ema20: '#00a888', bb: '#9c9c9c' } };
 
 // thân nến và bấc vẽ từ thanh khoảng [thấp, cao]
@@ -47,8 +48,8 @@ function TipBox({ active, payload, dec, iv }) {
   return (
     <div style={{ background: 'var(--tip-bg, rgba(20,24,33,.92))', color: '#e6e9ef', padding: '8px 10px', borderRadius: 8, fontSize: 12, minWidth: 180, boxShadow: '0 4px 14px rgba(0,0,0,.25)' }}>
       <div style={{ fontWeight: 600, marginBottom: 4 }}>{r.fut ? 'Dự báo · ' : ''}{iv === 'W' && !r.fut ? 'Tuần từ ' : ''}{lab(r.t, iv)}</div>
-      {r.o != null && r.o === r.h && r.h === r.l && [row('Giá', n(r.c)), row('Thay đổi', pct(r.chg), r.chg >= 0 ? '#2fbf4a' : '#e5534b')]}
-      {r.o != null && !(r.o === r.h && r.h === r.l) && [row('Mở', n(r.o)), row('Cao', n(r.h)), row('Thấp', n(r.l)), row('Đóng', n(r.c)), row('Thay đổi', pct(r.chg), r.chg >= 0 ? '#2fbf4a' : '#e5534b')]}
+      {r.o != null && r.o === r.h && r.h === r.l && [row('Giá', n(r.c)), row('Thay đổi', pct(r.chg), chCol(r.chg))]}
+      {r.o != null && !(r.o === r.h && r.h === r.l) && [row('Mở', n(r.o)), row('Cao', n(r.h)), row('Thấp', n(r.l)), row('Đóng', n(r.c)), row('Thay đổi', pct(r.chg), chCol(r.chg))]}
       {row('MA 20', r.ma20 != null ? n(r.ma20) : null)}{row('MA 50', r.ma50 != null ? n(r.ma50) : null)}{row('EMA 20', r.ema20 != null ? n(r.ema20) : null)}
       {r.bbU != null && row('Bollinger', n(r.bbL) + ' – ' + n(r.bbU))}
       {r.rsi != null && row('RSI', fmt(r.rsi, 1))}
@@ -138,8 +139,8 @@ export default function TechChart({ m, fc, height = 380 }) {
       </Flex>
       <Flex gap={14} wrap style={{ fontSize: 12, marginBottom: 6 }}>
         {!dayOk && <Tag color="gold" style={{ marginInlineEnd: 0 }}>Nguồn chỉ công bố 1 giá mỗi ngày · nến tuần, tháng gom từ giá ngày</Tag>}
-        {last && last.o === last.h && last.h === last.l && <span className="num">Giá <b>{fmt(last.c, m.dec + 1)}</b> <span style={{ color: last.chg >= 0 ? up : dn }}>{pct(last.chg)}</span></span>}
-        {last && !(last.o === last.h && last.h === last.l) && <span className="num wrap-m">Mở <b>{fmt(last.o, m.dec + 1)}</b> · Cao <b>{fmt(last.h, m.dec + 1)}</b> · Thấp <b>{fmt(last.l, m.dec + 1)}</b> · Đóng <b>{fmt(last.c, m.dec + 1)}</b> <span style={{ color: last.chg >= 0 ? up : dn }}>{pct(last.chg)}</span></span>}
+        {last && last.o === last.h && last.h === last.l && <span className="num">Giá <b>{fmt(last.c, m.dec + 1)}</b> <span style={{ color: chCol(last.chg) }}>{pct(last.chg)}</span></span>}
+        {last && !(last.o === last.h && last.h === last.l) && <span className="num wrap-m">Mở <b>{fmt(last.o, m.dec + 1)}</b> · Cao <b>{fmt(last.h, m.dec + 1)}</b> · Thấp <b>{fmt(last.l, m.dec + 1)}</b> · Đóng <b>{fmt(last.c, m.dec + 1)}</b> <span style={{ color: chCol(last.chg) }}>{pct(last.chg)}</span></span>}
         {ov.map(k => <span key={k} style={{ color: ovc[k === 'bb' ? 'bb' : k] }}>— {OVS.find(o => o.value === k).label}</span>)}
         {fc && fcH > 0 && <span style={{ color: c.buy }}>- - Ensemble, dải 80% và 95%</span>}
       </Flex>

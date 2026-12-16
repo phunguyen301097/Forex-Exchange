@@ -3,7 +3,7 @@ import { Card, Row, Col, Flex, Tag, Typography, Segmented, Checkbox, Statistic, 
 import { PlayCircleOutlined, DownloadOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, ComposedChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ReferenceLine } from 'recharts';
 import { M, L, D, fmt, pct, S, ME, isWk } from '../data.js';
-import { useStore, useSer, EditBtn, logAct, go, RTable, useChartH, useMobile } from '../ui.jsx';
+import { useStore, useSer, EditBtn, logAct, go, RTable, useChartH, useMobile, Chg } from '../ui.jsx';
 import { useForecast } from '../fcStore.js';
 import { MODELS, US } from '../forecast.js';
 import { downloadForecast, halfSpread, ASSUME_BS, ASSUME_FREE } from '../fcExport.js';
@@ -117,12 +117,12 @@ export function ForecastTab({ m }) {
           <Card title={H ? `Dự báo ${H.short.toLowerCase()} · ${H.date}` : 'Dự báo'}>
             {H && (
               <>
-                <Statistic title="Trung bình (Ensemble)" value={n(H.ens)} suffix={<span style={{ fontSize: 14 }}>{pct((H.ens / f.last - 1) * 100)}</span>} />
+                <Statistic title="Trung bình (Ensemble)" value={n(H.ens)} suffix={<span style={{ fontSize: 14 }}><Chg v={(H.ens / f.last - 1) * 100} k="long" /></span>} />
                 <Flex vertical gap={2} style={{ marginTop: 4 }}>
                   <Typography.Text>Mua / Bán: <span className="num">{n(H.ens * (1 - hs))} / {n(H.ens * (1 + hs))}</span></Typography.Text>
                   <Typography.Text>Dải 80%: <span className="num">{n(H.lo80)} – {n(H.hi80)}</span></Typography.Text>
                   <Typography.Text>Dải 95%: <span className="num">{n(H.lo95)} – {n(H.hi95)}</span></Typography.Text>
-                  {HF && <Typography.Text>Tự do: <b className="num">{n(HF.ens)}</b> <span className="num" style={{ opacity: .7 }}>({pct((HF.ens / ff.last - 1) * 100)}; dải 80% {n(HF.lo80)} – {n(HF.hi80)})</span></Typography.Text>}
+                  {HF && <Typography.Text>Tự do: <b className="num">{n(HF.ens)}</b> <span className="num" style={{ opacity: .7 }}>(<Chg v={(HF.ens / ff.last - 1) * 100} k="long" />; dải 80% {n(HF.lo80)} – {n(HF.hi80)})</span></Typography.Text>}
                 </Flex>
                 <Flex gap={8} wrap style={{ marginTop: 12 }}>
                   <Tag color={ens && ens.mape > S.thr.mape ? 'warning' : 'success'}>MAPE {ens ? fmt(ens.mape, 2) + '%' : '–'}</Tag>
@@ -147,9 +147,9 @@ export function ForecastTab({ m }) {
             { title: 'Mua', key: 'b', align: 'right', render: (_, r) => <span className="num">{n(r.ens * (1 - hs))}</span> },
             { title: 'Bán', key: 's', align: 'right', render: (_, r) => <span className="num">{n(r.ens * (1 + hs))}</span> },
             { title: 'Trung bình', dataIndex: 'ens', align: 'right', render: v => <b className="num">{n(v)}</b> },
-            { title: 'So hôm nay', key: 'p', align: 'right', render: (_, r) => <span className="num">{pct((r.ens / f.last - 1) * 100)}</span> },
+            { title: 'So hôm nay', key: 'p', align: 'right', render: (_, r) => <Chg v={(r.ens / f.last - 1) * 100} k="long" /> },
             { title: 'Dải 80%', key: 'd80', align: 'right', render: (_, r) => <span className="num" style={{ fontSize: 12 }}>{n(r.lo80)} – {n(r.hi80)}</span> },
-            ...(ff ? [{ title: 'Tự do', key: 'fr', align: 'right', render: (_, r) => <span className="num">{n(r.fz.ens)} <span style={{ opacity: .6 }}>({pct((r.fz.ens / ff.last - 1) * 100, 1)})</span></span> }] : []),
+            ...(ff ? [{ title: 'Tự do', key: 'fr', align: 'right', render: (_, r) => <span className="num">{n(r.fz.ens)} <span style={{ opacity: .6 }}>(<Chg v={(r.fz.ens / ff.last - 1) * 100} k="long" d={1} />)</span></span> }] : []),
           ]} />
       </Card>
       {detail && <>
@@ -160,7 +160,7 @@ export function ForecastTab({ m }) {
               { title: 'Mô hình', dataIndex: 'name', render: (v, r) => <span><b style={{ color: mc[r.k] || c.buy }}>{v}</b>{r.k === best && <Tag color="success" style={{ marginLeft: 6 }}>MAPE thấp nhất</Tag>}</span> },
               { title: 'Cách nghĩ', dataIndex: 'desc', width: 320, render: v => <Typography.Text type="secondary" style={{ fontSize: 12 }}>{v}</Typography.Text> },
               { title: 'Dự báo', dataIndex: 'v', align: 'right', render: v => <span className="num">{n(v)}</span> },
-              { title: 'So hôm nay', dataIndex: 'v', key: 'p', align: 'right', render: v => <span className="num">{pct((v / f.last - 1) * 100)}</span> },
+              { title: 'So hôm nay', dataIndex: 'v', key: 'p', align: 'right', render: v => <Chg v={(v / f.last - 1) * 100} k="long" /> },
               { title: 'MAPE', dataIndex: 'st', align: 'right', render: v => <span className="num">{v ? fmt(v.mape, 2) + '%' : '–'}</span> },
               { title: 'Theil U', dataIndex: 'st', key: 'u', align: 'right', render: v => (v ? <span className="num" style={{ color: v.theil < 0.995 ? '#0aac23' : v.theil > 1.005 ? '#eb6263' : undefined }}>{fmt(v.theil, 2)}</span> : '–') },
               { title: 'Trọng số', dataIndex: 'w', align: 'right', render: (v, r) => r.k === 'ens' ? '–' : <span className="num">{fmt(v * 100, 0)}%</span> },

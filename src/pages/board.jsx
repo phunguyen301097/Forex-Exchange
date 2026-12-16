@@ -3,7 +3,7 @@ import { ConfigProvider, theme, Card, Table, Segmented, Flex, Tag, Tooltip } fro
 import { InfoCircleOutlined } from '@ant-design/icons';
 import { M, L, D, fmt, buy, sell, rng, p2, dstr, pubVN, toVN } from '../data.js';
 import { CFG, dm } from '../config.js';
-import { PageHead, go, UP, DN, chCol, signed, signedPct, useMobile } from '../ui.jsx';
+import { PageHead, go, UP, DN, chCol, chStyle, thrOf, signed, signedPct, useMobile } from '../ui.jsx';
 import { useLive, byId, hasNum } from '../live.js';
 
 // Giả định D2 (chờ P.ĐTTC xác nhận): số phiên và giờ chốt lấy từ cấu hình (CFG.sessions), giờ nước sở tại.
@@ -94,13 +94,13 @@ export default function Board() {
     ...rows.filter(r => r.real && LR[r.key].status === 'ok').map(r => ({ lv: 'ok', x: `${r.m.name}: có tỷ giá ${LR[r.key].name}${LR[r.key].srcDate ? ' ngày ' + d5(LR[r.key].srcDate) : ''}` })),
     ...rows.filter(r => r.real && LR[r.key].status === 'stale').map(r => ({ lv: 'info', x: `${r.m.name}: ${LR[r.key].name} chưa công bố số hôm nay, giữ số ngày ${d5(LR[r.key].srcDate)}` })),
     ...rows.filter(r => !r.real).map(r => ({ lv: 'err', x: `${r.m.name}: chưa có số hôm nay, chuyên viên có thể nhập bù` })),
-    ...rows.filter(r => r.real && r.chp != null && Math.abs(r.chp) >= 2).map(r => ({ lv: 'warn', x: `${r.m.name}: ${signedPct(r.chp)} so với tham chiếu, vượt ngưỡng 2%` })),
+    ...rows.filter(r => r.real && r.chp != null && Math.abs(r.chp) >= thrOf('day')).map(r => ({ lv: 'warn', x: `${r.m.name}: ${signedPct(r.chp)} so với tham chiếu, vượt ngưỡng ${thrOf('day')}%` })),
     ...rows.filter(r => r.m.freeManual && r.m.frMissing).map(r => ({ lv: 'warn', x: `${r.m.name}: chưa nhập giá tự do phiên này` })),
   ]) : [
     ...rows.filter(r => r.fresh).map(r => ({ lv: 'ok', x: `${r.m.name}: có tỷ giá ${r.m.src} ngày ${DAY}` })),
     ...rows.filter(r => !r.arrived).map(r => ({ lv: 'info', x: `${r.m.name}: ${r.m.src} công bố lúc ${hm(ARR[r.m.id])} giờ VN, sau giờ chốt phiên, giữ số ${REF}` })),
     ...rows.filter(r => r.err).map(r => ({ lv: 'err', x: `${r.m.name}: chưa có số sau 3 lần thử, đã báo chuyên viên nhập bù` })),
-    ...rows.filter(r => r.fresh && r.chp != null && Math.abs(r.chp) >= 2).map(r => ({ lv: 'warn', x: `${r.m.name}: ${signedPct(r.chp)} so với tham chiếu, vượt ngưỡng 2%` })),
+    ...rows.filter(r => r.fresh && r.chp != null && Math.abs(r.chp) >= thrOf('day')).map(r => ({ lv: 'warn', x: `${r.m.name}: ${signedPct(r.chp)} so với tham chiếu, vượt ngưỡng ${thrOf('day')}%` })),
     ...rows.filter(r => r.m.freeManual && r.m.frMissing).map(r => ({ lv: 'warn', x: `${r.m.name}: chưa nhập giá tự do phiên này` })),
   ];
   const warns = feed.filter(e => e.lv === 'warn' || e.lv === 'err').length;
@@ -115,14 +115,14 @@ export default function Board() {
       { title: 'Mua', dataIndex: 'b', align: 'right', width: 76, render: (v, r) => <Flash v={v}><span style={{ color: C(r) }}>{n(v, r.m.dec)}</span></Flash> },
       { title: 'Bán', dataIndex: 's', align: 'right', width: 76, render: (v, r) => <Flash v={v}><span style={{ color: C(r) }}>{n(v, r.m.dec)}</span></Flash> },
       { title: 'Trung bình', dataIndex: 'mid', align: 'right', width: 80, render: (v, r) => <Flash v={v}><b style={{ color: C(r) }}>{n(v, r.m.dec)}</b></Flash> },
-      { title: '+/−', dataIndex: 'ch', align: 'right', width: 58, render: (v, r) => <span className="num" style={{ color: chCol(v) }}>{signed(v, r.m.dec)}</span> },
-      { title: '%', dataIndex: 'chp', align: 'right', width: 62, render: v => <span className="num" style={{ color: chCol(v) }}>{signedPct(v)}</span> },
+      { title: '+/−', dataIndex: 'ch', align: 'right', width: 58, render: (v, r) => <span className="num" style={chStyle(v, 'day', r.chp)}>{signed(v, r.m.dec)}</span> },
+      { title: '%', dataIndex: 'chp', align: 'right', width: 62, render: v => <span className="num" style={chStyle(v, 'day')}>{signedPct(v)}</span> },
     ] },
     { title: <Tooltip title={`Giá tự do lấy từ Binance P2P, chụp ở giờ chốt phiên; giá chốt cuối ngày lấy lúc ${CFG.p2pSnapshot} giờ nước sở tại (giả định D3). Myanmar nhập tay.`}>{realOn ? 'Tự do · số mẫu' : 'Tự do'}</Tooltip>, children: [
       { title: <Tooltip title={`Giá tự do chốt cuối ngày ${REF}`}>Tham chiếu</Tooltip>, key: 'fref', dataIndex: 'fref', align: 'right', width: 76, render: (v, r) => (v == null ? <span style={{ color: '#5b6474' }}>–</span> : <span className="num" style={{ color: '#d28e05' }}>{n(v, r.m.dec)}</span>) },
       { title: 'Giá', dataIndex: 'fv', align: 'right', width: 80, render: (v, r) => (!r.m.fr ? <span style={{ color: '#5b6474' }}>–</span> : v == null ? <Tooltip title="Giá tự do thị trường này nhập tay, phiên này chưa nhập"><Tag color="warning" style={{ marginInlineEnd: 0 }}>Chờ nhập</Tag></Tooltip> : <Flash v={v}><b style={{ color: chCol(r.fch) }}>{n(v, r.m.dec)}</b></Flash>) },
-      { title: '+/−', dataIndex: 'fch', align: 'right', width: 58, render: (v, r) => <span className="num" style={{ color: chCol(v) }}>{signed(v, r.m.dec)}</span> },
-      { title: '%', dataIndex: 'fchp', align: 'right', width: 62, render: v => <span className="num" style={{ color: chCol(v) }}>{signedPct(v)}</span> },
+      { title: '+/−', dataIndex: 'fch', align: 'right', width: 58, render: (v, r) => <span className="num" style={chStyle(v, 'day', r.fchp)}>{signed(v, r.m.dec)}</span> },
+      { title: '%', dataIndex: 'fchp', align: 'right', width: 62, render: v => <span className="num" style={chStyle(v, 'day')}>{signedPct(v)}</span> },
       { title: <Tooltip title="Giá tự do lệch so với giá niêm yết trung bình">Lệch NY</Tooltip>, key: 'fdev', dataIndex: 'fdev', align: 'right', width: 68, render: v => <span className="num" style={{ color: v == null ? '#5b6474' : undefined }}>{v == null ? '–' : signedPct(v, 1)}</span> },
     ] },
     { title: <Tooltip title="Giờ chốt phiên theo giờ Việt Nam; +1 là sáng hôm sau. Rê chuột vào ô để xem giờ nước sở tại.">Chốt (VN)</Tooltip>, key: 'upd', dataIndex: 'upd', width: 66, align: 'center', render: (v, r) => <Tooltip title={r.updTip}><span className="num" style={{ fontSize: 12, color: '#9aa4b5' }}>{v}</span></Tooltip> },
@@ -148,7 +148,7 @@ export default function Board() {
             {!mobile && rows.filter(r => r.m.fr).map(r => (
               <div key={r.key} className="tile" style={{ cursor: 'pointer' }} onClick={() => go('bieu-do/' + r.key)}>
                 <div className="tlab">Tự do · {r.m.name} ›</div>
-                <div className="tval mono">{r.fv != null ? fmt(r.fv, r.m.dec) : '–'} <span style={{ fontSize: 13, color: chCol(r.fchp) }}>{r.fv == null ? 'chờ nhập' : signedPct(r.fchp)}</span></div>
+                <div className="tval mono">{r.fv != null ? fmt(r.fv, r.m.dec) : '–'} <span style={{ fontSize: 13, ...chStyle(r.fchp, 'day') }}>{r.fv == null ? 'chờ nhập' : signedPct(r.fchp)}</span></div>
               </div>))}
           </Flex>
           <Flex gap={18} wrap align="center" className="legend">
@@ -184,7 +184,7 @@ function MobileRow({ r, realOn }) {
         <div><div className="nm">{m.name}</div><div className="cur">USD/{m.cur} ›</div></div>
         <div>
           <div className="px num"><Flash v={r.mid}><span style={{ color: col }}>{fmt(r.mid, d)}</span></Flash></div>
-          <div className="chg num" style={{ color: chCol(r.ch) }}>{signed(r.ch, d)} ({signedPct(r.chp)})</div>
+          <div className="chg num"><span style={chStyle(r.ch, 'day', r.chp)}>{signed(r.ch, d)} ({signedPct(r.chp)})</span></div>
         </div>
       </div>
       <div className="r2">

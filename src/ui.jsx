@@ -11,6 +11,19 @@ export const chCol = v => (v == null || isNaN(v) ? MUTED : v > 0 ? UP : v < 0 ? 
 export const signed = (v, d = 0) => (v == null || isNaN(v) ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v), d));
 export const signedPct = (v, d = 2) => (v == null || isNaN(v) ? '–' : signed(v, d) + '%');
 
+// Lệch nhiều: chữ đậm, nền tô nhạt cùng màu chiều, ở mọi màn. Ngưỡng theo loại số, lấy từ Quản trị › Ngưỡng (không viết cứng):
+// day = biến động một ngày; long = kỳ dài (1 tuần, 1 tháng, đầu năm, cùng kỳ, so hôm nay của dự báo); plan = lệch kế hoạch (mức cần giải trình).
+export const thrOf = k => { const t = S.thr, v = k === 'plan' ? t.planBad : k === 'day' ? t.day : t.long; return v == null || isNaN(v) ? Infinity : v; };
+export const isBig = (p, k) => p != null && !isNaN(p) && Math.abs(p) >= thrOf(k);
+const BG_UP = 'rgba(235,98,99,.16)', BG_DN = 'rgba(10,172,35,.16)';
+export function chStyle(v, k, p) {
+  const c = chCol(v);
+  if (!k || !v || !isBig(p === undefined ? v : p, k)) return { color: c };
+  return { color: c, fontWeight: 700, background: v > 0 ? BG_UP : BG_DN, borderRadius: 4, padding: '0 4px' };
+}
+/** Một con số tăng giảm có dấu, màu, tô đậm khi vượt ngưỡng; dùng ở mọi màn để cùng một quy ước. */
+export const Chg = ({ v, k, p, d = 2, unit = '%' }) => <span className="num" style={chStyle(v, k, p)}>{v == null || isNaN(v) ? '–' : signed(v, d) + unit}</span>;
+
 export const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
 export const go = k => { window.location.hash = k; };
@@ -39,9 +52,9 @@ export function PageHead({ title, tn, desc, extra }) {
 
 export function DevTag({ v }) {
   if (v == null || isNaN(v)) return <span>–</span>;
-  const a = Math.abs(v), t = S.thr;
-  const c = a >= t.planBad ? 'error' : a >= t.planWarn ? 'warning' : 'success';
-  return <Tag color={c} className="num">{(v > 0 ? '+' : '') + v.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</Tag>;
+  // màu theo dấu như mọi số tăng giảm; từ mức cần theo dõi thì có viền, từ mức cần giải trình thì đậm và có nền
+  const warn = v !== 0 && Math.abs(v) >= (S.thr.planWarn ?? Infinity) && !isBig(v, 'plan');
+  return <span className="num" style={{ ...chStyle(v, 'plan'), padding: '0 5px', borderRadius: 4, border: '1px solid ' + (warn ? chCol(v) : 'transparent') }}>{signedPct(v)}</span>;
 }
 // Nhãn hiển thị cho người dùng nghiệp vụ; lý do kỹ thuật chỉ ở khu Quản trị.
 const FLAG_LBL = { 'Lỗi nguồn': 'Chưa có số' };

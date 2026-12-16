@@ -64,7 +64,7 @@ export const CFG = {
   },
 
   // Ngưỡng cảnh báo mặc định (Quản trị › Ngưỡng cảnh báo sửa được ngay trong demo)
-  thr: { planWarn: 2, planBad: 5, day: 2, mape: 5, match: 0.01, retry: 3, gap: 10, alertMin: 30 },
+  thr: { planWarn: 2, planBad: 5, day: 2, long: 5, mape: 5, match: 0.01, retry: 3, gap: 10, alertMin: 30 },
 };
 
 // Demo: Quản trị › Tham số hệ thống lưu thay đổi vào trình duyệt (localStorage) rồi tải lại trang.

@@ -7,6 +7,7 @@ import {
   SunOutlined, MoonOutlined, ExperimentOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined, ControlOutlined, ReadOutlined, MenuOutlined,
 } from '@ant-design/icons';
 import { Ctx, go, MQ, useMedia } from './ui.jsx';
+import { Brand, BRAND_RED, BRAND_RED_DARK, APP_NAME } from './brand/Brand.jsx';
 import { RN, ME, S, WD } from './data.js';
 import { CFG, TODAY, dmy } from './config.js';
 import { Overview, Compare, Plan, Alerts, Recon } from './pages/biz.jsx';
@@ -80,7 +81,8 @@ function Shell() {
   useEffect(() => { window.scrollTo(0, 0); }, [route, param]);
   return (
     <Ctx.Provider value={{ ...ctx, setDark, setRole }}>
-      <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { colorPrimary: isAdm ? '#722ed1' : '#1677ff', borderRadius: 8 } }}>
+      <ConfigProvider theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { colorPrimary: isAdm ? '#722ed1' : '#1677ff', borderRadius: 8 },
+        components: isAdm ? undefined : { Menu: { itemSelectedColor: BRAND_RED, itemSelectedBg: 'rgba(238,0,51,.07)', darkItemSelectedBg: 'rgba(255,77,109,.18)', darkItemSelectedColor: '#fff' } } }}>
         <AntApp><Frame collapsed={collapsed} setCollapsed={setCollapsed} /></AntApp>
       </ConfigProvider>
     </Ctx.Provider>
@@ -105,12 +107,7 @@ function Frame({ collapsed, setCollapsed }) {
       : r.tag ? <Flex justify="space-between" align="center">{r.label}<Tag color="purple" style={{ marginInlineEnd: 0, fontSize: 10, lineHeight: '16px' }}>Thử</Tag></Flex> : r.label,
   }));
   // Một menu, một bộ điều khiển: máy tính đặt ở menu trái và thanh trên, điện thoại đặt trong menu ẩn (Drawer).
-  const brand = small => (
-    <div style={{ padding: small ? '18px 8px' : '18px 20px', color: darkNav ? '#fff' : token.colorText }}>
-      <div style={{ fontWeight: 700, fontSize: small ? 13 : 17 }}>{small ? 'TG' : 'Hệ thống tỷ giá'}</div>
-      {!small && <div style={{ fontSize: 12, opacity: .65 }}>{isAdm ? 'Khu Quản trị · P.KTCN' : 'Khu nghiệp vụ · P.ĐTTC'}</div>}
-    </div>
-  );
+  const brand = small => <Brand dark={darkNav} small={small} sub={isAdm ? 'Quản trị' : undefined} />;
   const nav = (
     <Menu mode="inline" theme={darkNav ? 'dark' : 'light'} selectedKeys={[ALL[route].menu || route]} items={menuItems} onClick={e => go(isMktPage(e.key) && isMktPage(route) && param ? e.key + '/' + param : e.key)}
       style={{ borderInlineEnd: 'none', background: navBg }} />
@@ -137,12 +134,12 @@ function Frame({ collapsed, setCollapsed }) {
       </div>
     </Flex>
   );
-  const headerStyle = { background: token.colorBgContainer, padding: mobile ? '0 12px' : '0 20px', borderBottom: '1px solid ' + token.colorBorderSecondary, position: 'sticky', top: 0, zIndex: 10, height: 'auto', lineHeight: 'normal', paddingBlock: mobile ? 8 : 10 };
+  const headerStyle = { background: token.colorBgContainer, borderTop: '2px solid ' + (dark ? BRAND_RED_DARK : BRAND_RED), padding: mobile ? '0 12px' : '0 20px', borderBottom: '1px solid ' + token.colorBorderSecondary, position: 'sticky', top: 0, zIndex: 10, height: 'auto', lineHeight: 'normal', paddingBlock: mobile ? 8 : 10 };
 
   return (
         <Layout style={{ minHeight: '100vh' }}>
           {!mobile && (
-            <Layout.Sider collapsible collapsed={collapsed} onCollapse={setCollapsed} width={244} theme={darkNav ? 'dark' : 'light'}
+            <Layout.Sider className={isAdm ? 'vt-sider' : 'vt-sider vt-biz'} collapsible collapsed={collapsed} onCollapse={setCollapsed} width={244} theme={darkNav ? 'dark' : 'light'}
               style={{ borderRight: darkNav ? 'none' : '1px solid ' + token.colorBorderSecondary, background: navBg }}>
               {brand(collapsed)}
               {nav}
@@ -167,7 +164,7 @@ function Frame({ collapsed, setCollapsed }) {
                   <Flex align="center" gap={8} style={{ minWidth: 0 }}>
                     <Button type="text" icon={<MenuOutlined />} onClick={() => setNavOpen(true)} aria-label="Mở menu" />
                     <div style={{ lineHeight: 1.2, minWidth: 0 }}>
-                      <div style={{ fontWeight: 700 }}>Hệ thống tỷ giá</div>
+                      <div style={{ fontWeight: 700 }}>{APP_NAME}</div>
                       <div style={{ fontSize: 12, color: token.colorTextSecondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{isAdm ? 'Quản trị' : 'Nghiệp vụ'} · {dmy(TODAY)}</div>
                     </div>
                   </Flex>

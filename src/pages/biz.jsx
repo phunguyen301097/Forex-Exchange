@@ -8,7 +8,7 @@ import { M, MP, L, D, N, fmt, pct, dstr, buy, sell, planAt, freeDev, srcAt, verA
 import { fcNow, useForecast } from '../fcStore.js';
 import { useNews, newsItems, SAMPLE } from '../newsLive.js';
 import { newsRow } from './news.jsx';
-import { PageHead, DevTag, FlagTag, useStore, useSer, EditBtn, canEdit, go, logAct, ItemList, chCol, signedPct, RTable, useChartH } from '../ui.jsx';
+import { PageHead, DevTag, FlagTag, useStore, useSer, EditBtn, canEdit, go, logAct, ItemList, chCol, signedPct, RTable, useChartH, Chg } from '../ui.jsx';
 
 const mOpts = M.map(m => ({ value: m.id, label: `${m.name} (${m.cur})` }));
 const shortD = t => String(t.getDate()).padStart(2, '0') + '/' + String(t.getMonth() + 1).padStart(2, '0') + '/' + String(t.getFullYear()).slice(2);
@@ -71,7 +71,7 @@ export function Overview() {
   const fcCol = (h, title) => ({ title: <Tooltip title={h ? h.label : ''}>{title}</Tooltip>, key: title, align: 'right', render: (_, r) => { const z = r.f && h && r.f.hz.find(q => q.k === h.k); return z ? <span className="num" style={{ color: chCol((z.ens / r.f.last - 1) * 100) }}>{signedPct((z.ens / r.f.last - 1) * 100)}</span> : '…'; } });
   const cr = chgRow(MP[cm]);
   const chartData = CHG.map(o => ({ n: 'So ' + o.label.toLowerCase(), v: +cr[o.value].toFixed(2) }));
-  const pc = v => <span className="num" style={{ color: chCol(v) }}>{signedPct(v)}</span>;
+  const pc = v => <Chg v={v} k="long" />;
   return (
     <>
       <PageHead title="Tổng quan" tn="TN07 · TN09" desc={`Tóm tắt tỷ giá USD ngày ${dstr(D[L])} của 9 thị trường. Bấm vào một mục để mở trang chi tiết.`}
@@ -178,9 +178,9 @@ export function ReportTab({ m }) {
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Cao nhất kỳ" value={fmt(hi, m.dec)} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Thấp nhất kỳ" value={fmt(lo, m.dec)} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Trung bình kỳ" value={fmt(avg, m.dec)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="Thay đổi trong kỳ" value={pct(chg)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="Hôm nay so kế hoạch tháng" value={pct(planDev)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="So cùng kỳ năm trước" value={pct(yoy)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="Thay đổi trong kỳ" valueRender={() => <Chg v={chg} k="long" />} value={chg ?? 0} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="Hôm nay so kế hoạch tháng" valueRender={() => <DevTag v={planDev} />} value={planDev ?? 0} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="So cùng kỳ năm trước" valueRender={() => <Chg v={yoy} k="long" />} value={yoy ?? 0} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Cùng kỳ năm trước" value={fmt(m.mid[L - 365], m.dec)} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title={`Kế hoạch ${monthLabel(MO).toLowerCase()}`} value={fmt(planAt(m, L), m.dec)} /></Card></Col>
       </Row>
@@ -259,10 +259,10 @@ export function Compare() {
             <RTable size="middle" pagination={false} dataSource={rows} scroll={{ x: 760 }} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: m => <b>{m.name}</b> },
               { title: 'KH VTG cuối tháng', dataIndex: 'pl', align: 'right', render: (v, r) => <span className="num">{fmt(v, r.m.dec)} <Tag style={{ marginInlineEnd: 0 }}>v{r.v}</Tag></span> },
-              { title: 'KH dự báo cuối tháng', dataIndex: 'fp', align: 'right', render: (v, r) => <span className="num">{v == null ? '–' : fmt(v, r.m.dec)}</span> },
+              { title: 'KH phần mềm dự báo cuối tháng', dataIndex: 'fp', align: 'right', render: (v, r) => <span className="num">{v == null ? '–' : fmt(v, r.m.dec)}</span> },
               { title: mo === 11 ? 'Thực tế mới nhất' : 'Thực tế cuối tháng', dataIndex: 'act', align: 'right', render: (v, r) => <b className="num">{fmt(v, r.m.dec)}</b> },
               { title: 'Lệch KH VTG', dataIndex: 'dev', align: 'right', render: v => <DevTag v={v} />, sorter: (a, b) => a.dev - b.dev },
-              { title: 'Lệch KH dự báo', dataIndex: 'devF', align: 'right', render: v => <DevTag v={v} />, sorter: (a, b) => a.devF - b.devF },
+              { title: 'Lệch KH phần mềm dự báo', dataIndex: 'devF', align: 'right', render: v => <DevTag v={v} />, sorter: (a, b) => a.devF - b.devF },
             ]} />
           </Card>
         </Col>
@@ -277,7 +277,7 @@ export function Compare() {
                 <Legend />
                 <ReferenceLine x={0} stroke={c.axis} />
                 <Bar dataKey="dev" name="So KH VTG" fill={c.mid} radius={3} isAnimationActive={false}>{rows.map(r => <Cell key={r.key} fill={barC(r.dev)} />)}</Bar>
-                <Bar dataKey="devF" name="So KH dự báo" fill={c.buy} radius={3} isAnimationActive={false} fillOpacity={0.75} />
+                <Bar dataKey="devF" name="So KH phần mềm dự báo" fill={c.buy} radius={3} isAnimationActive={false} fillOpacity={0.75} />
               </BarChart>
             </ResponsiveContainer>
           </Card>
@@ -285,7 +285,7 @@ export function Compare() {
       </Row>
       <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
         <Col xs={24} xl={16}>
-          <Card title={`Bảng lệch theo tháng năm ${Y} (%)`} extra={<Segmented size="small" value={heatBy} onChange={setHeatBy} options={[{ value: 'vtg', label: 'So KH VTG' }, { value: 'fc', label: 'So KH dự báo' }]} />}>
+          <Card title={`Bảng lệch theo tháng năm ${Y} (%)`} extra={<Segmented size="small" value={heatBy} onChange={setHeatBy} options={[{ value: 'vtg', label: 'So KH VTG' }, { value: 'fc', label: 'So KH phần mềm dự báo' }]} />}>
             <RTable mobile="scroll" className="heat" size="small" pagination={false} dataSource={heat} scroll={{ x: 900 }} columns={[
               { title: 'Thị trường', dataIndex: 'm', render: m => m.name, fixed: 'left', width: 120 },
               ...[...Array(12)].map((_, k) => ({ title: 'T' + (k + 1), dataIndex: k, align: 'center', onCell: r => ({ style: { background: hc(r[k]) } }), render: v => <span className="num">{v == null ? '–' : fmt(v, 1)}</span> })),

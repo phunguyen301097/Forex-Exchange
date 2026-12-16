@@ -1,10 +1,10 @@
 import React from 'react';
 import { Card, Flex, Typography, Alert } from 'antd';
 import { L, D, fmt, pct, dstr, buy, sell } from '../data.js';
-import { useStore } from '../ui.jsx';
+import { useStore, Chg } from '../ui.jsx';
 import { Y } from '../config.js';
 import { dailyBars } from '../ta.js';
-import TechChart, { UPC, DNC } from './techchart.jsx';
+import TechChart from './techchart.jsx';
 import MarketHead, { useMarket } from './mhead.jsx';
 
 // Trang Biểu đồ, #bieu-do/<mã thị trường>. Bấm một dòng trên Bảng điện sẽ tới đây.
@@ -15,14 +15,12 @@ export default function ChartPage() {
   const { dark } = useStore();
   const m = useMarket();
   const bars = dailyBars(m), lastB = bars[bars.length - 1];
-  const up = UPC[dark ? 'dark' : 'light'], dn = DNC[dark ? 'dark' : 'light'];
-  const col = v => (v > 0 ? up : v < 0 ? dn : undefined);
   const y52 = bars.slice(-252), hi52 = Math.max(...y52.map(b => b.h)), lo52 = Math.min(...y52.map(b => b.l));
   const ret = n => (lastB.c / back(bars, n).c - 1) * 100;
   const ytdI = bars.findIndex(b => new Date(b.t).getFullYear() === Y), ytd = (lastB.c / bars[ytdI - 1].c - 1) * 100;
   const fdev = m.fr && !m.frMissing ? (m.fr[L] / m.mid[L] - 1) * 100 : null;
   const n = v => fmt(v, m.dec);
-  const stat = (t, v, c) => <div style={{ minWidth: 110 }}><div style={{ fontSize: 12, opacity: .65 }}>{t}</div><div className="num" style={{ fontWeight: 600, color: c }}>{v}</div></div>;
+  const stat = (t, v) => <div style={{ minWidth: 110 }}><div style={{ fontSize: 12, opacity: .65 }}>{t}</div><div className="num" style={{ fontWeight: 600 }}>{v}</div></div>;
 
   return (
     <>
@@ -30,10 +28,10 @@ export default function ChartPage() {
         <Flex gap={24} wrap style={{ marginTop: 14 }}>
           {stat('Mua / Bán', n(buy(m, L)) + ' / ' + n(sell(m, L)))}
           {stat('Cao / Thấp 52 tuần', n(hi52) + ' / ' + n(lo52))}
-          {stat('1 tuần', pct(ret(5)), col(ret(5)))}
-          {stat('1 tháng', pct(ret(21)), col(ret(21)))}
-          {stat('Từ đầu năm', pct(ytd), col(ytd))}
-          {stat('1 năm', pct(ret(252)), col(ret(252)))}
+          {stat('1 tuần', <Chg v={ret(5)} k="long" />)}
+          {stat('1 tháng', <Chg v={ret(21)} k="long" />)}
+          {stat('Từ đầu năm', <Chg v={ytd} k="long" />)}
+          {stat('1 năm', <Chg v={ret(252)} k="long" />)}
           {m.fr && stat('Giá tự do', fdev == null ? 'Chờ nhập tay' : n(m.fr[L]) + ' (' + pct(fdev, 1) + ')')}
         </Flex>
       </MarketHead>
