@@ -8,14 +8,14 @@ export type SourceWithMarket = Source & { market_name: string; tz: string; cur: 
 export class SourceRepository {
   constructor(private readonly db: Executor) {}
 
-  listWithMarket() { return this.db.query<SourceWithMarket>(`select s.*, m.name as market_name, m.tz, m.cur, m.dec, m.intra from source s join market m on m.id = s.market_id order by m.ord, s.kind`); }
+  listWithMarket() { return this.db.query<SourceWithMarket>(`select s.*, m.name as market_name, m.tz, m.cur, m.dec, m.intra from source s join market m on m.id = s.market_id where m.active order by m.ord, s.kind`); }
   /** Quản trị › Nguồn: giữ đúng các cột như trước (không kèm cur, dec, intra). */
-  listForAdmin() { return this.db.query(`select s.*, m.name as market_name, m.tz from source s join market m on m.id = s.market_id order by m.ord, s.kind`); }
+  listForAdmin() { return this.db.query(`select s.*, m.name as market_name, m.tz from source s join market m on m.id = s.market_id where m.active order by m.ord, s.kind`); }
   byId(id: string) { return one<Row>(this.db, `select * from source where id = $1`, [id]); }
   async exists(id: string) { return !!(await one(this.db, 'select 1 as x from source where id = $1', [id])); }
-  async update(id: string, v: { name: string; lvl: string; rule: string | null; run_at: string; run_at2: string | null; lag: number; retry: number; gap: number; fallback: string; enabled: boolean; deadline: string; opts: Record<string, unknown> }) {
-    await this.db.query(`update source set name=$2, lvl=$3, rule=$4, run_at=$5, lag=$6, retry=$7, gap=$8, fallback=$9, enabled=$10, run_at2=$11, deadline=$12, opts=$13::text::jsonb, updated_at=now() where id=$1`,
-      [id, v.name, v.lvl, v.rule, v.run_at, v.lag, v.retry, v.gap, v.fallback, v.enabled, v.run_at2, v.deadline, JSON.stringify(v.opts)]);
+  async update(id: string, v: { name: string; lvl: string; rule: string | null; run_at: string; run_at2: string | null; lag: number; retry: number; gap: number; fallback: string; enabled: boolean; deadline: string; opts: Record<string, unknown>; reader?: string; url?: string }) {
+    await this.db.query(`update source set name=$2, lvl=$3, rule=$4, run_at=$5, lag=$6, retry=$7, gap=$8, fallback=$9, enabled=$10, run_at2=$11, deadline=$12, opts=$13::text::jsonb, reader=coalesce($14, reader), url=coalesce($15, url), updated_at=now() where id=$1`,
+      [id, v.name, v.lvl, v.rule, v.run_at, v.lag, v.retry, v.gap, v.fallback, v.enabled, v.run_at2, v.deadline, JSON.stringify(v.opts), v.reader ?? null, v.url ?? null]);
   }
 
   /* ---------- Lượt chạy và kết quả ---------- */

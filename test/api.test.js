@@ -244,3 +244,35 @@ test('bảng điện gộp truy vấn cho kết quả đúng như truy vấn t�
   assert.ok(Object.values(h.body.rates).every(x => [...x.listed, ...x.free].every(r => r[0] < b.loaded.from)));
   assert.ok(b.alerts.every(a => typeof a.created_at === 'string' && a.created_at.endsWith('Z')));
 });
+
+test('danh mục thị trường: thêm (tạo sẵn nguồn nhập tay), sửa, xoá ẩn khỏi bảng điện, khôi phục; chọn bot cho nguồn', async () => {
+  const add = await call('POST', 'admin/markets', { cookie: admin, body: { id: 'cm', name: 'Cameroun', cur: 'xaf', tz: 'Africa/Douala', dec: 2, has_free: true, aliases: 'Cameroon, Nexttel' } });
+  assert.equal(add.status, 400, 'mã tiền phải in hoa');
+  const ok = await call('POST', 'admin/markets', { cookie: admin, body: { id: 'cm', name: 'Cameroun', cur: 'XAF', tz: 'Africa/Douala', dec: 2, has_free: true, aliases: 'Cameroon, Nexttel' } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal((await call('POST', 'admin/markets', { cookie: admin, body: { id: 'cm', name: 'X', cur: 'XAF', tz: 'Africa/Douala' } })).status, 400);
+  assert.equal((await call('POST', 'admin/markets', { cookie: cv, body: { id: 'zz', name: 'X', cur: 'XAF', tz: 'Africa/Douala' } })).status, 403);
+  const src = (await call('GET', 'admin/sources', { cookie: admin })).body.filter(s => s.market_id === 'cm');
+  assert.deepEqual(src.map(s => s.kind + ':' + s.reader).sort(), ['free:manual', 'listed:manual']);
+  // giá tự do chọn được Binance P2P; niêm yết không chọn bộ đọc của nước khác cho giá tự do
+  const readers = (await call('GET', 'admin/readers', { cookie: admin })).body;
+  assert.ok(readers.find(r => r.id === 'binance' && r.anyCurrency));
+  assert.equal((await call('PUT', 'admin/sources/cm-f', { cookie: admin, body: { reader: 'vcb' } })).status, 400);
+  assert.equal((await call('PUT', 'admin/sources/cm-f', { cookie: admin, body: { reader: 'binance' } })).status, 200);
+  const f = (await call('GET', 'admin/sources', { cookie: admin })).body.find(s => s.id === 'cm-f');
+  assert.equal(f.reader, 'binance'); assert.equal(f.name, 'Binance P2P'); assert.equal(f.opts.rows, 10);
+  let boot = (await call('GET', 'bootstrap', { cookie: admin })).body;
+  assert.ok(boot.markets.find(m => m.id === 'cm' && m.aliases === 'Cameroon, Nexttel'));
+  assert.equal((await call('PUT', 'admin/markets/cm', { cookie: admin, body: { name: 'Cameroon' } })).status, 200);
+  assert.equal((await call('DELETE', 'admin/markets/cm', { cookie: admin })).status, 200);
+  boot = (await call('GET', 'bootstrap', { cookie: admin })).body;
+  assert.ok(!boot.markets.find(m => m.id === 'cm'));
+  assert.ok(!boot.sources.find(s => s.market_id === 'cm'));
+  const all = (await call('GET', 'admin/markets', { cookie: admin })).body;
+  assert.equal(all.find(m => m.id === 'cm').active, false);
+  assert.equal((await call('PUT', 'admin/markets/cm', { cookie: admin, body: { active: true } })).status, 200);
+  boot = (await call('GET', 'bootstrap', { cookie: admin })).body;
+  assert.equal(boot.markets.find(m => m.id === 'cm').name, 'Cameroon');
+  const log = await q(`select action from audit_log where action like '%thị trường%Camer%' order by id`);
+  assert.ok(log.length >= 3);
+});

@@ -19,6 +19,10 @@ export interface Market {
   intra_note: string | null;
   has_free: boolean;
   rule: string | null;
+  /** Tên khác (sheet file Input, file kế hoạch, mã tiền), cách nhau bằng dấu phẩy. */
+  aliases?: string;
+  /** false: đã xoá khỏi danh mục (chỉ thấy ở Quản trị › Thị trường để khôi phục). */
+  active?: boolean;
 }
 
 export interface Source {

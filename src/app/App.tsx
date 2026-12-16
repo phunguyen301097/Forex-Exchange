@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { ConfigProvider, theme, Layout, Menu, Segmented, Button, Result, Flex, Typography, Avatar, Tooltip, Tag, App as AntApp, Badge, Dropdown, Modal, Spin, Drawer } from 'antd';
 import viVN from 'antd/locale/vi_VN';
-import { DashboardOutlined, FundOutlined, LineChartOutlined, BarChartOutlined, CalendarOutlined, RiseOutlined, BellOutlined, DiffOutlined, ApiOutlined, FileTextOutlined, ScheduleOutlined, AlertOutlined, TeamOutlined, FileSearchOutlined, DatabaseOutlined, SunOutlined, MoonOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined, ControlOutlined, ReadOutlined, LogoutOutlined, KeyOutlined, MenuOutlined } from '@ant-design/icons';
+import { DashboardOutlined, FundOutlined, LineChartOutlined, BarChartOutlined, CalendarOutlined, RiseOutlined, BellOutlined, DiffOutlined, ApiOutlined, FileTextOutlined, ScheduleOutlined, AlertOutlined, TeamOutlined, FileSearchOutlined, DatabaseOutlined, SunOutlined, MoonOutlined, SettingOutlined, AppstoreOutlined, UserOutlined, LockOutlined, ControlOutlined, ReadOutlined, LogoutOutlined, KeyOutlined, MenuOutlined, GlobalOutlined } from '@ant-design/icons';
 import { Ctx, go, useStore, MQ, useMedia } from '../core/ui/kit.tsx';
 import { RN, S, WD, refresh, historyReady, loadHistory, onHistory, PUBLIC_PAGES } from '../core/store/data.ts';
 import type { Me } from '../../shared/contracts/auth.ts';
@@ -22,6 +22,7 @@ import Board from '../features/board/BoardPage.tsx';
 import NewsPage from '../features/news/NewsPage.tsx';
 import { AdminDash } from '../features/admin/dashboard/AdminDashboardPage.tsx';
 import { Sources } from '../features/admin/sources/SourcesPage.tsx';
+import { Markets } from '../features/admin/markets/MarketsPage.tsx';
 import { Schedule } from '../features/admin/schedule/SchedulePage.tsx';
 import { Thresholds } from '../features/admin/thresholds/ThresholdsPage.tsx';
 import { Params } from '../features/admin/params/ParamsPage.tsx';
@@ -55,6 +56,7 @@ function ToLiveCheck() { useEffect(() => { window.location.replace('#qt-nguon/ki
 const HIDDEN: Record<string, PageDef> = { 'thi-truong': { key: 'thi-truong', el: OldMarket, menu: 'bieu-do' }, 'nguon-that': { key: 'nguon-that', el: ToLiveCheck, menu: 'qt-nguon' } };
 const ADM: PageDef[] = [
   { key: 'qt-tong-quan', icon: <AppstoreOutlined />, label: 'Bảng điều khiển', el: AdminDash },
+  { key: 'qt-thi-truong', icon: <GlobalOutlined />, label: 'Thị trường', el: Markets },
   { key: 'qt-nguon', icon: <ApiOutlined />, label: 'Nguồn và bot', el: Sources },
   { key: 'qt-lich', icon: <ScheduleOutlined />, label: 'Lịch chạy và ngày nghỉ', el: Schedule },
   { key: 'qt-nguong', icon: <AlertOutlined />, label: 'Ngưỡng cảnh báo', el: Thresholds },

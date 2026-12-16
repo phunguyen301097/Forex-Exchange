@@ -4,7 +4,7 @@
 // Câu báo lỗi giữ nguyên văn như bản trước.
 import { z } from 'zod';
 import { isRole, type Role } from './auth.js';
-import { body, str, optStr, flag, optFlag, required, match, optMatch, optInt, posNum, intOr, optIntQuery, fail, idParam, YMD, HM, EMAIL } from './schema-kit.js';
+import { body, str, optStr, flag, optFlag, required, match, optMatch, optInt, optNum, posNum, intOr, optIntQuery, fail, idParam, YMD, HM, EMAIL } from './schema-kit.js';
 
 export { idParam };
 export type Input<S extends z.ZodType> = z.output<S>;
@@ -52,6 +52,38 @@ export const AddHolidayInput = body({
   if (!YMD.test(String(v.d || ''))) return fail(ctx, 'Ngày dạng YYYY-MM-DD');
   return { markets: v.markets, note, md: null, d: String(v.d) };
 });
+
+/* ---------- Danh mục: thị trường ---------- */
+const MARKET_ID = /^[a-z][a-z0-9]{1,5}$/;
+const tzField = z.unknown().transform((v, ctx) => {
+  if (v === undefined) return undefined;
+  try { new Intl.DateTimeFormat('en', { timeZone: String(v) }); return String(v); } catch { return fail(ctx, 'Múi giờ không hợp lệ'); }
+});
+const marketFields = {
+  name: optStr({ trim: true, max: 60 }),
+  cur: optMatch(/^[A-Z]{3}$/, 'Mã tiền 3 chữ in hoa, ví dụ XAF'),
+  dec: optInt(0, 4, 'Số chữ số thập phân'),
+  tz: tzField,
+  i: optNum(-0.5, 5, 'Lãi suất'),
+  pi: optNum(-0.5, 50, 'Lạm phát'),
+  intra: optFlag,
+  intra_note: optStr({ trim: true, max: 200 }),
+  has_free: optFlag,
+  rule: optStr({ max: 500 }),
+  aliases: optStr({ trim: true, max: 300 }),
+  ord: optInt(1, 999, 'Thứ tự'),
+};
+/** Thêm thị trường: mã 2 đến 6 ký tự chữ thường (dùng trong địa chỉ trang), tên, mã tiền, múi giờ là bắt buộc. */
+export const CreateMarketInput = body({ id: z.unknown(), ...marketFields }).transform((v, ctx) => {
+  const id = String(v.id || '').trim().toLowerCase();
+  if (!MARKET_ID.test(id)) return fail(ctx, 'Mã thị trường 2 đến 6 ký tự, chữ thường không dấu, ví dụ cm');
+  if (!v.name) return fail(ctx, 'Cần tên thị trường');
+  if (!v.cur) return fail(ctx, 'Cần mã tiền');
+  if (!v.tz) return fail(ctx, 'Cần múi giờ');
+  return { ...v, id, name: v.name, cur: v.cur, tz: v.tz };
+});
+/** Sửa thị trường: khoá không gửi thì giữ nguyên; active true là khôi phục thị trường đã xoá. */
+export const UpdateMarketInput = body({ ...marketFields, active: optFlag });
 
 /* ---------- Kế hoạch ---------- */
 const PlanVals = z.unknown().transform((v, ctx) => {
@@ -136,6 +168,8 @@ export const UpdateSourceInput = body({
   enabled: optFlag,
   /** Hạn nhập bù (giờ sở tại): quá giờ này ngày làm việc chưa có số thì giữ số ngày trước. */
   deadline: optMatch(HM, 'Hạn nhập bù dạng HH:MM'),
+  /** Đổi bộ đọc của nguồn (mã trong GET admin/readers); manual là nhập tay. */
+  reader: optStr({ trim: true, max: 40 }),
   /** Tham số riêng của bộ đọc (xem shared/contracts/readers.ts); server lọc theo bộ đọc của nguồn. */
   opts: z.unknown().transform(v => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : undefined)),
 });

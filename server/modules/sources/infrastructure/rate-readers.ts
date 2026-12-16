@@ -306,6 +306,14 @@ LIST.push({ id: 'binance', name: 'Binance P2P', kind: 'Sàn P2P', method: 'File 
   } });
 
 export const READERS: Record<string, Reader> = Object.fromEntries(LIST.map(x => [x.id, x]));
+/** Bộ đọc dùng được cho mọi thị trường (đọc theo mã tiền của thị trường); các bộ đọc khác gắn với một trang của một nước. */
+export const ANY_CURRENCY = new Set(['binance']);
+/** Danh sách bộ đọc cho Quản trị › Nguồn (chọn bot cho từng thị trường). Trang mới chưa có bộ đọc thì bổ sung trong mã nguồn. */
+export const readerList = () => [
+  { id: 'manual', name: 'Nhập tay', method: 'Chuyên viên nhập', host: '', tz: null as string | null, anyCurrency: true },
+  ...LIST.map(x => ({ id: x.id, name: x.name, method: x.method, host: hostOf(x.url()), tz: x.tz || null, anyCurrency: ANY_CURRENCY.has(x.id) })),
+];
+const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 
 // Đọc một nguồn. src: { reader, tz (múi giờ thị trường), cur }. Trả kết quả thống nhất, không ném lỗi.
 export async function readSource(src: ReaderSource): Promise<Reading> {
