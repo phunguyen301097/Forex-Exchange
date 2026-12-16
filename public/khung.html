@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>Khung kiểm tra</title>
+<body style="margin:0;background:#888">
+<script>
+const q=new URLSearchParams(location.search);const w=+q.get('w')||375,h=+q.get('h')||812,p=q.get('p')||'tong-quan';
+const f=document.createElement('iframe');f.src='/'+(q.get('qs')||'')+'#'+p;f.style.cssText=`width:${w}px;height:${h}px;border:0;background:#fff;display:block`;document.body.appendChild(f);
+</script>
