@@ -76,7 +76,7 @@ export const noQuote = (id: string, i: number) => isWk(i) || isHol(id, i);
 export const RN: Record<string, string> = { viewer: 'Người xem', cv: 'Chuyên viên P.ĐTTC', admin: 'Quản trị P.KTCN' };
 // Kho chung: người đang đăng nhập, cảnh báo, lịch sử sửa số, lần chạy dự báo, ngưỡng, ngày nghỉ.
 export const S: Store = { me: null, env: '', alerts: [], log: [], runs: [], thr: {}, holidays: [], lastImport: null };
-export const FLAG: Record<string, string> = { auto: 'Tự động', manual: 'Thủ công', history: 'Lịch sử' };
+export const FLAG: Record<string, string> = { auto: 'Tự động', manual: 'Thủ công', history: 'Lịch sử', held: 'Giữ số ngày trước' };
 
 // Xem không cần đăng nhập: dữ liệu đọc qua API public/* (chỉ Bảng điện, Biểu đồ), số không kèm cờ và nguồn.
 export let GUEST = false;
@@ -215,6 +215,6 @@ export const fvPlanEnd = (m: MarketView, mo: number, vno?: number | null) => { c
 export const firstOf = (y: number, mo: number) => { let i = dayIdx(y, mo, 1); while (i < L && isWk(i)) i++; return i; };
 export const freeDev = (m: MarketView, i: number) => { const f = m.fr ? m.fr[i] : null, md = m.mid[i]; return ok(f) && ok(md) ? (f / md - 1) * 100 : null; };
 export const monthAvg = (_m: MarketView, ser: Num[], mo: number) => { const a = Math.max(0, dayIdx(Y, mo, 1)), b = Math.min(L, dayIdx(Y, mo + 1, 1) - 1); let s = 0, c = 0; for (let i = a; i <= b; i++) { const x = ser[i]; if (!isWk(i) && ok(x)) { s += x; c++; } } return { avg: c ? s / c : null, a, b }; };
-export const flagColor = (f: string | null | undefined): string => (({ 'Tự động': 'success', 'Lịch sử': 'default', 'Không niêm yết': 'default', 'Thủ công': 'processing', 'Lỗi nguồn': 'error', 'Chờ công bố': 'warning', 'Chờ nhập tay': 'warning', 'Chưa có số': 'default' } as Record<string, string>)[f || ''] || 'default');
+export const flagColor = (f: string | null | undefined): string => (({ 'Tự động': 'success', 'Lịch sử': 'default', 'Không niêm yết': 'default', 'Thủ công': 'processing', 'Lỗi nguồn': 'error', 'Chờ công bố': 'warning', 'Chờ nhập tay': 'warning', 'Chưa có số': 'default', 'Giữ số ngày trước': 'default' } as Record<string, string>)[f || ''] || 'default');
 // chỉ số ngày có số cách ngày i đúng một năm (tìm ngày gần nhất không quá i - 365)
 export const yearAgo = (i: number) => (i - 365 >= 0 ? i - 365 : null);

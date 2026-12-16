@@ -1,4 +1,5 @@
 // Quy tắc lịch đọc của bot tỷ giá (thuần, không cần CSDL).
+import { cleanOpts } from '../../../../shared/contracts/readers.js';
 import { hmToMin } from '../../../kernel/time.js';
 import { KIND_LABEL, type RateKind } from '../../../../shared/contracts/catalog.js';
 import type { RateMissing } from './events.js';
@@ -30,10 +31,12 @@ export const botGaveUp = (s: Src, d: string, tries: number): RateMissing => ({
 });
 
 /** Sửa cấu hình nguồn: gộp phần gửi lên với cấu hình hiện có (khoá không gửi thì giữ nguyên). */
-export function mergeSourcePatch<S extends { name: string; lvl: string; rule: string | null; run_at: string; run_at2?: string | null; lag: number; retry: number; gap: number; fallback: string; enabled: boolean }>(
-  s: S, p: { name?: string; lvl?: string; rule?: string; run_at?: string; run_at2?: string | null; lag?: number; retry?: number; gap?: number; fallback?: string; enabled?: boolean },
+export function mergeSourcePatch<S extends { reader?: string; name: string; lvl: string; rule: string | null; run_at: string; run_at2?: string | null; lag: number; retry: number; gap: number; fallback: string; enabled: boolean; deadline?: string; opts?: Record<string, unknown> | null }>(
+  s: S, p: { name?: string; lvl?: string; rule?: string; run_at?: string; run_at2?: string | null; lag?: number; retry?: number; gap?: number; fallback?: string; enabled?: boolean; deadline?: string; opts?: Record<string, unknown> },
 ) {
   return {
+    deadline: p.deadline ?? s.deadline ?? '17:30',
+    opts: cleanOpts(s.reader || 'manual', p.opts === undefined ? (s.opts || {}) : { ...(s.opts || {}), ...p.opts }) as Record<string, string | number | null>,
     name: p.name || s.name, lvl: p.lvl ?? s.lvl, rule: p.rule ?? s.rule, run_at: p.run_at ?? s.run_at,
     run_at2: p.run_at2 === undefined ? (s.run_at2 ?? null) : p.run_at2,
     lag: p.lag ?? s.lag, retry: p.retry ?? s.retry, gap: p.gap ?? s.gap, fallback: p.fallback ?? s.fallback, enabled: p.enabled ?? s.enabled,

@@ -9,7 +9,7 @@ export type GroupedRates = Record<string, { listed: RateTuple[]; free: RateTuple
 export interface RatesHistory { from: string; to: string; rates: GroupedRates }
 
 /** Trạng thái một ô bảng điện (nhãn nghiệp vụ do giao diện đặt). */
-export type BoardStatus = 'ok' | 'manual' | 'pending' | 'missing' | 'noquote' | 'wait_manual';
+export type BoardStatus = 'ok' | 'manual' | 'held' | 'pending' | 'missing' | 'noquote' | 'wait_manual';
 export interface BoardQuote { d: string; buy: number | null; sell: number | null; mid: number; flag?: RateFlag; source: string; src_time?: string | null; updated_at?: string }
 export interface BoardTick { at: string; buy: number | null; sell: number | null; mid: number }
 export interface BoardCell { status: BoardStatus; cur: BoardQuote | null; ref: BoardQuote | null; ticks: BoardTick[]; source: string | null; runAt: string | null }

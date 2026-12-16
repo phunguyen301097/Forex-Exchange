@@ -163,6 +163,7 @@ function fakeBot(opts: { flag: string | null; failures: number }) {
     hasRate: async () => false,
     currentFlag: async () => opts.flag,
     record: async () => { calls.record++; return '2026-12-15'; },
+    hold: async () => false,
     events: { publish: async (e: SourceEvent) => { if (e.type === 'RateMissing') calls.alerts.push(e.title); } },
     db: noDb,
   });

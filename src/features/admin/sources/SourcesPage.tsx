@@ -12,6 +12,7 @@ import { BST, ErrBox, KIND, LVL, dmyS, hmT, useGet } from '../shared.tsx';
 import { RateBotResults } from './RateBotResults.tsx';
 import { NewsBot } from './NewsBotPanel.tsx';
 import type { BotResultRow, BotStatus, SourceRow } from '../../../../shared/contracts/admin.ts';
+import { cleanOpts, optsOf } from '../../../../shared/contracts/readers.ts';
 
 /* ---------------- Nguồn và bot (TN14.1, ĐX5, ĐX6) ---------------- */
 export function Sources() {
@@ -22,9 +23,9 @@ export function Sources() {
   const [ed, setEd] = useState<SourceRow | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [form] = Form.useForm();
-  const open = (r: SourceRow) => { setEd(r); form.setFieldsValue({ ...r, run_at: hmT(r.run_at), run_at2: hmT(r.run_at2) }); };
-  const save = () => form.validateFields().then(async (v: Record<string, unknown> & { run_at: Dayjs; run_at2?: Dayjs | null }) => {
-    await act(() => put('admin/sources/' + ed!.id, { ...v, run_at: v.run_at.format('HH:mm'), run_at2: v.run_at2 ? v.run_at2.format('HH:mm') : null }), 'Đã lưu cấu hình, áp dụng từ lượt chạy kế tiếp');
+  const open = (r: SourceRow) => { setEd(r); form.resetFields(); form.setFieldsValue({ ...r, run_at: hmT(r.run_at), run_at2: hmT(r.run_at2), deadline: hmT(r.deadline || '17:30'), opts: cleanOpts(r.reader, r.opts) }); };
+  const save = () => form.validateFields().then(async (v: Record<string, unknown> & { run_at: Dayjs; run_at2?: Dayjs | null; deadline?: Dayjs | null }) => {
+    await act(() => put('admin/sources/' + ed!.id, { ...v, run_at: v.run_at.format('HH:mm'), run_at2: v.run_at2 ? v.run_at2.format('HH:mm') : null, deadline: v.deadline ? v.deadline.format('HH:mm') : undefined }), 'Đã lưu cấu hình, áp dụng từ lượt chạy kế tiếp');
     setEd(null);
   });
   const toggle = (r: SourceRow, on: boolean) => act(() => put('admin/sources/' + r.id, { enabled: on }), on ? 'Đã bật nguồn' : 'Đã tắt nguồn');
@@ -71,6 +72,15 @@ export function Sources() {
                 <Form.Item name="retry" label="Số lần thử lại" style={{ flex: 1 }}><InputNumber min={0} max={10} style={{ width: '100%' }} /></Form.Item>
                 <Form.Item name="gap" label="Cách nhau" style={{ flex: 1 }}><InputNumber min={1} max={120} style={{ width: '100%' }} suffix="phút" /></Form.Item>
               </Flex>
+              <Form.Item name="deadline" label={`Hạn nhập bù (giờ ${ed.tz})`} tooltip="Ngày làm việc quá giờ này vẫn chưa có số thì hệ thống giữ số ngày trước để không trống dữ liệu; bot hoặc chuyên viên nhập số thật sau đó sẽ thay"><TimePicker format="HH:mm" style={{ width: 160 }} /></Form.Item>
+              {optsOf(ed.reader).length > 0 && <Typography.Text strong style={{ display: 'block', margin: '4px 0 8px' }}>Tham số bộ đọc</Typography.Text>}
+              {optsOf(ed.reader).map(o => (
+                <Form.Item key={o.key} name={['opts', o.key]} label={o.label} tooltip={o.help}>
+                  {o.type === 'select' ? <Select options={o.options!.map(v => ({ value: v, label: v }))} style={{ width: 200 }} />
+                    : o.type === 'number' ? <InputNumber min={o.min} max={o.max} step={o.step} suffix={o.suffix} style={{ width: 200 }} />
+                      : <Input allowClear placeholder="Để trống là mặc định" style={{ width: 260 }} />}
+                </Form.Item>
+              ))}
               <Form.Item name="fallback" label="Khi lỗi hết số lần thử"><Select options={['Nhập tay', 'Giữ số ngày trước và cảnh báo', 'Lấy nguồn dự phòng'].map(v => ({ value: v, label: v }))} /></Form.Item>
               <Form.Item name="enabled" label="Đang bật" valuePropName="checked"><Switch /></Form.Item>
             </Form>) },

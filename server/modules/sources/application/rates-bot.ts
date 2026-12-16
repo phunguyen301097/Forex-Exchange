@@ -3,7 +3,7 @@
 // Lý do kỹ thuật (mã lỗi, bị chặn…) chỉ lưu ở bot_result, hiện ở khu Quản trị.
 import type { Executor } from '../../../kernel/db/database.js';
 import type { EventPublisher } from '../../../kernel/events/event-bus.js';
-import { hmToMin, isWorkday, localDate, localHM, VN_TZ } from '../../../kernel/time.js';
+import { addDaysYmd, hmToMin, isWorkday, localDate, localHM, VN_TZ } from '../../../kernel/time.js';
 import type { HolidayRow, RateKind } from '../../../../shared/contracts/catalog.js';
 import type { Settings } from '../../../../shared/contracts/settings.js';
 import type { BotReading, ReadingSource } from '../../rates/index.js';
@@ -12,7 +12,7 @@ import { readSource as realRead } from '../infrastructure/rate-readers.js';
 import { HAS_NUM, botGaveUp, remindMissing, secondRunDue } from '../domain/schedule.js';
 import type { SourceEvent } from '../domain/events.js';
 export { secondRunDue } from '../domain/schedule.js';
-export type RateReader = (src: { reader: string; tz: string; cur: string }) => Promise<BotReading & { status: string; reason?: string; http?: number; ms?: number; note?: string; url?: string }>;
+export type RateReader = (src: { reader: string; tz: string; cur: string; opts?: Record<string, unknown> | null }) => Promise<BotReading & { status: string; reason?: string; http?: number; ms?: number; note?: string; url?: string }>;
 
 /** Cổng sang module khác mà bot cần. */
 export interface RatesBotDeps {
@@ -22,6 +22,8 @@ export interface RatesBotDeps {
   /** null: bot chưa đọc được số ngày đó (kể cả có số nhập tay tạm); 'auto': đã đọc được; 'history': số lịch sử, không đọc. */
   currentFlag(market_id: string, kind: RateKind, d: string): Promise<string | null>;
   record(src: ReadingSource, r: BotReading): Promise<string>;
+  /** Quá hạn nhập bù mà ngày đó vẫn chưa có số: giữ số ngày gần nhất (module tỷ giá ghi, phát RateHeld). */
+  hold(src: ReadingSource, d: string): Promise<boolean>;
   /** Phát RateMissing (module cảnh báo nghe để mở cảnh báo thiếu số). */
   events: EventPublisher<SourceEvent>;
   db: Executor;
@@ -43,7 +45,8 @@ export class RatesBot {
     const due: { s: (typeof srcs)[number]; dl: string }[] = [];
     for (const s of srcs) {
       if (!s.enabled && !force) continue;
-      const dl = localDate(s.tz, now), hm = hmToMin(localHM(s.tz, now));
+      // Ngày của số cần lấy: lùi lag ngày (vd Peru lag 1: số công bố hôm nay là tỷ giá hôm qua)
+      const dl = addDaysYmd(localDate(s.tz, now), -(s.lag || 0)), hm = hmToMin(localHM(s.tz, now));
       if (s.reader === 'manual') {
         // nguồn nhập tay: đến giờ nhắc mà chưa có số thì mở cảnh báo cho chuyên viên
         const vnHm = hmToMin(localHM(VN_TZ, now));
@@ -65,7 +68,7 @@ export class RatesBot {
       }
       due.push({ s, dl });
     }
-    const results = await Promise.all(due.map(async ({ s, dl }) => ({ s, dl, r: await read({ reader: s.reader, tz: s.tz, cur: s.cur }) })));
+    const results = await Promise.all(due.map(async ({ s, dl }) => ({ s, dl, r: await read({ reader: s.reader, tz: s.tz, cur: s.cur, opts: s.opts }) })));
     let ok = 0, bad = 0;
     for (const { s, dl, r } of results) {
       await this.repo.insertResult(runId, s.id, r);
@@ -76,10 +79,20 @@ export class RatesBot {
       }
       bad++;
       if (await this.deps.hasRate(s.market_id, s.kind, dl)) continue;
-      const tries = (await this.repo.recentFailures(s.id)).filter(x => localDate(s.tz, new Date(x.at)) === dl).length;
+      const tries = (await this.repo.recentFailures(s.id)).filter(x => addDaysYmd(localDate(s.tz, new Date(x.at)), -(s.lag || 0)) === dl).length;
       if (tries >= s.retry) await this.deps.events.publish(botGaveUp(s, dl, tries), this.deps.db);
     }
-    const summary = { due: due.length, ok, bad };
+    // Quá hạn nhập bù (theo từng nguồn, giờ địa phương) mà ngày làm việc vẫn chưa có số: giữ số ngày gần nhất.
+    // Bot đọc được muộn hoặc chuyên viên nhập sau đó thì số mới thay số giữ.
+    let held = 0;
+    for (const s of srcs) {
+      if (!s.enabled) continue;
+      const d = addDaysYmd(localDate(s.tz, now), -(s.lag || 0));
+      if (!isWorkday(holidays, s.market_id, d) || hmToMin(localHM(s.tz, now)) < hmToMin(s.deadline || '23:59')) continue;
+      if (await this.deps.hasRate(s.market_id, s.kind, d)) continue;
+      if (await this.deps.hold(s, d)) held++;
+    }
+    const summary = { due: due.length, ok, bad, held };
     await this.repo.finishRun(runId, summary);
     return { runId, ...summary, results: results.map(({ s, r }) => ({ id: s.id, status: r.status, reason: r.reason || '', buy: r.buy ?? null, sell: r.sell ?? null })) };
   }

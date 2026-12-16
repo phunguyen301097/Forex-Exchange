@@ -2,8 +2,9 @@
 export type RateKind = 'listed' | 'free';
 export const KIND_LABEL: Record<RateKind, string> = { listed: 'tỷ giá niêm yết', free: 'giá tự do' };
 export const kindsOf = (m: { has_free: boolean }): RateKind[] => (m.has_free ? ['listed', 'free'] : ['listed']);
-/** auto: bot đọc; manual: chuyên viên nhập tay (bot không ghi đè); history: nạp lịch sử hoặc dữ liệu mẫu. */
-export type RateFlag = 'auto' | 'manual' | 'history';
+/** auto: bot đọc; manual: chuyên viên nhập tay (bot không ghi đè); history: nạp lịch sử hoặc dữ liệu mẫu;
+ *  held: giữ số ngày gần nhất khi đóng cảnh báo hoặc quá hạn nhập bù (bot hoặc chuyên viên thay khi có số). */
+export type RateFlag = 'auto' | 'manual' | 'history' | 'held';
 
 export interface Market {
   id: string;
@@ -38,6 +39,10 @@ export interface Source {
   enabled: boolean;
   reader: string;
   manual: boolean;
+  /** Tham số riêng của bộ đọc (dòng, cột, hệ số…), xem shared/contracts/readers.ts. */
+  opts?: Record<string, string | number | null>;
+  /** Hạn nhập bù (giờ địa phương HH:MM): quá hạn mà chưa có số thì giữ số ngày gần nhất. */
+  deadline?: string;
 }
 
 export interface HolidayRow { id: number; md: string | null; d: string | null; markets: string[]; note: string }

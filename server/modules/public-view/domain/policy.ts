@@ -5,7 +5,7 @@ import type { SystemParams } from '../../../../shared/contracts/settings.js';
 import type { PublicGroupedRates, PublicParams, PublicBoardStatus, PublicRatesToday } from '../../../../shared/contracts/public.js';
 
 /** Số nhập tay hiện như số đã cập nhật; "chờ chuyên viên nhập" hiện như "chờ công bố". */
-export const publicStatus = (s: BoardStatus): PublicBoardStatus => (s === 'manual' ? 'ok' : s === 'wait_manual' ? 'pending' : s);
+export const publicStatus = (s: BoardStatus): PublicBoardStatus => (s === 'manual' || s === 'held' ? 'ok' : s === 'wait_manual' ? 'pending' : s);
 
 /** Một ô bảng điện: chỉ số và giờ cập nhật; bỏ cờ, tên nguồn, giờ nguồn, giờ bot đọc. */
 export function publicCell(c: BoardCell): BoardCell {

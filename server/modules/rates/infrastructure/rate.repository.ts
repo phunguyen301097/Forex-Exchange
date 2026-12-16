@@ -29,7 +29,7 @@ export class RateRepository {
     const r = await ex.query(`insert into rate(market_id, kind, d, buy, sell, mid, flag, source, src_time, bot_mid, bot_src_time, updated_at) values ($1,$2,$3,$4,$5,$6,'auto',$7,$8,$6,$8, now())
       on conflict (market_id, kind, d) do update set buy = excluded.buy, sell = excluded.sell, mid = excluded.mid, flag = 'auto', source = excluded.source, src_time = excluded.src_time,
         bot_mid = excluded.bot_mid, bot_src_time = excluded.bot_src_time, updated_by = null, updated_at = now()
-      where rate.flag = 'auto' or (rate.flag = 'manual' and (extract(epoch from rate.updated_at) * 1000000)::bigint::text = $9::text)
+      where rate.flag in ('auto', 'held') or (rate.flag = 'manual' and (extract(epoch from rate.updated_at) * 1000000)::bigint::text = $9::text)
       returning 1 as x`, [k.market_id, k.kind, k.d, q.buy, q.sell, q.mid, source, srcTime, replaceManualAt]);
     return r.length > 0;
   }
@@ -41,6 +41,17 @@ export class RateRepository {
     await ex.query(`insert into rate(market_id, kind, d, buy, sell, mid, flag, source, updated_by, updated_at) values ($1,$2,$3,$4,$5,$6,'manual','Nhập tay',$7, now())
       on conflict (market_id, kind, d) do update set buy = excluded.buy, sell = excluded.sell, mid = excluded.mid, flag = 'manual', source = 'Nhập tay', updated_by = excluded.updated_by, updated_at = now()`,
     [k.market_id, k.kind, k.d, q.buy, q.sell, q.mid, userId]);
+  }
+
+  /** Ghi số giữ ngày trước cho ngày còn trống. Dòng đã có (vừa có người nhập hoặc bot đọc được) thì thôi. Trả về true nếu đã ghi. */
+  async insertHeld(ex: Executor, k: RateKey, q: Quote, fromD: string, userId: number | null) {
+    const r = await ex.query(`insert into rate(market_id, kind, d, buy, sell, mid, flag, source, updated_by, updated_at) values ($1,$2,$3,$4,$5,$6,'held',$7,$8, now())
+      on conflict (market_id, kind, d) do nothing returning 1 as x`, [k.market_id, k.kind, k.d, q.buy, q.sell, q.mid, 'Giữ số ngày ' + fromD.split('-').reverse().join('/'), userId]);
+    return r.length > 0;
+  }
+  /** Dòng có số liền trước (kèm mua, bán) để giữ cho ngày thiếu. */
+  previousQuote(k: RateKey, ex: Executor = this.db) {
+    return one<{ d: string; buy: number | null; sell: number | null; mid: number }>(ex, `select d::text as d, buy, sell, mid from rate where market_id = $1 and kind = $2 and d < $3 order by d desc limit 1`, [k.market_id, k.kind, k.d]);
   }
 
   lastTickMid(k: RateKey, ex: Executor = this.db) {

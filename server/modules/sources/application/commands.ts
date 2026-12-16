@@ -16,7 +16,7 @@ export class SourceCommands {
     if (!s) throw new HttpError(404, 'Không có nguồn này');
     const v = mergeSourcePatch(s as any, patch);
     await this.repo.update(s.id, v);
-    const changed = (Object.keys(v) as (keyof typeof v)[]).filter(k => String(v[k]) !== String(s[k]));
+    const changed = (Object.keys(v) as (keyof typeof v)[]).filter(k => JSON.stringify(v[k] ?? null) !== JSON.stringify((s as any)[k] ?? null));
     await this.events.publish({ type: 'SourceUpdated', id: s.id, changed, audit: { actor: user, type: 'Cấu hình',
       action: changed.length === 1 && changed[0] === 'enabled' ? `${v.enabled ? 'Bật' : 'Tắt'} nguồn ${s.name} (${s.market_id})` : `Sửa cấu hình nguồn ${s.name} (${s.market_id}): ${changed.join(', ') || 'không đổi'}`,
       detail: Object.fromEntries(changed.map(k => [k, { old: s[k], new: v[k] }])), ip } }, this.db);

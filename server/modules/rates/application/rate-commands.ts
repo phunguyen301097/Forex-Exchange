@@ -1,7 +1,8 @@
 // Command của module tỷ giá: ghi số bot đọc được, ghi số nhập tay (gọi từ module nhập tay), nạp hàng loạt.
 import type { Database, Executor } from '../../../kernel/db/database.js';
 import type { EventPublisher } from '../../../kernel/events/event-bus.js';
-import { dmyOf, localDate, localHM } from '../../../kernel/time.js';
+import { addDaysYmd, dmyOf, localDate, localHM } from '../../../kernel/time.js';
+import type { Actor } from '../../../kernel/audit.js';
 import { KIND_LABEL } from '../../../../shared/contracts/catalog.js';
 import type { RateKind } from '../../../../shared/contracts/catalog.js';
 import { botDecision, type Quote, type RateKey } from '../domain/rate.js';
@@ -9,7 +10,8 @@ import type { RateEvent } from '../domain/events.js';
 import type { BulkRow, RateRepository } from '../infrastructure/rate.repository.js';
 
 export interface BotReading { buy: number; sell: number; srcDate?: string | null; srcTime?: string | null }
-export interface ReadingSource { market_id: string; kind: RateKind; tz: string; name: string; market_name: string }
+/** lag: số ngày lệch (số nguồn công bố ngày n + lag dùng cho ngày n), cấu hình ở Quản trị › Nguồn. */
+export interface ReadingSource { market_id: string; kind: RateKind; tz: string; name: string; market_name: string; lag?: number }
 
 export class RateCommands {
   constructor(private readonly repo: RateRepository, private readonly events: EventPublisher<RateEvent>, private readonly db: Database) {}
@@ -19,7 +21,8 @@ export class RateCommands {
    *  Một giao dịch: ghi số, rồi phát RateRecorded để bên nghe (nến trong ngày, cảnh báo, nhật ký) chạy cùng giao dịch,
    *  nên lỗi giữa chừng thì huỷ cả. */
   recordBotReading(src: ReadingSource, r: BotReading): Promise<string> {
-    const key: RateKey = { market_id: src.market_id, kind: src.kind, d: r.srcDate || localDate(src.tz) };
+    // Lệch ngày (vd Peru: số SUNAT công bố ngày n+1 là tỷ giá của ngày n): lùi ngày công bố đi lag ngày lịch
+    const key: RateKey = { market_id: src.market_id, kind: src.kind, d: addDaysYmd(r.srcDate || localDate(src.tz), -(src.lag || 0)) };
     const quote: Quote = { buy: r.buy, sell: r.sell, mid: (r.buy + r.sell) / 2 };
     const srcTime = r.srcTime || null;
     return this.db.tx(async t => {
@@ -46,6 +49,21 @@ export class RateCommands {
     const old = await this.repo.current(key, t);
     await this.repo.upsertManual(t, key, quote, userId);
     return old ? { buy: old.buy, sell: old.sell, mid: old.mid } : null;
+  }
+
+  /** Giữ số ngày gần nhất cho một ngày còn trống (QT06): khi chuyên viên đóng cảnh báo thiếu số, hoặc quá hạn nhập bù.
+   *  Số giữ là số tạm: bot đọc được hoặc chuyên viên nhập thì thay. Không có số trước thì không ghi. */
+  async holdPrevious(key: RateKey, marketName: string, reason: string, actor: Actor | null, ex?: Executor): Promise<boolean> {
+    const run = async (t: Executor) => {
+      const p = await this.repo.previousQuote(key, t);
+      if (!p) return false;
+      const quote: Quote = { buy: Number(p.buy ?? p.mid), sell: Number(p.sell ?? p.mid), mid: Number(p.mid) };
+      if (!(await this.repo.insertHeld(t, key, quote, p.d, actor?.id ?? null))) return false;
+      await this.events.publish({ type: 'RateHeld', key, quote, fromD: p.d, reason, audit: { actor, type: 'Sửa số liệu',
+        action: `Giữ số ngày ${dmyOf(p.d)} cho ${KIND_LABEL[key.kind]} ${marketName} ngày ${dmyOf(key.d)} (${reason})`, detail: { new: quote, from: p.d } } }, t);
+      return true;
+    };
+    return ex ? run(ex) : this.db.tx(run);
   }
 
   insertBulk(rows: BulkRow[], flag: 'history', source: string, userId: number | null, opts?: { overwriteHistory?: boolean }) {

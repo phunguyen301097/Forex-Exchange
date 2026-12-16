@@ -134,6 +134,10 @@ export const UpdateSourceInput = body({
   gap: optInt(1, 120, 'Khoảng cách thử lại'),
   fallback: optStr({ max: 100 }),
   enabled: optFlag,
+  /** Hạn nhập bù (giờ sở tại): quá giờ này ngày làm việc chưa có số thì giữ số ngày trước. */
+  deadline: optMatch(HM, 'Hạn nhập bù dạng HH:MM'),
+  /** Tham số riêng của bộ đọc (xem shared/contracts/readers.ts); server lọc theo bộ đọc của nguồn. */
+  opts: z.unknown().transform(v => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : undefined)),
 });
 export const RunBotInput = body({
   kind: z.unknown().transform(v => (v === 'news' ? 'news' as const : 'rates' as const)),

@@ -7,19 +7,21 @@ import { RateRepository } from './infrastructure/rate.repository.js';
 import { RateCommands } from './application/rate-commands.js';
 import { RateQueries, type RateQueryDeps } from './application/rate-queries.js';
 import { HistoryData, type SamplePlans } from './application/history-data.js';
-import { listenForTicks } from './application/listeners.js';
+import { listenForHolds, listenForTicks } from './application/listeners.js';
+import type { AlertClosed } from '../alerts/domain/events.js';
 import { rateRoutes } from './http/routes.js';
 
-export type { RateEvent, RateRecorded, RateManuallyEdited } from './domain/events.js';
+export type { RateEvent, RateRecorded, RateManuallyEdited, RateHeld } from './domain/events.js';
 export type { Quote, RateKey } from './domain/rate.js';
 export { windows, groupRates, deviation, MANUAL_CONFIRM_RATIO } from './domain/rate.js';
 export type { ReadingSource, BotReading } from './application/rate-commands.js';
 export type RatesModule = ReturnType<typeof createRatesModule>;
 
-export function createRatesModule(deps: RateQueryDeps & { db: Database; events: EventPublisher<RateEvent> & EventSubscriber<RateEvent>; plans: SamplePlans }) {
+export function createRatesModule(deps: RateQueryDeps & { db: Database; events: EventPublisher<RateEvent> & EventSubscriber<RateEvent | AlertClosed>; plans: SamplePlans }) {
   const repo = new RateRepository(deps.db);
-  listenForTicks(deps.events, repo);
+  listenForTicks(deps.events as unknown as EventSubscriber<RateEvent>, repo);
   const commands = new RateCommands(repo, deps.events, deps.db);
+  listenForHolds(deps.events as unknown as EventSubscriber<AlertClosed>, commands, deps.markets);
   const queries = new RateQueries(repo, deps);
   const history = new HistoryData(repo, deps.events, deps.db, { markets: deps.markets, settings: deps.settings, plans: deps.plans });
   return {

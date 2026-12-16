@@ -20,6 +20,10 @@ export function listenForAlerts(bus: EventSubscriber<RateEvent | RateMissing>, r
   bus.on('RateManuallyEdited', async (e, ex) => {
     await repo.closeFor(e.key.market_id, [missingKind(e.key.kind)], e.key.d, 'Đã nhập tay', e.userId, ex);
   });
+  // Ngày thiếu số đã giữ số ngày trước (đóng cảnh báo hoặc quá hạn nhập bù): đóng cảnh báo thiếu số còn mở.
+  bus.on('RateHeld', async (e, ex) => {
+    await repo.closeFor(e.key.market_id, [missingKind(e.key.kind)], e.key.d, 'Giữ số ngày trước: ' + e.reason, null, ex);
+  });
   // Bot hết lượt thử, hoặc nguồn nhập tay đến giờ nhắc mà chưa có số: mở cảnh báo thiếu số.
   bus.on('RateMissing', async (e, ex) => {
     await repo.open({ market_id: e.market_id, kind: missingKind(e.kind), d: e.d, level: e.level, title: e.title, detail: e.detail, action: e.action }, ex);

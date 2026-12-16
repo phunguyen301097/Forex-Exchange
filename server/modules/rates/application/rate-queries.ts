@@ -31,7 +31,9 @@ export class RateQueries {
     const now = new Date();
     const keys: { market_id: string; kind: 'listed' | 'free'; d: string; akind: string }[] = [], rows: { m: Market; work: boolean; row: any }[] = [];
     for (const m of markets) {
-      const dl = localDate(m.tz, now), work = isWorkday(holidays, m.id, dl), d = lastWorkday(holidays, m.id, dl);
+      // Nguồn công bố trễ (lag ngày, vd Peru: số ngày n+1 là tỷ giá ngày n) thì bảng điện xét ngày đích = ngày địa phương trừ lag.
+      const lag = sources.find(x => x.market_id === m.id && x.kind === 'listed')?.lag || 0;
+      const dl = addDaysYmd(localDate(m.tz, now), -lag), work = isWorkday(holidays, m.id, dl), d = lastWorkday(holidays, m.id, dl);
       rows.push({ m, work, row: { id: m.id, localDate: dl, day: d, workday: work, sessions: params.sessions.map(s => ({ time: s, at: zonedInstant(d, s, m.tz).toISOString() })) } });
       for (const kind of kindsOf(m)) keys.push({ market_id: m.id, kind, d, akind: kind === 'free' ? 'free_missing' : 'missing' });
     }
@@ -44,7 +46,7 @@ export class RateQueries {
         const c: any = cell.get(m.id + '|' + kind) || {};
         const cur = js(c.cur) || null, ref = js(c.ref) || null, ticks = (js(c.ticks) || []).map((t: any) => ({ ...t, at: new Date(t.at).toISOString() }));
         if (cur?.updated_at) cur.updated_at = new Date(cur.updated_at).toISOString();
-        const st = !work && cur ? 'noquote' : cur ? (cur.flag === 'manual' ? 'manual' : 'ok') : c.missing ? 'missing' : !work ? 'noquote'
+        const st = !work && cur ? 'noquote' : cur ? (cur.flag === 'manual' ? 'manual' : cur.flag === 'held' ? 'held' : 'ok') : c.missing ? 'missing' : !work ? 'noquote'
           : hmToMin(localHM(m.tz, now)) < hmToMin(s?.run_at || '00:00') ? 'pending' : s?.reader === 'manual' ? 'wait_manual' : 'pending';
         row[kind] = { status: st, cur, ref, ticks, source: s?.name || null, runAt: s?.run_at || null };
       }
@@ -92,7 +94,7 @@ export class RateQueries {
     const cur = await this.repo.current({ market_id, kind, d });
     if (!cur) return null;
     if (cur.flag === 'history') return 'history';
-    if (cur.flag === 'manual' && cur.bot_mid == null) return null;
+    if (cur.flag === 'held' || (cur.flag === 'manual' && cur.bot_mid == null)) return null;
     return 'auto';
   }
 }

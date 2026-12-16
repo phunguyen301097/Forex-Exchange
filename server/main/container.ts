@@ -65,6 +65,7 @@ export function createContainer() {
     hasRate: (m, kind, d) => rates.queries.exists(m, kind, d),
     currentFlag: (m, kind, d) => rates.queries.botStateOf(m, kind, d),
     record: (src, r) => rates.commands.recordBotReading(src, r),
+    hold: (src, d) => rates.commands.holdPrevious({ market_id: src.market_id, kind: src.kind, d }, src.market_name, 'quá hạn nhập bù', null),
   });
   const manualEntry = createManualEntryModule({
     db, events, market: catalog.market, markets: catalog.markets, holidays: catalog.holidays, settings: getSettings,

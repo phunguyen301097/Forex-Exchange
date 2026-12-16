@@ -49,11 +49,13 @@ export default function Board() {
     const refTip = L_?.ref ? `Tham chiếu: trung bình mua bán ngày ${dmyS(L_.ref.d)}${guest ? '' : ' của ' + (L_.ref.source || L_.source)}` : 'Chưa có số ngày trước để làm tham chiếu';
     const st = guest ? ({
       ok: <Stt s="success" t={'Cập nhật ' + (L_?.cur ? vnHM(L_.cur.updated_at) : '')} tip={`Tỷ giá ngày ${dmyS(L_?.cur?.d)}. ${refTip}`} />,
+      held: <Stt s="default" t="Giữ số ngày trước" tip="Hôm nay chưa có số mới, giữ số ngày có số liền trước" />,
       noquote: <Stt s="default" t="Không niêm yết" tip={`Hôm nay ${m.name} nghỉ, giữ số ngày ${dmyS(x.day)}`} />,
       missing: <Stt s="warning" t="Chưa có số" tip="Chưa có tỷ giá hôm nay, đang giữ số ngày có số liền trước" />,
       pending: <Stt s="warning" t="Chờ công bố" tip="Chưa công bố số hôm nay, đang giữ số ngày có số liền trước" />,
     } as Record<string, React.ReactNode>)[String(L_?.status)] || null : ({ ok: <Stt s="success" t={'Cập nhật ' + (L_?.cur ? vnHM(L_.cur.updated_at) : '')} tip={`Nguồn ${L_?.source}, ngày ${dmyS(L_?.cur?.d)}${L_?.cur?.src_time ? ' lúc ' + L_.cur.src_time + ' giờ sở tại' : ''}. ${refTip}`} />,
       manual: <Stt s="processing" t="Nhập tay" tip={`Chuyên viên nhập lúc ${L_?.cur ? vnHM(L_.cur.updated_at) : ''}. ${refTip}`} />,
+      held: <Stt s="default" t="Giữ số ngày trước" tip={`${L_?.cur?.source || 'Giữ số ngày có số liền trước'}. Bot hoặc chuyên viên nhập số thật sau đó sẽ thay dòng này.`} />,
       noquote: <Stt s="default" t="Không niêm yết" tip={`Hôm nay ${m.name} nghỉ, giữ số ngày ${dmyS(x.day)} theo QT06`} />,
       missing: <Stt s="warning" t="Chưa có số" tip="Chưa nhận được tỷ giá hôm nay; chuyên viên có thể nhập bù ở màn Cảnh báo và nhập tay." />,
       pending: <Stt s="warning" t="Chờ công bố" tip={`${L_?.source || 'Nguồn'} thường công bố lúc ${L_?.runAt || '–'} giờ sở tại; giữ số ngày trước theo QT06`} />,
