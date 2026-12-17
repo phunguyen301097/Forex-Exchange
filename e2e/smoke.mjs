@@ -39,7 +39,7 @@ const changePw = async (oldPw, newPw) => {
 };
 const step = async (name, fn) => { try { await fn(); console.log('✓', name); } catch (e) { errs.push(`[${name}] ${e.message.split('\n')[0]}`); console.log('✗', name); await pg.screenshot({ path: `${OUT}/loi-${name.replace(/\W+/g, '-')}.png` }).catch(() => {}); } };
 
-await step('Quản trị đăng nhập và đổi mật khẩu lần đầu', async () => { await login(ADMIN.email, ADMIN.pw); await changePw(ADMIN.pw, ADMIN.pw2); await pg.getByText('Tổng quan').first().waitFor({ timeout: 10000 }); });
+await step('Quản trị đăng nhập và đổi mật khẩu lần đầu', async () => { await login(ADMIN.email, ADMIN.pw); await changePw(ADMIN.pw, ADMIN.pw2); await pg.getByRole('heading', { name: 'Tổng quan', level: 3 }).waitFor({ timeout: 10000 }); });
 await step('Nạp dữ liệu mẫu', async () => {
   await pg.goto(B + '#qt-du-lieu'); await wait(1500);
   await pg.getByRole('button', { name: 'Nạp dữ liệu mẫu' }).click(); await pg.getByRole('button', { name: 'Nạp', exact: true }).click();
@@ -66,7 +66,7 @@ await step('Quản trị thêm Chuyên viên', async () => {
   await d.getByRole('button', { name: 'Thêm' }).click(); await wait(1500);
   cv.temp = (await pg.locator('.ant-modal code').first().innerText()).trim();
 });
-await step('Chuyên viên đăng nhập, đổi mật khẩu', async () => { await ctx.clearCookies(); await login(cv.email, cv.temp); await changePw(cv.temp, 'E2e-Cv-Pass-1'); await pg.getByText('Tổng quan').first().waitFor({ timeout: 10000 }); });
+await step('Chuyên viên đăng nhập, đổi mật khẩu', async () => { await ctx.clearCookies(); await login(cv.email, cv.temp); await changePw(cv.temp, 'E2e-Cv-Pass-1'); await pg.getByRole('heading', { name: 'Tổng quan', level: 3 }).waitFor({ timeout: 10000 }); });
 await step('Nhập tay tỷ giá niêm yết', async () => {
   await pg.goto(B + '#canh-bao'); await wait(1500);
   await pg.locator('tr', { hasText: 'Việt Nam · niêm yết' }).getByRole('button').click();
@@ -83,7 +83,7 @@ await step('Số lệch lớn phải hỏi xác nhận', async () => {
 await step('Ban hành kế hoạch điều chỉnh', async () => {
   await pg.goto(B + '#ke-hoach'); await wait(3000);
   await pg.getByRole('button', { name: 'Tạo phiên bản mới' }).click(); await wait(400);
-  const m = pg.locator('.ant-modal').last(); await m.locator('textarea').fill('Kiểm thử tự động'); await m.getByLabel(/Điều chỉnh/).fill('1');
+  const m = pg.locator('.ant-modal').last(); await m.locator('textarea').fill('Kiểm thử tự động'); await m.getByLabel(/^Điều chỉnh so với bản đang áp dụng/).fill('1');
   await m.getByRole('button', { name: 'Ban hành' }).click();
   await pg.locator('.ant-message-notice', { hasText: 'Đã ban hành' }).waitFor({ timeout: 10000 });
 });

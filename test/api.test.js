@@ -3,6 +3,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { call, login, cookieOf } from './helpers.js';
 import { container } from '../server/main/container.js';
+import { zonedInstant } from '../server/kernel/time.js';
 
 const app = container();
 const q = (text, params) => app.db.query(text, params);
@@ -163,21 +164,37 @@ test('bot tỷ giá: lưu số đọc được, lỗi đủ số lần thử th�
   assert.equal((await q(`select count(*)::int as n from rate_tick where market_id = 'tz' and d = $1`, [tzd]))[0].n, ticks0 + 1, 'nến trong ngày theo số lên bảng điện');
   const au = await call('GET', 'admin/audit?type=' + encodeURIComponent('Sửa số liệu'), { cookie: admin });
   assert.ok(au.body.rows.some(x => x.action.startsWith('Bot thay số nhập tay') && x.action.includes('Tanzania')), 'nhật ký ghi bot thay số nhập tay');
-  // Dominica: lỗi 2 lần → cảnh báo "Chưa có tỷ giá"
+  // Dominica: lỗi 2 lần → cảnh báo "Chưa có tỷ giá". Chạy ở 12:00 giờ Santo Domingo hôm nay (trước hạn nhập bù),
+  // để kết quả không phụ thuộc giờ chạy kiểm thử: quá hạn nhập bù thì bot tự giữ số ngày trước, không mở cảnh báo.
   const dod = (await q(`select (now() at time zone 'America/Santo_Domingo')::date::text as d`))[0].d;
+  const noon = zonedInstant(dod, '12:00', 'America/Santo_Domingo');
   await q(`delete from rate where market_id = 'do' and d = $1`, [dod]);
-  await runRates({ sourceIds: ['do'], force: true, read: badRead });
-  await runRates({ sourceIds: ['do'], force: true, read: badRead });
+  await q(`delete from alert where market_id = 'do' and d = $1`, [dod]);
+  await runRates({ sourceIds: ['do'], force: true, read: badRead, now: noon });
+  await runRates({ sourceIds: ['do'], force: true, read: badRead, now: noon });
   const al = await q(`select title, detail, open from alert where market_id = 'do' and kind = 'missing' and d = $1`, [dod]);
   assert.equal(al.length, 1);
   assert.ok(al[0].open);
   assert.ok(!/403|chặn/.test(al[0].title), 'tiêu đề cảnh báo không lộ lỗi kỹ thuật');
   // lần sau đọc được thì tự đóng cảnh báo
-  await runRates({ sourceIds: ['do'], force: true, read: okRead });
+  await runRates({ sourceIds: ['do'], force: true, read: okRead, now: noon });
   assert.equal((await q(`select open from alert where market_id = 'do' and kind = 'missing' and d = $1`, [dod]))[0].open, false);
   // kết quả kỹ thuật nằm ở khu Quản trị
   const br = await call('GET', 'admin/bot/results?source=do', { cookie: admin });
   assert.ok(br.body.some(x => x.status === 'blocked'));
+  // Quá hạn nhập bù (sau giờ deadline của nguồn) mà vẫn chưa có số: giữ số ngày gần nhất; bot đọc được sau đó thì thay
+  await q(`delete from rate where market_id = 'do' and d = $1`, [dod]);
+  const late = zonedInstant(dod, '23:00', 'America/Santo_Domingo');
+  const wd = new Date(dod + 'T12:00:00Z').getUTCDay();
+  const workday = wd !== 0 && wd !== 6 && !(await q(`select 1 from holiday where (md = $1 or d = $2::date) and 'do' = any(markets)`, [dod.slice(5), dod])).length;
+  const rh = await runRates({ sourceIds: ['do'], force: true, read: badRead, now: late });
+  const heldRow = (await q(`select flag from rate where market_id = 'do' and kind = 'listed' and d = $1`, [dod]))[0];
+  if (workday) {
+    assert.equal(rh.held, 1);
+    assert.equal(heldRow.flag, 'held');
+    await runRates({ sourceIds: ['do'], force: true, read: okRead, now: late });
+    assert.equal((await q(`select flag from rate where market_id = 'do' and kind = 'listed' and d = $1`, [dod]))[0].flag, 'auto', 'bot đọc được thì thay số giữ');
+  } else assert.equal(heldRow, undefined, 'ngày nghỉ thì không giữ số');
 });
 
 test('bot tin tức lưu tin, trùng địa chỉ thì bỏ qua', async () => {
