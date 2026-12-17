@@ -137,7 +137,7 @@ function Frame({ collapsed, setCollapsed }: { collapsed: boolean; setCollapsed: 
               style={{ borderInlineEnd: 'none', background: isAdm ? '#1d1233' : undefined }} />
           </Layout.Sider>
           <Layout>
-            <Layout.Header style={{ background: token.colorBgContainer, padding: '0 20px', borderBottom: '1px solid ' + token.colorBorderSecondary, position: 'sticky', top: 0, zIndex: 10, height: 'auto', lineHeight: 'normal', paddingBlock: 10 }}>
+            <Layout.Header style={{ background: token.colorBgContainer, padding: '0 20px', borderBottom: '1px solid ' + token.colorBorderSecondary, position: 'sticky', top: 0, zIndex: 100, height: 'auto', lineHeight: 'normal', paddingBlock: 10 }}>
               <Flex justify="space-between" align="center" wrap gap={12}>
                 <Flex align="center" gap={12} wrap>
                   {role === 'admin' ? (
