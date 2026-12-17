@@ -24,7 +24,7 @@ export function BatchesTab({ imports, onFilter }: { imports: ImportRow[] | undef
     { title: 'Chế độ', dataIndex: 'mode', render: (v: ImportRow['mode']) => MODE[v] || v },
     { title: 'Dòng nạp được', key: 'n', align: 'right', render: (_, r) => `${fmt(r.ok)}/${fmt(r.rows)}` },
     { title: 'Còn trong dữ liệu', dataIndex: 'live', align: 'right', render: v => fmt(v) },
-    { title: 'Trạng thái', key: 's', render: (_, r) => (r.undone_at ? <Tag>Đã hoàn tác {vnTime(r.undone_at)}</Tag> : <Tag color="success">Đang dùng</Tag>) },
+    { title: 'Trạng thái', key: 's', render: (_, r) => (r.undone_at ? <Tag>Đã hoàn tác {vnTime(r.undone_at)}</Tag> : r.live ? <Tag color="success">Đang dùng</Tag> : <Tag>Không hoàn tác được</Tag>) },
     { title: '', key: 'a', width: 110, render: (_, r) => <Button size="small" onClick={() => setOpen(r.id)}>Chi tiết</Button> },
   ];
   return (
@@ -48,7 +48,7 @@ function BatchModal({ id, onClose, onFilter }: { id: number | null; onClose: () 
   return (
     <Modal open={id != null} width={760} title={`Lần nạp #${id ?? ''}`} onCancel={onClose} footer={<Flex gap={8} justify="end">
       <Button onClick={() => id && onFilter(id)}>Xem các dòng của lần nạp</Button>
-      <Button danger icon={<UndoOutlined />} disabled={!b || !!b.undone_at} onClick={() => setUndoing(true)}>Hoàn tác lần nạp</Button>
+      <Button danger icon={<UndoOutlined />} disabled={!b || !!b.undone_at || !b.live} onClick={() => setUndoing(true)}>Hoàn tác lần nạp</Button>
       <Button onClick={onClose}>Đóng</Button>
     </Flex>}>
       <ErrBox err={q.error ? q.error.message : null} />
@@ -58,6 +58,7 @@ function BatchModal({ id, onClose, onFilter }: { id: number | null; onClose: () 
           { label: 'File', children: b.file || '–' }, { label: 'Chế độ', children: MODE[b.mode] || b.mode },
           { label: 'Dòng nạp được', children: `${fmt(b.ok)}/${fmt(b.rows)}` }, { label: 'Ghi đè số cũ', children: fmt(b.overwrote) },
           { label: 'Còn trong dữ liệu', children: fmt(b.live) }, { label: 'Đã sửa sau khi nạp', children: fmt(b.edited) },
+          ...(!b.undone_at && !b.live ? [{ label: 'Hoàn tác', span: 2, children: 'Không hoàn tác được: không còn dòng nào mang mã lần nạp này (nạp trước khi có tính năng hoàn tác, hoặc đã xoá hết). Gỡ số bằng Xoá theo khoảng ở tab Dữ liệu.' }] : []),
           ...(b.undone_at ? [{ label: 'Hoàn tác', span: 2, children: `${vnTime(b.undone_at)} · ${b.undone_by} · ${b.undo_note || ''}` }] : []),
         ]} />
         <RTable size="small" rowKey={r => r.market_id + r.kind} pagination={false} dataSource={b.markets} columns={[

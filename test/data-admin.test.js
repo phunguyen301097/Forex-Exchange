@@ -73,6 +73,13 @@ test('lần nạp: ghi đè rồi hoàn tác trả lại đúng số cũ; dòng 
   assert.ok(list.body.imports.find(x => x.id === B).undone_at);
 });
 
+test('lần nạp cũ (dòng không mang mã lần nạp) không hoàn tác được', async () => {
+  const [{ id }] = await q(`insert into import_batch(user_name, file, rows, ok) values ('Cũ', 'cu.xlsx', 10, 10) returning id`);
+  const r = await call('POST', `admin/data/batches/${id}/undo`, { cookie: admin, body: { reason: 'thử lần nạp cũ' } });
+  assert.equal(r.status, 409);
+  assert.equal((await q(`select undone_at from import_batch where id = $1`, [id]))[0].undone_at, null, 'không ghi nhận là đã hoàn tác');
+});
+
 test('chế độ chỉ điền ngày còn trống: không đụng số lịch sử đang có', async () => {
   const c = await imp([r3('2020-01-06', 500), r3('2020-01-10', 104)], { mode: 'fill' });
   assert.equal(c.status, 200);

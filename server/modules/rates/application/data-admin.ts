@@ -143,6 +143,8 @@ export class DataAdmin {
     const b = await this.repo.batch(id);
     if (!b) throw new HttpError(404, 'Không có lần nạp này');
     if (b.undone_at) throw new HttpError(409, `Lần nạp #${id} đã hoàn tác lúc trước`);
+    // Lần nạp trước khi có mã lần nạp trên từng dòng (trước migration 008), hoặc mọi dòng đã bị xoá: không còn gì để hoàn tác
+    if (!b.live) throw new HttpError(409, `Lần nạp #${id} không còn dòng nào mang mã lần nạp (lần nạp trước khi có tính năng hoàn tác, hoặc các dòng đã bị xoá). Muốn gỡ số của lần này, dùng Xoá theo khoảng ở tab Dữ liệu.`);
     return this.db.tx(async t => {
       const kept = await this.repo.keptAfterEdit(t, id);
       const restored = await this.repo.restoreOverwritten(t, id);
