@@ -6,7 +6,7 @@ import { M, L, D, fmt, pct, S, isWk } from '../../core/store/data.ts';
 import type { MarketView } from '../../core/store/data.ts';
 import { useStore, useSer, EditBtn, logExport, useAction, go, RTable, useChartH, useMobile, Chg } from '../../core/ui/kit.tsx';
 import { post } from '../../core/api/client.ts';
-import { useForecast } from './fc-store.ts';
+import { useForecast, inputFor } from './fc-store.ts';
 import { MODELS } from '../../../shared/forecast/index.ts';
 import type { ForecastResult, ModelKey, ModelStat } from '../../../shared/forecast/index.ts';
 import { ExportMenu } from '../../core/ui/export-menu.tsx';
@@ -31,6 +31,10 @@ export function ForecastTab({ m }: { m: MarketView }) {
   const [show, setShow] = useState<string[]>(['rw', 'ppp']);
   const { fc, busy, run } = useForecast();
   const mid = m.id, f = fc[mid], ff = m.fr ? fc[mid + ':fr'] : null;
+  // Thiếu số liệu thì mô hình không chạy cho thị trường này: báo rõ thay vì để "đang chạy" mãi
+  const need = CFG.forecast.minPoints || 60, have = useMemo(() => inputFor(m).vals.length, [m, fc]);
+  const short = !busy && !f && have < need;
+  const waitMsg = short ? `Chưa đủ số liệu để dự báo ${m.name}` : busy ? 'Đang chạy mô hình…' : 'Chưa có kết quả dự báo';
   const hz = f ? f.hz : [], years = hz.filter(z => z.kinds.includes('year')), picks = hz.filter(z => z.pick);
   const hk = hkSel && hz.some(z => z.k === hkSel) ? hkSel : (picks[0] || hz[0])?.k;
   const to = toSel && years.some(z => z.k === toSel) ? toSel : years[Math.min(CFG.forecast.chartYearsDefault, years.length - 1)]?.k;
@@ -72,12 +76,15 @@ export function ForecastTab({ m }: { m: MarketView }) {
       <Alert type="info" showIcon style={{ marginBottom: 16 }}
         title="Dự báo chỉ để tham khảo. Giá trị chính nằm ở dải tin cậy, nhất là các mốc xa."
         description={<span>{ASSUME_BS}{m.fr ? ' ' + ASSUME_FREE() : ''}</span>} />
+      {short && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={`Chưa đủ số liệu để dự báo ${m.name}`}
+        description={<span>Cần ít nhất {fmt(need)} phiên có số, hiện có {fmt(have)} phiên. Dự báo tự chạy khi đủ số liệu.
+          {role === 'admin' && <> Quản trị có thể nạp lịch sử ở <a onClick={() => go('qt-du-lieu')}>Dữ liệu lịch sử</a> hoặc đổi số phiên tối thiểu ở <a onClick={() => go('qt-tham-so')}>Tham số hệ thống</a>.</>}</span>} />}
       <Card style={{ marginBottom: 16 }}>
         <Flex gap={12} wrap align="center">
-          <Flex vertical={mobile} align={mobile ? 'stretch' : 'center'} gap={6}><Typography.Text type="secondary">Mốc</Typography.Text>
-            <Segmented<string> value={(picks.some(z => z.k === hk) ? hk : null) as string} onChange={setHk} options={picks.map(z => ({ value: z.k, label: <Tooltip title={z.label}><div style={{ lineHeight: 1.25, padding: '3px 0' }}>{z.short}<div style={{ fontSize: 11, opacity: .6 }}>{z.date}</div></div></Tooltip> }))} /></Flex>
-          <Flex vertical={mobile} align={mobile ? 'stretch' : 'center'} gap={6}><Typography.Text type="secondary">Biểu đồ đến</Typography.Text>
-            <Segmented<string> value={to as string} onChange={setTo} options={years.map(z => ({ value: z.k, label: <Tooltip title={z.date}><div style={{ lineHeight: 1.25, padding: '3px 0' }}>{z.short.replace('Cuối ', '').replace(/^./, ch => ch.toUpperCase())}<div style={{ fontSize: 11, opacity: .6 }}>{new Date(z.t).getFullYear()}</div></div></Tooltip> }))} /></Flex>
+          {picks.length > 0 && <Flex vertical={mobile} align={mobile ? 'stretch' : 'center'} gap={6}><Typography.Text type="secondary">Mốc</Typography.Text>
+            <Segmented<string> value={(picks.some(z => z.k === hk) ? hk : null) as string} onChange={setHk} options={picks.map(z => ({ value: z.k, label: <Tooltip title={z.label}><div style={{ lineHeight: 1.25, padding: '3px 0' }}>{z.short}<div style={{ fontSize: 11, opacity: .6 }}>{z.date}</div></div></Tooltip> }))} /></Flex>}
+          {years.length > 0 && <Flex vertical={mobile} align={mobile ? 'stretch' : 'center'} gap={6}><Typography.Text type="secondary">Biểu đồ đến</Typography.Text>
+            <Segmented<string> value={to as string} onChange={setTo} options={years.map(z => ({ value: z.k, label: <Tooltip title={z.date}><div style={{ lineHeight: 1.25, padding: '3px 0' }}>{z.short.replace('Cuối ', '').replace(/^./, ch => ch.toUpperCase())}<div style={{ fontSize: 11, opacity: .6 }}>{new Date(z.t).getFullYear()}</div></div></Tooltip> }))} /></Flex>}
           <Flex align="center" gap={6}><Switch checked={detail} onChange={setDetail} aria-label="Chi tiết mô hình" /><Typography.Text>Chi tiết mô hình</Typography.Text></Flex>
           {!mobile && <div style={{ flex: 1 }} />}
           <Tooltip title={`Mỗi thị trường một sheet: từng ngày còn lại trong tháng, cuối các tháng, cuối các quý, cuối năm nay và ${CFG.forecast.yearsAhead} năm tiếp theo; đủ giá mua, bán, trung bình, tự do`}>
@@ -114,7 +121,7 @@ export function ForecastTab({ m }: { m: MarketView }) {
                   <ReferenceLine x={lab(f.lastT)} stroke={c.axis} strokeDasharray="2 4" label={{ value: 'Hôm nay', fill: c.axis, fontSize: 11, position: 'insideTopLeft' }} />
                 </ComposedChart>
               </ResponsiveContainer>
-            ) : <Typography.Text type="secondary">Đang chạy mô hình…</Typography.Text>}
+            ) : <Typography.Text type="secondary">{waitMsg}</Typography.Text>}
           </Card>
         </Col>
         <Col xs={24} xl={8}>
