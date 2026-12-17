@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Card, Table, Flex, Tag, Button, Input, Select, DatePicker, Typography } from 'antd';
+import { Card, Flex, Tag, Button, Input, Select, DatePicker, Typography } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { ymd, vnTime } from '../../../core/config.ts';
-import { PageHead, useAction } from '../../../core/ui/kit.tsx';
+import { PageHead, useAction, RTable } from '../../../core/ui/kit.tsx';
 import { get } from '../../../core/api/client.ts';
 import { makeXlsx, download } from '../../../core/lib/xlsx.ts';
 
@@ -36,7 +36,7 @@ export function Audit() {
           <DatePicker.RangePicker format="DD/MM/YYYY" onChange={v => set({ from: v?.[0]?.format('YYYY-MM-DD'), to: v?.[1]?.format('YYYY-MM-DD') })} />
           <Input.Search allowClear placeholder="Tìm trong nội dung" onSearch={v => set({ q: v })} style={{ width: 260 }} />
         </Flex>
-        <Table size="middle" rowKey="id" loading={!d} dataSource={d?.rows || []}
+        <RTable size="middle" rowKey="id" loading={!d} dataSource={d?.rows || []}
           pagination={{ current: f.page, pageSize: f.size, total: d?.total || 0, showSizeChanger: true, onChange: (page, size) => setF(x => ({ ...x, page, size })) }}
           expandable={{ rowExpandable: r => !!r.detail && Object.keys(r.detail).length > 0, expandedRowRender: r => <pre style={{ margin: 0, fontSize: 12, whiteSpace: 'pre-wrap' }}>{JSON.stringify(r.detail, null, 2)}</pre> }}
           columns={[

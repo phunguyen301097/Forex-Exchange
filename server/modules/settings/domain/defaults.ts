@@ -12,8 +12,10 @@ export const DEFAULT_PARAMS: SystemParams = {
   news: { lookbackHours: 72, refreshMinutes: 30, overviewItems: 5, botMinutes: 30, keepDays: 90 },
   bot: { tickMinutes: 10, lastSessionGraceMinutes: 60, keepResultDays: 60 },
   auth: { sessionHours: 10, maxFailed: 5, lockMinutes: 15, minPasswordLength: 10 },
+  // xem không cần đăng nhập: mặc định tắt; giá tự do mặc định ẩn; perMinute: số lần gọi tối đa mỗi phút của một khách
+  publicView: { enabled: false, perMinute: 60, keepDays: 90 },
 };
-export const DEFAULT_THR: Thresholds = { planWarn: 2, planBad: 5, day: 2, mape: 5, match: 0.01, remind: '16:00', ch: ['app'], to: [] };
+export const DEFAULT_THR: Thresholds = { planWarn: 2, planBad: 5, day: 2, long: 5, mape: 5, match: 0.01, remind: '16:00', ch: ['app'], to: [] };
 
 type Obj = Record<string, any>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);

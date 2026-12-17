@@ -23,8 +23,18 @@ export interface RateManuallyEdited {
   userId: number;
   audit: AuditEntry;
 }
+/** Ngày thiếu số được giữ số ngày gần nhất (đóng cảnh báo hoặc quá hạn nhập bù). Nghe: cảnh báo (đóng cảnh báo thiếu số), nhật ký. */
+export interface RateHeld {
+  type: 'RateHeld';
+  key: RateKey;
+  quote: Quote;
+  fromD: string;
+  /** Lý do để ghi vào cảnh báo: đóng cảnh báo hay quá hạn nhập bù. */
+  reason: string;
+  audit: AuditEntry;
+}
 /** Nạp dữ liệu lịch sử từ file. */
 export interface HistoryImported { type: 'HistoryImported'; rows: number; ok: number; audit: AuditEntry }
 /** Nạp dữ liệu mẫu cho môi trường thử. */
 export interface SampleLoaded { type: 'SampleLoaded'; rates: number; plans: number; audit: AuditEntry }
-export type RateEvent = RateRecorded | RateManuallyEdited | HistoryImported | SampleLoaded;
+export type RateEvent = RateRecorded | RateManuallyEdited | RateHeld | HistoryImported | SampleLoaded;

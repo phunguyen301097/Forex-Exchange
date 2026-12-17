@@ -1,15 +1,20 @@
 import React, { useRef, useState } from 'react';
-import { Card, Table, Statistic, Row, Col, Tag, Button, Timeline, Empty, App as AntApp } from 'antd';
+import { Card, Statistic, Row, Col, Tag, Button, Timeline, Empty, Modal, Select, DatePicker, Typography, Alert, App as AntApp } from 'antd';
+import type { Dayjs } from 'dayjs';
 import { DownloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { TODAY, ymd, vnTime } from '../../../core/config.ts';
 import { M, MP, fmt } from '../../../core/store/data.ts';
-import { PageHead, go, useAction } from '../../../core/ui/kit.tsx';
+import { PageHead, go, useAction, RTable } from '../../../core/ui/kit.tsx';
 import { post, ApiError } from '../../../core/api/client.ts';
 import { makeXlsx, download } from '../../../core/lib/xlsx.ts';
-import { readSheet, toYmd } from '../../../core/lib/xlsx-read.ts';
+import { readCsv, readXlsxAll, toYmd, type SheetValue } from '../../../core/lib/xlsx-read.ts';
+import { isLongTemplate, matchMarket, sheetRows, type InputMarket, type SheetPlan } from './input-file.ts';
 
 import { ErrBox, KIND, dmyS, useGet } from '../shared.tsx';
 import type { HistoryOverview } from '../../../../shared/contracts/admin.ts';
+import type { Market } from '../../../../shared/contracts/catalog.ts';
+
+const CHUNK = 15000;
 
 /* ---------------- Dữ liệu lịch sử (TN04) ---------------- */
 const TPL_HEAD = ['Mã thị trường', 'Loại (niêm yết / tự do)', 'Ngày (YYYY-MM-DD)', 'Mua', 'Bán', 'Trung bình (nếu không có mua, bán)'];
@@ -18,6 +23,28 @@ export function History() {
   const { modal, message } = AntApp.useApp();
   const [d, reload, err] = useGet<HistoryOverview>('admin/history');
   const [busy, setBusy] = useState(false);
+  const [mkList] = useGet<(Market & { active?: boolean })[]>('admin/markets');
+  const mks: InputMarket[] = (mkList || []).filter(m => m.active !== false);
+  // File Input nhiều sheet: xem trước, chọn thị trường cho sheet chưa khớp, chọn mốc ngày rồi mới nạp
+  const [pv, setPv] = useState<{ file: File; sheets: { name: string; rows: SheetValue[][] }[]; map: Record<string, string | null>; from: string | null } | null>(null);
+  const plans: SheetPlan[] = pv ? pv.sheets.map(sh => sheetRows(sh.name, sh.rows, pv.map[sh.name] ?? null, !!mks.find(m => m.id === pv.map[sh.name])?.has_free, { from: pv.from, today: ymd(TODAY) })) : [];
+  const total = plans.reduce((a, p) => a + p.rows.length, 0);
+  const sendInput = async () => {
+    if (!pv) return;
+    const rows = plans.flatMap(p => p.rows);
+    let ok = 0, bad = 0;
+    setBusy(true);
+    try {
+      for (let i = 0; i < rows.length; i += CHUNK) {
+        const part = rows.slice(i, i + CHUNK);
+        const r = await post<{ ok: number; total: number; errors?: unknown[] }>('admin/history/import', { file: pv.file.name + (rows.length > CHUNK ? ` (phần ${i / CHUNK + 1})` : ''), rows: part, skipErrors: true });
+        ok += r.ok; bad += r.errors?.length || 0;
+      }
+      message.success(`Đã nạp ${fmt(ok)}/${fmt(rows.length)} dòng${bad ? `, bỏ qua ${bad} dòng lỗi` : ''}`);
+      setPv(null); reload();
+    } catch (x) { message.error((x as Error).message); }
+    finally { setBusy(false); }
+  };
   const fileRef = useRef<HTMLInputElement>(null);
   const tpl = () => download(makeXlsx([
     { name: 'Dữ liệu', rows: [TPL_HEAD.map(v => ({ v, s: 'b' as const })), ['vn', 'niêm yết', ymd(TODAY), 25000, 25300, ''], ['la', 'tự do', ymd(TODAY), '', '', 22000]], widths: [14, 22, 18, 12, 12, 30] },
@@ -30,7 +57,7 @@ export function History() {
     if (r.invalid) {
       const b = r.invalid;
       modal.confirm({ width: 620, title: b.error, okText: b.okRows ? `Bỏ qua dòng lỗi, nạp ${b.okRows} dòng` : 'Đóng', cancelText: 'Huỷ', okButtonProps: { disabled: !b.okRows },
-        content: <Table size="small" rowKey="line" pagination={{ pageSize: 8 }} dataSource={b.errors} columns={[{ title: 'Dòng', dataIndex: 'line', width: 70 }, { title: 'Lỗi', dataIndex: 'error' }]} />,
+        content: <RTable size="small" rowKey="line" pagination={{ pageSize: 8 }} dataSource={b.errors} columns={[{ title: 'Dòng', dataIndex: 'line', width: 70 }, { title: 'Lỗi', dataIndex: 'error' }]} />,
         onOk: () => b.okRows && act(() => send(file, rows, true), null) });
       return null;
     }
@@ -42,7 +69,16 @@ export function History() {
     if (!file) return;
     setBusy(true);
     try {
-      const all = await readSheet(file);
+      let all: SheetValue[][];
+      if (/\.csv$/i.test(file.name)) all = await readCsv(file);
+      else {
+        const book = await readXlsxAll(file);
+        if (!isLongTemplate(book)) {
+          setPv({ file, sheets: book, from: null, map: Object.fromEntries(book.map(sh => [sh.name, matchMarket(sh.name, mks)])) });
+          return;
+        }
+        all = book[0].rows;
+      }
       const body = all.slice(1).map(r => [String(r[0] ?? '').trim().toLowerCase(), /t[ựu]\s*do|free/i.test(String(r[1] ?? '')) ? 'free' : 'listed', toYmd(r[2]), r[3] === '' ? null : Number(r[3]), r[4] === '' ? null : Number(r[4]), r[5] === '' || r[5] == null ? null : Number(r[5])]);
       await act(() => send(file, body, false), null);
     } catch (x) { if (!(x as ApiError).status) message.error('Không đọc được file: ' + (x as Error).message); }
@@ -55,13 +91,27 @@ export function History() {
   const d0 = cov.map(r => r.d0).filter(Boolean).sort()[0], d1 = cov.map(r => r.d1).filter(Boolean).sort().pop();
   return (
     <>
-      <PageHead title="Dữ liệu lịch sử" tn="TN04" desc="Nạp dữ liệu lịch sử từ file Excel hoặc CSV một lần trước go-live; sau đó bot bổ sung hằng ngày. Hệ thống kiểm tra từng dòng, báo dòng lỗi rồi mới nạp."
+      <PageHead title="Dữ liệu lịch sử" tn="TN04" desc="Nạp file Input tỷ giá của P.ĐTTC (mỗi sheet một thị trường) hoặc file mẫu của hệ thống; sau đó bot bổ sung hằng ngày. Hệ thống cho xem trước từng sheet, kiểm tra từng dòng rồi mới nạp."
         extra={[
           d?.sampleAllowed && <Button key="s" onClick={sample}>Nạp dữ liệu mẫu</Button>,
           <Button key="t" icon={<DownloadOutlined />} onClick={tpl}>Tải file mẫu</Button>,
           <Button key="u" type="primary" icon={<UploadOutlined />} loading={busy} onClick={() => fileRef.current?.click()}>Nạp file Excel/CSV</Button>,
         ].filter(Boolean)} />
       <input ref={fileRef} type="file" accept=".xlsx,.csv" style={{ display: 'none' }} onChange={onFile} />
+      <Modal open={!!pv} width={860} title={`Nạp file ${pv?.file.name || ''}`} onCancel={() => setPv(null)} cancelText="Huỷ"
+        okText={`Nạp ${fmt(total)} dòng`} okButtonProps={{ disabled: !total, loading: busy }} onOk={sendInput}>
+        <Typography.Paragraph type="secondary">Mỗi sheet là một thị trường. Hệ thống lưu theo thị trường và ngày, nên thứ tự dòng không quan trọng; nạp lại file đã bổ sung thì chỉ cập nhật ngày có trong file. Số bot hoặc chuyên viên đã nhập không bị ghi đè. Thứ Bảy, Chủ nhật chỉ lưu khi số khác ngày liền trước.</Typography.Paragraph>
+        <div style={{ marginBottom: 12 }}>Chỉ nạp từ ngày <DatePicker format="DD/MM/YYYY" allowClear placeholder="Toàn bộ" onChange={(v: Dayjs | null) => pv && setPv({ ...pv, from: v ? v.format('YYYY-MM-DD') : null })} /></div>
+        {plans.some(p => !p.market) && <Alert type="warning" showIcon style={{ marginBottom: 12 }} title="Có sheet chưa khớp thị trường. Chọn thị trường cho sheet đó, hoặc thêm thị trường mới ở Quản trị › Thị trường rồi nạp lại." />}
+        <RTable size="small" rowKey="sheet" pagination={false} dataSource={plans} columns={[
+          { title: 'Sheet', dataIndex: 'sheet', render: v => <b>{v}</b> },
+          { title: 'Thị trường', key: 'm', width: 200, render: (_, p) => <Select size="small" style={{ width: 180 }} value={p.market ?? ''} onChange={v => pv && setPv({ ...pv, map: { ...pv.map, [p.sheet]: v || null } })}
+              options={[{ value: '', label: 'Bỏ qua sheet này' }, ...mks.map(m => ({ value: m.id, label: m.name }))]} /> },
+          { title: 'Số dòng', key: 'n', align: 'right' as const, render: (_, p) => (p.market ? fmt(p.rows.length) : '–') },
+          { title: 'Từ ngày đến ngày', key: 'r', render: (_, p) => (p.from ? `${dmyS(p.from)} đến ${dmyS(p.to)}` : '–') },
+          { title: 'Ghi chú', key: 'x', render: (_, p) => [p.note, p.free ? `${fmt(p.free)} ngày giá tự do` : '', p.weekendSkipped ? `bỏ ${fmt(p.weekendSkipped)} ngày cuối tuần trùng số` : '', p.bad ? `${p.bad} dòng thiếu số` : ''].filter(Boolean).join('; ') },
+        ]} />
+      </Modal>
       <ErrBox err={err} />
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={12} lg={6}><Card><Statistic title="Số bản ghi" value={d ? fmt(tot) : '–'} /></Card></Col>
@@ -70,7 +120,7 @@ export function History() {
         <Col xs={12} lg={6}><Card><Statistic title="Ngày làm việc còn thiếu (365 ngày)" value={d ? miss : '–'} styles={{ content: { color: miss ? '#cf1322' : undefined } }} /></Card></Col>
       </Row>
       <Card title="Độ phủ theo thị trường" style={{ marginBottom: 16 }}>
-        <Table size="small" pagination={false} loading={!d} rowKey={r => r.market_id + r.kind} dataSource={cov} scroll={{ x: 760 }} columns={[
+        <RTable size="small" pagination={false} loading={!d} rowKey={r => r.market_id + r.kind} dataSource={cov} scroll={{ x: 760 }} columns={[
           { title: 'Thị trường', dataIndex: 'market_id', render: (v, r) => <span><b>{MP[v]?.name || v}</b> · {KIND[r.kind].toLowerCase()}</span> },
           { title: 'Từ ngày', dataIndex: 'd0', render: dmyS }, { title: 'Đến ngày', dataIndex: 'd1', render: dmyS },
           { title: 'Số ngày', dataIndex: 'n', align: 'right' as const, render: v => fmt(v) },

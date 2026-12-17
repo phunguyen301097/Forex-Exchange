@@ -4,7 +4,7 @@
 // Câu báo lỗi giữ nguyên văn như bản trước.
 import { z } from 'zod';
 import { isRole, type Role } from './auth.js';
-import { body, str, optStr, flag, optFlag, required, match, optMatch, optInt, posNum, intOr, optIntQuery, fail, idParam, YMD, HM, EMAIL } from './schema-kit.js';
+import { body, str, optStr, flag, optFlag, required, match, optMatch, optInt, optNum, posNum, intOr, optIntQuery, fail, idParam, YMD, HM, EMAIL } from './schema-kit.js';
 
 export { idParam };
 export type Input<S extends z.ZodType> = z.output<S>;
@@ -53,24 +53,73 @@ export const AddHolidayInput = body({
   return { markets: v.markets, note, md: null, d: String(v.d) };
 });
 
-/* ---------- Kế hoạch ---------- */
-const PlanVals = z.unknown().transform((v, ctx) => {
-  if (!Array.isArray(v) || v.length !== 12) return fail(ctx, 'Cần đủ 12 tháng');
-  const out: number[] = [];
-  for (const [k, x] of v.entries()) { const n = Number(x); if (!Number.isFinite(n) || n <= 0) return fail(ctx, `Tháng ${k + 1} phải là số dương`); out.push(n); }
-  return out;
+/* ---------- Danh mục: thị trường ---------- */
+const MARKET_ID = /^[a-z][a-z0-9]{1,5}$/;
+const tzField = z.unknown().transform((v, ctx) => {
+  if (v === undefined) return undefined;
+  try { new Intl.DateTimeFormat('en', { timeZone: String(v) }); return String(v); } catch { return fail(ctx, 'Múi giờ không hợp lệ'); }
 });
-export const CreatePlanInput = body({ market: z.unknown(), year: z.unknown(), eff: z.unknown(), vals: z.unknown(), note: z.unknown(), draft: flag })
+const marketFields = {
+  name: optStr({ trim: true, max: 60 }),
+  cur: optMatch(/^[A-Z]{3}$/, 'Mã tiền 3 chữ in hoa, ví dụ XAF'),
+  dec: optInt(0, 4, 'Số chữ số thập phân'),
+  tz: tzField,
+  i: optNum(-0.5, 5, 'Lãi suất'),
+  pi: optNum(-0.5, 50, 'Lạm phát'),
+  intra: optFlag,
+  intra_note: optStr({ trim: true, max: 200 }),
+  has_free: optFlag,
+  rule: optStr({ max: 500 }),
+  aliases: optStr({ trim: true, max: 300 }),
+  ord: optInt(1, 999, 'Thứ tự'),
+};
+/** Thêm thị trường: mã 2 đến 6 ký tự chữ thường (dùng trong địa chỉ trang), tên, mã tiền, múi giờ là bắt buộc. */
+export const CreateMarketInput = body({ id: z.unknown(), ...marketFields }).transform((v, ctx) => {
+  const id = String(v.id || '').trim().toLowerCase();
+  if (!MARKET_ID.test(id)) return fail(ctx, 'Mã thị trường 2 đến 6 ký tự, chữ thường không dấu, ví dụ cm');
+  if (!v.name) return fail(ctx, 'Cần tên thị trường');
+  if (!v.cur) return fail(ctx, 'Cần mã tiền');
+  if (!v.tz) return fail(ctx, 'Cần múi giờ');
+  return { ...v, id, name: v.name, cur: v.cur, tz: v.tz };
+});
+/** Sửa thị trường: khoá không gửi thì giữ nguyên; active true là khôi phục thị trường đã xoá. */
+export const UpdateMarketInput = body({ ...marketFields, active: optFlag });
+
+/* ---------- Kế hoạch ---------- */
+const twelve = (v: unknown): string | number[] => {
+  if (!Array.isArray(v) || v.length !== 12) return 'Cần đủ 12 tháng';
+  const out: number[] = [];
+  for (const [k, x] of v.entries()) { const n = Number(x); if (!Number.isFinite(n) || n <= 0) return `Tháng ${k + 1} phải là số dương`; out.push(n); }
+  return out;
+};
+/** Một phiên bản kế hoạch: vals là tỷ giá trung bình 12 tháng; tên, tỷ giá tháng 12 năm trước, giá mua, bán có thể bỏ trống. */
+const planItem = (v: Record<string, unknown>, ctx: z.RefinementCtx, needNote: boolean) => {
+  const year = Number(v.year);
+  if (!Number.isInteger(year)) return fail(ctx, 'Năm không hợp lệ');
+  const eff = String(v.eff || '');
+  if (!YMD.test(eff) || Number(eff.slice(0, 4)) > year + 1) return fail(ctx, 'Ngày hiệu lực không hợp lệ');
+  const vals = twelve(v.vals);
+  if (typeof vals === 'string') return fail(ctx, vals);
+  const opt12 = (x: unknown, what: string) => { if (x == null) return null; const r = twelve(x); return typeof r === 'string' ? fail(ctx, `${what}: ${r.toLowerCase()}`) : r; };
+  const buy = opt12(v.buy, 'Tỷ giá mua'), sell = opt12(v.sell, 'Tỷ giá bán');
+  const base = v.base == null || v.base === '' ? null : Number(v.base);
+  if (base != null && (!Number.isFinite(base) || base <= 0)) return fail(ctx, 'Tỷ giá tháng 12 năm trước phải là số dương');
+  const name = v.name == null ? null : String(v.name).trim().slice(0, 120) || null;
+  const note = String(v.note || '').trim();
+  if (needNote && note.length < 3) return fail(ctx, 'Cần ghi lý do để lưu vết');
+  return { market: v.market, year, eff, vals, buy, sell, base, name, note };
+};
+export const CreatePlanInput = body({ market: z.unknown(), year: z.unknown(), eff: z.unknown(), vals: z.unknown(), buy: z.unknown(), sell: z.unknown(), base: z.unknown(), name: z.unknown(), note: z.unknown(), draft: flag })
+  .transform((v, ctx) => ({ ...planItem(v, ctx, true), draft: v.draft }));
+/** Tải file kế hoạch theo mẫu: nhiều phiên bản một lần, cùng một lý do, lưu nháp hoặc ban hành. */
+export const ImportPlanInput = body({ items: z.unknown(), note: z.unknown(), draft: flag })
   .transform((v, ctx) => {
-    const year = Number(v.year);
-    if (!Number.isInteger(year)) return fail(ctx, 'Năm không hợp lệ');
-    const eff = String(v.eff || '');
-    if (!YMD.test(eff) || Number(eff.slice(0, 4)) > year + 1) return fail(ctx, 'Ngày hiệu lực không hợp lệ');
-    const vals = PlanVals.safeParse(v.vals);
-    if (!vals.success) return fail(ctx, vals.error.issues[0].message);
     const note = String(v.note || '').trim();
     if (note.length < 3) return fail(ctx, 'Cần ghi lý do để lưu vết');
-    return { market: v.market, year, eff, vals: vals.data, note, draft: v.draft };
+    if (!Array.isArray(v.items) || !v.items.length) return fail(ctx, 'File không có phiên bản kế hoạch nào có số');
+    if (v.items.length > 500) return fail(ctx, 'Tối đa 500 phiên bản mỗi lần tải');
+    const items = v.items.map(x => planItem({ ...(x as Record<string, unknown>), note }, ctx, false));
+    return { items, note, draft: v.draft };
   });
 
 /* ---------- Dự báo ---------- */
@@ -134,11 +183,19 @@ export const UpdateSourceInput = body({
   gap: optInt(1, 120, 'Khoảng cách thử lại'),
   fallback: optStr({ max: 100 }),
   enabled: optFlag,
+  /** Hạn nhập bù (giờ sở tại): quá giờ này ngày làm việc chưa có số thì giữ số ngày trước. */
+  deadline: optMatch(HM, 'Hạn nhập bù dạng HH:MM'),
+  /** Đổi bộ đọc của nguồn (mã trong GET admin/readers); manual là nhập tay. */
+  reader: optStr({ trim: true, max: 40 }),
+  /** Tham số riêng của bộ đọc (xem shared/contracts/readers.ts); server lọc theo bộ đọc của nguồn. */
+  opts: z.unknown().transform(v => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : undefined)),
 });
 export const RunBotInput = body({
   kind: z.unknown().transform(v => (v === 'news' ? 'news' as const : 'rates' as const)),
   sourceId: z.unknown().transform(v => (v ? String(v) : null)),
 });
+/** GET admin/public-view/stats: số ngày gần nhất (mặc định 7). */
+export const PublicViewStatsQuery = body({ days: intOr(7, 1, 90) });
 export const BotResultsQuery = body({ days: intOr(2, 1, 30), source: z.unknown().transform(v => (v ? String(v) : null)) });
 
 /* ---------- Tin tức ---------- */

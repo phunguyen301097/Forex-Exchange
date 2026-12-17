@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Card, Table, Statistic, Flex, Tag, Button, Typography } from 'antd';
+import { Card, Statistic, Flex, Tag, Button, Typography } from 'antd';
 import { PlayCircleOutlined, ReloadOutlined, LinkOutlined } from '@ant-design/icons';
 import { vnTime } from '../../../core/config.ts';
 import { MP } from '../../../core/store/data.ts';
-import { useAction } from '../../../core/ui/kit.tsx';
+import { useAction, RTable } from '../../../core/ui/kit.tsx';
 import { post } from '../../../core/api/client.ts';
 
 import { BST, ErrBox, useGet } from '../shared.tsx';
@@ -28,7 +28,7 @@ export function NewsBot() {
         <Card size="small" style={{ minWidth: 200 }}><Statistic title="Tin mới nhất lấy lúc" value={d?.lastItemAt ? vnTime(d.lastItemAt) : '–'} /></Card>
       </Flex>
       <Card size="small" title="Kết quả từng nguồn tin">
-        <Table size="small" loading={!d} dataSource={rows} pagination={false} scroll={{ x: 800 }} columns={[
+        <RTable size="small" loading={!d} dataSource={rows} pagination={false} scroll={{ x: 800 }} columns={[
           { title: 'Nguồn', dataIndex: 'name', render: (v, r) => <>{r.m && MP[r.m] && <Tag color="blue">{MP[r.m].name}</Tag>}{v}</> },
           { title: 'Trạng thái', key: 's', width: 150, render: (_, r) => (r.last ? <Tag color={BST[r.last.status]?.[0]}>{BST[r.last.status]?.[1] || r.last.status}</Tag> : <Tag>Chưa chạy</Tag>) },
           { title: 'Lần đọc', key: 'at', width: 140, render: (_, r) => (r.last ? vnTime(r.last.at) : '–') },

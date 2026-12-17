@@ -5,5 +5,12 @@ import { WorkspaceQueries, type WorkspaceDeps } from './application/queries.js';
 import { workspaceRoutes } from './http/routes.js';
 
 export function createWorkspaceModule(deps: WorkspaceDeps & { db: Executor }) {
-  return { routes: workspaceRoutes(new WorkspaceQueries(new BootstrapReadModel(deps.db), deps)) };
+  const rm = new BootstrapReadModel(deps.db);
+  const q = new WorkspaceQueries(rm, deps);
+  return {
+    routes: workspaceRoutes(q),
+    /** Cổng cho chế độ xem công khai: nến trong ngày và ngày sớm nhất có số. */
+    dayCandles: (from: string) => q.candles(from),
+    firstRate: () => rm.firstRate(),
+  };
 }

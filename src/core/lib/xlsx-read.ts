@@ -1,4 +1,4 @@
-// Đọc sheet đầu tiên của file .xlsx ngay trong trình duyệt (giải nén bằng DecompressionStream), hoặc file CSV.
+// Đọc file .xlsx (một hoặc mọi sheet) ngay trong trình duyệt (giải nén bằng DecompressionStream), hoặc file CSV.
 // Trả về mảng dòng, mỗi dòng là mảng giá trị ô (chuỗi hoặc số).
 
 export type SheetValue = string | number | null;
@@ -36,25 +36,41 @@ async function unzip(ab: ArrayBuffer) {
 
 const colIdx = (ref: string) => { let n = 0; for (const ch of ref.replace(/\d+/g, '')) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
 
-export async function readXlsx(file: File): Promise<SheetValue[][]> {
+async function openBook(file: File) {
   const get = await unzip(await file.arrayBuffer());
   const xml = (s: string | null) => new DOMParser().parseFromString(s || '', 'application/xml');
   const ssx = await get('xl/sharedStrings.xml');
   const shared = ssx ? [...xml(ssx).getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
   const wb = xml(await get('xl/workbook.xml'));
   const rels = xml(await get('xl/_rels/workbook.xml.rels'));
-  const rid = wb.getElementsByTagName('sheet')[0]?.getAttribute('r:id');
-  const target = [...rels.getElementsByTagName('Relationship')].find(r => r.getAttribute('Id') === rid)?.getAttribute('Target') || 'worksheets/sheet1.xml';
-  const sheet = xml(await get('xl/' + target.replace(/^\/?xl\//, '').replace(/^\//, '')));
-  return [...sheet.getElementsByTagName('row')].map(r => {
-    const out: (SheetValue | undefined)[] = [];
-    for (const c of r.getElementsByTagName('c')) {
-      const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0]?.textContent;
-      const val: SheetValue | undefined = t === 's' ? shared[Number(v)] : t === 'inlineStr' ? [...c.getElementsByTagName('t')].map(x => x.textContent).join('') : t === 'str' || t === 'b' ? v : v == null ? '' : Number(v);
-      out[colIdx(c.getAttribute('r') || '')] = val;
-    }
-    return Array.from(out, x => (x === undefined ? '' : x));
-  });
+  const sheets = [...wb.getElementsByTagName('sheet')].map(sh => ({ name: sh.getAttribute('name') || '', rid: sh.getAttribute('r:id') }));
+  const read = async (rid: string | null): Promise<SheetValue[][]> => {
+    const target = [...rels.getElementsByTagName('Relationship')].find(r => r.getAttribute('Id') === rid)?.getAttribute('Target') || 'worksheets/sheet1.xml';
+    const sheet = xml(await get('xl/' + target.replace(/^\/?xl\//, '').replace(/^\//, '')));
+    return [...sheet.getElementsByTagName('row')].map(r => {
+      const out: (SheetValue | undefined)[] = [];
+      for (const c of r.getElementsByTagName('c')) {
+        const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0]?.textContent;
+        const val: SheetValue | undefined = t === 's' ? shared[Number(v)] : t === 'inlineStr' ? [...c.getElementsByTagName('t')].map(x => x.textContent).join('') : t === 'str' || t === 'b' ? v : v == null ? '' : Number(v);
+        out[colIdx(c.getAttribute('r') || '')] = val;
+      }
+      return Array.from(out, x => (x === undefined ? '' : x));
+    });
+  };
+  return { sheets, read };
+}
+
+/** Sheet đầu tiên của file .xlsx. */
+export async function readXlsx(file: File): Promise<SheetValue[][]> {
+  const b = await openBook(file);
+  return b.read(b.sheets[0]?.rid ?? null);
+}
+/** Mọi sheet của file .xlsx, theo thứ tự trong file (dùng cho file Input nhiều sheet, mỗi sheet một thị trường). */
+export async function readXlsxAll(file: File): Promise<{ name: string; rows: SheetValue[][] }[]> {
+  const b = await openBook(file);
+  const out = [];
+  for (const sh of b.sheets) out.push({ name: sh.name, rows: await b.read(sh.rid) });
+  return out;
 }
 
 export async function readCsv(file: File): Promise<SheetValue[][]> {

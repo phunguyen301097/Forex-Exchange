@@ -115,6 +115,31 @@ test('kế hoạch: tạo nháp, ban hành; thiếu lý do thì từ chối', as
   assert.equal((await call('POST', `plans/${r.body.id}/publish`, { cookie: cv })).status, 404);
 });
 
+test('kế hoạch theo mẫu: tên, giá mua bán, tải nhiều phiên bản, tải lại không trùng, thị trường lạ bị chặn', async () => {
+  const Y = new Date().getFullYear() + 1;
+  const vals = [...Array(12)].map((_, k) => 26000 + k * 10), buy = vals.map(x => x * 0.99), sell = vals.map(x => x * 1.01);
+  const bad = await call('POST', 'plans', { cookie: cv, body: { market: 'vn', year: Y, eff: `${Y}-01-01`, vals, buy: buy.slice(1), note: 'Thử thiếu tháng' } });
+  assert.equal(bad.status, 400);
+  assert.match(bad.body.error, /Tỷ giá mua/);
+  const items = [{ market: 'vn', year: Y, eff: `${Y}-01-01`, name: 'Ver 1_KH đầu năm', base: 25900, vals, buy, sell }, { market: 'la', year: Y, eff: `${Y}-01-01`, name: 'Ver 1_KH đầu năm', vals: vals.map(x => x - 3000) }];
+  const r1 = await call('POST', 'plans/import', { cookie: cv, body: { items, note: 'Tải file KH', draft: true } });
+  assert.equal(r1.status, 200, JSON.stringify(r1.body));
+  assert.deepEqual(r1.body, { created: 2, skipped: 0 });
+  const r2 = await call('POST', 'plans/import', { cookie: cv, body: { items: [...items, { ...items[0], name: 'Ver 2_ Cập nhật Quý 2', eff: `${Y}-04-01`, vals: vals.map(x => x + 5) }], note: 'Tải lại file KH', draft: false } });
+  assert.deepEqual(r2.body, { created: 1, skipped: 2 });
+  const rows = await q(`select v, name, base, buy, draft from plan_version where market_id = 'vn' and year = $1 order by v`, [Y]);
+  assert.deepEqual(rows.map(x => [x.v, x.name, x.draft]), [[1, 'Ver 1_KH đầu năm', true], [2, 'Ver 2_ Cập nhật Quý 2', false]]);
+  assert.equal(Number(rows[0].base), 25900);
+  assert.equal(rows[0].buy.length, 12);
+  assert.equal((await call('POST', 'plans/import', { cookie: cv, body: { items: [{ ...items[0], market: 'zz' }], note: 'Thị trường lạ' } })).status, 400);
+  assert.equal((await call('POST', 'plans/import', { cookie: cv, body: { items, note: '' } })).status, 400);
+  assert.equal((await call('POST', 'plans/import', { cookie: admin, body: { items, note: 'Quản trị' } })).status, 403);
+  const b = (await call('GET', 'bootstrap', { cookie: viewer })).body;
+  const p = b.plans.find(x => x.market_id === 'vn' && x.year === Y && x.v === 1);
+  assert.equal(p.name, 'Ver 1_KH đầu năm');
+  assert.equal(p.sell.length, 12);
+});
+
 test('bot tỷ giá: lưu số đọc được, lỗi đủ số lần thử thì mở cảnh báo nghiệp vụ', async () => {
   await q(`update source set retry = 2`);
   const okRead = async src => ({ status: 'ok', buy: 100, sell: 102, srcDate: null, url: 'x', ms: 5, reason: '' });
@@ -243,4 +268,47 @@ test('bảng điện gộp truy vấn cho kết quả đúng như truy vấn t�
   assert.equal(count(b.rates) + count(h.body.rates), total);
   assert.ok(Object.values(h.body.rates).every(x => [...x.listed, ...x.free].every(r => r[0] < b.loaded.from)));
   assert.ok(b.alerts.every(a => typeof a.created_at === 'string' && a.created_at.endsWith('Z')));
+});
+
+test('xuất lịch sử: toàn bộ không giới hạn số năm, theo khoảng, sai ngày bị chặn, cần đăng nhập', async () => {
+  const count = R => Object.values(R).reduce((s, x) => s + x.listed.length + x.free.length, 0);
+  const all = await call('GET', 'rates/export', { cookie: viewer });
+  assert.equal(all.status, 200);
+  assert.equal(count(all.body.rates), (await q(`select count(*)::int as n from rate`))[0].n);
+  const part = await call('GET', 'rates/export?from=2026-01-01&to=2026-01-31', { cookie: viewer });
+  assert.equal(count(part.body.rates), (await q(`select count(*)::int as n from rate where d between '2026-01-01' and '2026-01-31'`))[0].n);
+  assert.equal((await call('GET', 'rates/export?from=01/01/2026', { cookie: viewer })).status, 400);
+  assert.equal((await call('GET', 'rates/export')).status, 401);
+});
+
+test('danh mục thị trường: thêm (tạo sẵn nguồn nhập tay), sửa, xoá ẩn khỏi bảng điện, khôi phục; chọn bot cho nguồn', async () => {
+  const add = await call('POST', 'admin/markets', { cookie: admin, body: { id: 'cm', name: 'Cameroun', cur: 'xaf', tz: 'Africa/Douala', dec: 2, has_free: true, aliases: 'Cameroon, Nexttel' } });
+  assert.equal(add.status, 400, 'mã tiền phải in hoa');
+  const ok = await call('POST', 'admin/markets', { cookie: admin, body: { id: 'cm', name: 'Cameroun', cur: 'XAF', tz: 'Africa/Douala', dec: 2, has_free: true, aliases: 'Cameroon, Nexttel' } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal((await call('POST', 'admin/markets', { cookie: admin, body: { id: 'cm', name: 'X', cur: 'XAF', tz: 'Africa/Douala' } })).status, 400);
+  assert.equal((await call('POST', 'admin/markets', { cookie: cv, body: { id: 'zz', name: 'X', cur: 'XAF', tz: 'Africa/Douala' } })).status, 403);
+  const src = (await call('GET', 'admin/sources', { cookie: admin })).body.filter(s => s.market_id === 'cm');
+  assert.deepEqual(src.map(s => s.kind + ':' + s.reader).sort(), ['free:manual', 'listed:manual']);
+  // giá tự do chọn được Binance P2P; niêm yết không chọn bộ đọc của nước khác cho giá tự do
+  const readers = (await call('GET', 'admin/readers', { cookie: admin })).body;
+  assert.ok(readers.find(r => r.id === 'binance' && r.anyCurrency));
+  assert.equal((await call('PUT', 'admin/sources/cm-f', { cookie: admin, body: { reader: 'vcb' } })).status, 400);
+  assert.equal((await call('PUT', 'admin/sources/cm-f', { cookie: admin, body: { reader: 'binance' } })).status, 200);
+  const f = (await call('GET', 'admin/sources', { cookie: admin })).body.find(s => s.id === 'cm-f');
+  assert.equal(f.reader, 'binance'); assert.equal(f.name, 'Binance P2P'); assert.equal(f.opts.rows, 10);
+  let boot = (await call('GET', 'bootstrap', { cookie: admin })).body;
+  assert.ok(boot.markets.find(m => m.id === 'cm' && m.aliases === 'Cameroon, Nexttel'));
+  assert.equal((await call('PUT', 'admin/markets/cm', { cookie: admin, body: { name: 'Cameroon' } })).status, 200);
+  assert.equal((await call('DELETE', 'admin/markets/cm', { cookie: admin })).status, 200);
+  boot = (await call('GET', 'bootstrap', { cookie: admin })).body;
+  assert.ok(!boot.markets.find(m => m.id === 'cm'));
+  assert.ok(!boot.sources.find(s => s.market_id === 'cm'));
+  const all = (await call('GET', 'admin/markets', { cookie: admin })).body;
+  assert.equal(all.find(m => m.id === 'cm').active, false);
+  assert.equal((await call('PUT', 'admin/markets/cm', { cookie: admin, body: { active: true } })).status, 200);
+  boot = (await call('GET', 'bootstrap', { cookie: admin })).body;
+  assert.equal(boot.markets.find(m => m.id === 'cm').name, 'Cameroon');
+  const log = await q(`select action from audit_log where action like '%thị trường%Camer%' order by id`);
+  assert.ok(log.length >= 3);
 });

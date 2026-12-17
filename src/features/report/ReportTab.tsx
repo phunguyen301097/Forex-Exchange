@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Card, Table, Statistic, Row, Col, Flex, Button, Segmented, Checkbox, Typography, Empty } from 'antd';
+import { Card, Statistic, Row, Col, Flex, Button, Segmented, Checkbox, Typography, Empty } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { MO, monthLabel, ymd } from '../../core/config.ts';
 import { L, D, N, fmt, pct, dstr, buy, sell, planAt, srcAt, isWk, QT06, yearAgo } from '../../core/store/data.ts';
-import { DevTag, FlagTag, logExport } from '../../core/ui/kit.tsx';
+import { DevTag, FlagTag, logExport, RTable, Chg } from '../../core/ui/kit.tsx';
 import { makeXlsx, download } from '../../core/lib/xlsx.ts';
+import { ExportMenu } from '../../core/ui/export-menu.tsx';
 
 import { RateChart, series } from '../../core/ui/rate-chart.tsx';
 import type { SeriesKey } from '../../core/ui/rate-chart.tsx';
@@ -48,7 +49,7 @@ export function ReportTab({ m }: { m: MarketView }) {
         <Flex gap={12} wrap align="center">
           <Segmented value={rg} onChange={setRg} options={Object.keys(RG)} />
           <Checkbox.Group value={shown} onChange={setKeys} options={opts} />
-          <Flex gap={8} style={{ marginLeft: "auto" }}><Button icon={<DownloadOutlined />} onClick={() => exp('Excel')}>Xuất Excel</Button>
+          <Flex gap={8} style={{ marginLeft: "auto" }}><ExportMenu marketId={m.id} current={{ label: `Đang hiển thị (${rg}, USD/${m.cur})`, run: () => exp('Excel') }} />
           <Button icon={<DownloadOutlined />} onClick={() => exp('PDF')}>Xuất PDF</Button></Flex>
         </Flex>
       </Card>
@@ -56,9 +57,9 @@ export function ReportTab({ m }: { m: MarketView }) {
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Cao nhất kỳ" value={fmt(hi, m.dec)} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Thấp nhất kỳ" value={fmt(lo, m.dec)} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Trung bình kỳ" value={fmt(avg, m.dec)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="Thay đổi trong kỳ" value={pct(chg)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="Hôm nay so kế hoạch tháng" value={pct(planDev)} /></Card></Col>
-        <Col xs={12} lg={6}><Card size="small"><Statistic title="So cùng kỳ năm trước" value={pct(yoy)} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="Thay đổi trong kỳ" value={chg ?? 0} formatter={() => <Chg v={chg} k="long" />} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="Hôm nay so kế hoạch tháng" value={planDev ?? 0} formatter={() => <Chg v={planDev} k="plan" />} /></Card></Col>
+        <Col xs={12} lg={6}><Card size="small"><Statistic title="So cùng kỳ năm trước" value={yoy ?? 0} formatter={() => <Chg v={yoy} k="long" />} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title="Cùng kỳ năm trước" value={fmt(lyV, m.dec)} /></Card></Col>
         <Col xs={12} lg={6}><Card size="small"><Statistic title={`Kế hoạch ${monthLabel(MO).toLowerCase()}`} value={pl ? fmt(pl, m.dec) : 'Chưa có'} /></Card></Col>
       </Row>
@@ -66,7 +67,7 @@ export function ReportTab({ m }: { m: MarketView }) {
         {shown.length ? <RateChart m={m} data={data} keys={shown} height={340} /> : <Empty description="Chọn ít nhất một chuỗi" />}
       </Card>
       <Card title="Bảng số liệu theo ngày" extra={<Typography.Text type="secondary">Cuối tuần, ngày lễ lấy tỷ giá ngày công bố gần nhất trước đó (QT06)</Typography.Text>}>
-        <Table size="small" dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 1100 }} columns={[
+        <RTable size="small" dataSource={rows} pagination={{ pageSize: 10, showSizeChanger: false }} scroll={{ x: 1100 }} columns={[
           { title: 'Ngày', dataIndex: 'd' },
           { title: 'Mua', dataIndex: 'b', align: 'right' as const, render: v => <span className="num">{fmt(v, m.dec)}</span> },
           { title: 'Bán', dataIndex: 's', align: 'right' as const, render: v => <span className="num">{fmt(v, m.dec)}</span> },

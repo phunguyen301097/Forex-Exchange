@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Card, Table, Row, Col, Tag, Button, Form, Input, Select, Modal, DatePicker, Checkbox, Typography, App as AntApp } from 'antd';
+import { Card, Row, Col, Tag, Button, Form, Input, Select, Modal, DatePicker, Checkbox, Typography, App as AntApp } from 'antd';
 import { PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { M, MP } from '../../../core/store/data.ts';
 import { CFG } from '../../../core/config.ts';
-import { PageHead, go, useAction } from '../../../core/ui/kit.tsx';
+import { PageHead, go, useAction, RTable } from '../../../core/ui/kit.tsx';
 import { post, del } from '../../../core/api/client.ts';
 
 import { dmyS, useGet } from '../shared.tsx';
@@ -29,7 +29,7 @@ export function Schedule() {
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={14}>
           <Card title="Lịch chạy theo nguồn" extra={<Button size="small" onClick={() => go('qt-nguon')}>Sửa giờ chạy</Button>}>
-            <Table size="small" pagination={false} rowKey="id" loading={!list} dataSource={list || []} scroll={{ x: 640 }} columns={[
+            <RTable size="small" pagination={false} rowKey="id" loading={!list} dataSource={list || []} scroll={{ x: 640 }} columns={[
               { title: 'Nguồn', key: 'n', render: (_, r) => <span><b>{r.market_name}</b> · {r.kind === 'free' ? 'tự do · ' : ''}{r.name}</span> },
               { title: 'Giờ địa phương', key: 'l', render: (_, r) => <span className="num">{r.run_at}{r.run_at2 ? ' và ' + r.run_at2 : ''}</span> },
               { title: 'Múi giờ', dataIndex: 'tz' },
@@ -40,7 +40,7 @@ export function Schedule() {
         </Col>
         <Col xs={24} xl={10}>
           <Card title="Ngày nghỉ lễ" extra={<Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => setOpen(true)}>Thêm</Button>}>
-            <Table size="small" pagination={false} rowKey="id" dataSource={hol} columns={[
+            <RTable size="small" pagination={false} rowKey="id" dataSource={hol} columns={[
               { title: 'Ngày', key: 'd', render: (_, r) => (r.md ? <span>{r.md.slice(3)}/{r.md.slice(0, 2)} <Tag>Hằng năm</Tag></span> : dmyS(r.d)), width: 140 },
               { title: 'Thị trường', dataIndex: 'markets', render: (v: string[]) => (v.length === M.length ? <Tag>Tất cả</Tag> : v.map(x => <Tag key={x}>{MP[x]?.name || x}</Tag>)) },
               { title: 'Ghi chú', dataIndex: 'note' },

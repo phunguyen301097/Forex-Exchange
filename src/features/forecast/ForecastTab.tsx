@@ -1,14 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { Card, Row, Col, Flex, Tag, Typography, Segmented, Checkbox, Table, Statistic, Alert, Tooltip, Switch, Button, App as AntApp } from 'antd';
-import { PlayCircleOutlined, DownloadOutlined } from '@ant-design/icons';
+import { Card, Row, Col, Flex, Tag, Typography, Segmented, Checkbox, Statistic, Alert, Tooltip, Switch, Button, App as AntApp } from 'antd';
+import { PlayCircleOutlined } from '@ant-design/icons';
 import { ResponsiveContainer, ComposedChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ReferenceLine } from 'recharts';
 import { M, L, D, fmt, pct, S, isWk } from '../../core/store/data.ts';
 import type { MarketView } from '../../core/store/data.ts';
-import { useStore, useSer, EditBtn, logExport, useAction, go } from '../../core/ui/kit.tsx';
+import { useStore, useSer, EditBtn, logExport, useAction, go, RTable, useChartH, useMobile, Chg } from '../../core/ui/kit.tsx';
 import { post } from '../../core/api/client.ts';
 import { useForecast } from './fc-store.ts';
 import { MODELS } from '../../../shared/forecast/index.ts';
 import type { ForecastResult, ModelKey, ModelStat } from '../../../shared/forecast/index.ts';
+import { ExportMenu } from '../../core/ui/export-menu.tsx';
 import { downloadForecast, halfSpread, ASSUME_BS, ASSUME_FREE } from './fc-export.ts';
 import { CFG, TODAY, dmy, vnTime } from '../../core/config.ts';
 
@@ -22,6 +23,7 @@ export function ForecastTab({ m }: { m: MarketView }) {
   const { role, dark } = useStore();
   const act = useAction();
   const { message } = AntApp.useApp();
+  const fcH = useChartH(380), mobile = useMobile();
   const c = useSer(), mc = MC[dark ? 'dark' : 'light'];
   const [hkSel, setHk] = useState<string | null>(null);
   const [toSel, setTo] = useState<string | null>(null);
@@ -72,14 +74,14 @@ export function ForecastTab({ m }: { m: MarketView }) {
         description={<span>{ASSUME_BS}{m.fr ? ' ' + ASSUME_FREE() : ''}</span>} />
       <Card style={{ marginBottom: 16 }}>
         <Flex gap={12} wrap align="center">
-          <Flex align="center" gap={6}><Typography.Text type="secondary">Mốc</Typography.Text>
+          <Flex vertical={mobile} align={mobile ? 'stretch' : 'center'} gap={6}><Typography.Text type="secondary">Mốc</Typography.Text>
             <Segmented<string> value={(picks.some(z => z.k === hk) ? hk : null) as string} onChange={setHk} options={picks.map(z => ({ value: z.k, label: <Tooltip title={z.label}><div style={{ lineHeight: 1.25, padding: '3px 0' }}>{z.short}<div style={{ fontSize: 11, opacity: .6 }}>{z.date}</div></div></Tooltip> }))} /></Flex>
-          <Flex align="center" gap={6}><Typography.Text type="secondary">Biểu đồ đến</Typography.Text>
+          <Flex vertical={mobile} align={mobile ? 'stretch' : 'center'} gap={6}><Typography.Text type="secondary">Biểu đồ đến</Typography.Text>
             <Segmented<string> value={to as string} onChange={setTo} options={years.map(z => ({ value: z.k, label: <Tooltip title={z.date}><div style={{ lineHeight: 1.25, padding: '3px 0' }}>{z.short.replace('Cuối ', '').replace(/^./, ch => ch.toUpperCase())}<div style={{ fontSize: 11, opacity: .6 }}>{new Date(z.t).getFullYear()}</div></div></Tooltip> }))} /></Flex>
           <Flex align="center" gap={6}><Switch checked={detail} onChange={setDetail} aria-label="Chi tiết mô hình" /><Typography.Text>Chi tiết mô hình</Typography.Text></Flex>
-          <div style={{ flex: 1 }} />
+          {!mobile && <div style={{ flex: 1 }} />}
           <Tooltip title={`Mỗi thị trường một sheet: từng ngày còn lại trong tháng, cuối các tháng, cuối các quý, cuối năm nay và ${CFG.forecast.yearsAhead} năm tiếp theo; đủ giá mua, bán, trung bình, tự do`}>
-            <Button icon={<DownloadOutlined />} onClick={doExcel} disabled={!f}>Tải Excel</Button>
+            <span><ExportMenu marketId={mid} label="Tải Excel" current={{ label: `Dự báo đang hiển thị (${M.length} thị trường)`, run: doExcel }} /></span>
           </Tooltip>
           <Tooltip title="Sáu mô hình chạy song song ngay trong trình duyệt cho mọi thị trường; con số chính là Ensemble, trộn theo sai số kiểm định ngược (TN10, TN11, TN12).">
             <span><EditBtn role={role} type="primary" icon={<PlayCircleOutlined />} loading={busy} onClick={doRun}>Chạy lại dự báo</EditBtn></span>
@@ -95,7 +97,7 @@ export function ForecastTab({ m }: { m: MarketView }) {
         <Col xs={24} xl={16}>
           <Card title={`Thực tế và dự báo đến ${T ? T.short.toLowerCase() + ' · ' + T.date : ''}`}>
             {f ? (
-              <ResponsiveContainer width="100%" height={380}>
+              <ResponsiveContainer width="100%" height={fcH}>
                 <ComposedChart data={data} margin={{ top: 8, right: 16, left: 8 }}>
                   <CartesianGrid stroke={c.grid} vertical={false} />
                   <XAxis dataKey="d" tick={{ fontSize: 11, fill: c.axis }} stroke={c.grid} minTickGap={30} />
@@ -119,12 +121,12 @@ export function ForecastTab({ m }: { m: MarketView }) {
           <Card title={H ? `Dự báo ${H.short.toLowerCase()} · ${H.date}` : 'Dự báo'}>
             {H && (
               <>
-                <Statistic title="Trung bình (Ensemble)" value={n(H.ens)} suffix={<span style={{ fontSize: 14 }}>{pct((H.ens / f.last - 1) * 100)}</span>} />
+                <Statistic title="Trung bình (Ensemble)" value={n(H.ens)} suffix={<span style={{ fontSize: 14 }}><Chg v={(H.ens / f.last - 1) * 100} k="long" /></span>} />
                 <Flex vertical gap={2} style={{ marginTop: 4 }}>
                   <Typography.Text>Mua / Bán: <span className="num">{n(H.ens * (1 - hs))} / {n(H.ens * (1 + hs))}</span></Typography.Text>
                   <Typography.Text>Dải 80%: <span className="num">{n(H.lo80)} – {n(H.hi80)}</span></Typography.Text>
                   <Typography.Text>Dải 95%: <span className="num">{n(H.lo95)} – {n(H.hi95)}</span></Typography.Text>
-                  {HF && <Typography.Text>Tự do: <b className="num">{n(HF.ens)}</b> <span className="num" style={{ opacity: .7 }}>({pct((HF.ens / ff.last - 1) * 100)}; dải 80% {n(HF.lo80)} – {n(HF.hi80)})</span></Typography.Text>}
+                  {HF && <Typography.Text>Tự do: <b className="num">{n(HF.ens)}</b> <span className="num" style={{ opacity: .85 }}>(<Chg v={(HF.ens / ff.last - 1) * 100} />; dải 80% {n(HF.lo80)} – {n(HF.hi80)})</span></Typography.Text>}
                 </Flex>
                 <Flex gap={8} wrap style={{ marginTop: 12 }}>
                   <Tag color={ens && ens.mape > (S.thr.mape ?? Infinity) ? 'warning' : 'success'}>MAPE {ens ? fmt(ens.mape, 2) + '%' : '–'}</Tag>
@@ -142,27 +144,27 @@ export function ForecastTab({ m }: { m: MarketView }) {
         </Col>
       </Row>
       <Card title="Bảng dự báo theo mốc" style={{ marginTop: 16 }} extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>Bấm một dòng để xem chi tiết mốc đó</Typography.Text>}>
-        <Table size="small" pagination={false} rowKey="k" scroll={{ x: 900 }} dataSource={tbl}
+        <RTable size="small" pagination={false} rowKey="k" scroll={{ x: 900 }} dataSource={tbl}
           onRow={r => ({ onClick: () => setHk(r.k), style: { cursor: 'pointer', background: r.k === hk ? 'rgba(51,140,237,.10)' : undefined } })}
           columns={[
             { title: 'Mốc', dataIndex: 'label', render: (v, r) => <span><b>{r.date}</b> · {r.rel}<div style={{ fontSize: 12, opacity: .65 }}>{v}</div></span> },
             { title: 'Mua', key: 'b', align: 'right' as const, render: (_, r) => <span className="num">{n(r.ens * (1 - hs))}</span> },
             { title: 'Bán', key: 's', align: 'right' as const, render: (_, r) => <span className="num">{n(r.ens * (1 + hs))}</span> },
             { title: 'Trung bình', dataIndex: 'ens', align: 'right' as const, render: v => <b className="num">{n(v)}</b> },
-            { title: 'So hôm nay', key: 'p', align: 'right' as const, render: (_, r) => <span className="num">{pct((r.ens / f.last - 1) * 100)}</span> },
+            { title: 'So hôm nay', key: 'p', align: 'right' as const, render: (_, r) => <Chg v={(r.ens / f.last - 1) * 100} k="long" /> },
             { title: 'Dải 80%', key: 'd80', align: 'right' as const, render: (_, r) => <span className="num" style={{ fontSize: 12 }}>{n(r.lo80)} – {n(r.hi80)}</span> },
-            ...(ff ? [{ title: 'Tự do', key: 'fr', align: 'right' as const, render: (_: unknown, r: (typeof tbl)[number]) => <span className="num">{n(r.fz?.ens)} <span style={{ opacity: .6 }}>({pct(((r.fz?.ens as number) / ff.last - 1) * 100, 1)})</span></span> }] : []),
+            ...(ff ? [{ title: 'Tự do', key: 'fr', align: 'right' as const, render: (_: unknown, r: (typeof tbl)[number]) => <span className="num">{n(r.fz?.ens)} <span>(<Chg v={((r.fz?.ens as number) / ff.last - 1) * 100} d={1} />)</span></span> }] : []),
           ]} />
       </Card>
       {detail && <>
         <Card title={`Từng mô hình · mốc ${H ? H.date : ''}`} style={{ marginTop: 16 }}>
-          {H && <Table size="small" pagination={false} rowKey="k" scroll={{ x: 760 }}
+          {H && <RTable size="small" pagination={false} rowKey="k" scroll={{ x: 760 }}
             dataSource={[...MODELS.map(md => ({ k: md.k as string, name: md.name, desc: md.desc, v: H.models[md.k], st: H.stat[md.k], w: H.w[md.k] || 0 })), { k: 'ens', name: 'Ensemble', desc: 'Trung bình có trọng số của các mô hình trên.', v: H.ens, st: H.stat.ens, w: 1 }]}
             columns={[
               { title: 'Mô hình', dataIndex: 'name', render: (v, r) => <span><b style={{ color: mc[r.k] || c.buy }}>{v}</b>{r.k === best && <Tag color="success" style={{ marginLeft: 6 }}>MAPE thấp nhất</Tag>}</span> },
               { title: 'Cách nghĩ', dataIndex: 'desc', width: 320, render: v => <Typography.Text type="secondary" style={{ fontSize: 12 }}>{v}</Typography.Text> },
               { title: 'Dự báo', dataIndex: 'v', align: 'right' as const, render: v => <span className="num">{n(v)}</span> },
-              { title: 'So hôm nay', dataIndex: 'v', key: 'p', align: 'right' as const, render: v => <span className="num">{pct((v / f.last - 1) * 100)}</span> },
+              { title: 'So hôm nay', dataIndex: 'v', key: 'p', align: 'right' as const, render: v => <Chg v={(v / f.last - 1) * 100} k="long" /> },
               { title: 'MAPE', dataIndex: 'st', align: 'right' as const, render: v => <span className="num">{v ? fmt(v.mape, 2) + '%' : '–'}</span> },
               { title: 'Theil U', dataIndex: 'st', key: 'u', align: 'right' as const, render: v => (v ? <span className="num" style={{ color: v.theil < 0.995 ? '#0aac23' : v.theil > 1.005 ? '#eb6263' : undefined }}>{fmt(v.theil, 2)}</span> : '–') },
               { title: 'Trọng số', dataIndex: 'w', align: 'right' as const, render: (v, r) => r.k === 'ens' ? '–' : <span className="num">{fmt(v * 100, 0)}%</span> },
@@ -171,7 +173,7 @@ export function ForecastTab({ m }: { m: MarketView }) {
         <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
           <Col xs={24} xl={15}>
             <Card title="Kiểm định ngược Ensemble, các thị trường (TN11)" extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>MAPE · Theil U</Typography.Text>}>
-              <Table size="small" pagination={false} rowKey="id" scroll={{ x: 640 }} dataSource={M.map(x => ({ id: x.id, x, f: fc[x.id] }))}
+              <RTable size="small" pagination={false} rowKey="id" scroll={{ x: 640 }} dataSource={M.map(x => ({ id: x.id, x, f: fc[x.id] }))}
                 onRow={r => ({ onClick: () => go('du-bao/' + r.id), style: { cursor: 'pointer' } })}
                 columns={[
                   { title: 'Thị trường', dataIndex: 'x', render: x => <b style={{ color: x.id === mid ? c.buy : undefined }}>{x.name}</b> },
@@ -182,7 +184,7 @@ export function ForecastTab({ m }: { m: MarketView }) {
           </Col>
           <Col xs={24} xl={9}>
             <Card title="Giả định đầu vào">
-              <Table size="small" pagination={false} rowKey="id" dataSource={[...M.map(x => ({ id: x.id, n: x.name, i: x.i, pi: x.pi })), { id: 'us', n: 'Mỹ (USD)', i: CFG.forecast.usI, pi: CFG.forecast.usPi }]} columns={[
+              <RTable size="small" pagination={false} rowKey="id" dataSource={[...M.map(x => ({ id: x.id, n: x.name, i: x.i, pi: x.pi })), { id: 'us', n: 'Mỹ (USD)', i: CFG.forecast.usI, pi: CFG.forecast.usPi }]} columns={[
                 { title: 'Nước', dataIndex: 'n' },
                 { title: 'Lãi suất', dataIndex: 'i', align: 'right' as const, render: v => <span className="num">{fmt(v * 100, 1)}%</span> },
                 { title: 'Lạm phát', dataIndex: 'pi', align: 'right' as const, render: v => <span className="num">{fmt(v * 100, 1)}%</span> },
@@ -192,7 +194,7 @@ export function ForecastTab({ m }: { m: MarketView }) {
           </Col>
         </Row>
         <Card title="Lịch sử chạy dự báo" style={{ marginTop: 16 }}>
-          <Table size="small" rowKey="id" pagination={false} dataSource={S.runs} columns={[
+          <RTable size="small" rowKey="id" pagination={false} dataSource={S.runs} columns={[
             { title: 'Thời điểm', dataIndex: 'at', render: vnTime }, { title: 'Phạm vi', dataIndex: 'scope' }, { title: 'Mô hình', key: 'mod', render: () => 'Ensemble và 6 mô hình' },
             { title: 'Mốc', dataIndex: 'horizon' }, { title: 'Thời gian chạy', dataIndex: 'ms', align: 'right' as const, render: v => (v == null ? '–' : fmt(v) + ' ms') }, { title: 'Người chạy', dataIndex: 'user_name' },
           ]} />

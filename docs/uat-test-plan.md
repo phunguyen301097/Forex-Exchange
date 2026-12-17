@@ -60,6 +60,19 @@ Ghi kết quả từng ca: Đạt / Không đạt (kèm ảnh chụp, bước t�
 | E6 | Tải file mẫu, nạp file lịch sử có dòng lỗi | Báo từng dòng lỗi, chưa nạp; chọn bỏ qua dòng lỗi thì nạp phần đúng |
 | E7 | Bot tin tức: Chạy ngay | Trang Tin tức có tin mới; không trùng tin |
 
+## G. Xem không cần đăng nhập
+
+| Mã | Kiểm tra | Mong đợi |
+|---|---|---|
+| G1 | Công tắc đang tắt (mặc định), mở trang khi chưa đăng nhập | Chỉ thấy màn đăng nhập |
+| G2 | Quản trị bật Tham số hệ thống › Xem không cần đăng nhập, lưu; mở trang ở trình duyệt ẩn danh | Thấy Bảng điện (có giá tự do), Biểu đồ, Tin tức, có nút Đăng nhập; menu không có màn khác; không có nút xuất Excel |
+| G3 | Ở chế độ khách, gõ đường dẫn #tong-quan, #bao-cao/vn, #du-bao/vn, #ke-hoach, #canh-bao, #qt-tham-so | Chuyển sang màn đăng nhập; đăng nhập xong mở đúng màn đó |
+| G4 | Ở chế độ khách, xem ô đã nhập tay trên Bảng điện và đầu trang Biểu đồ | Không có chữ Nhập tay, tên nguồn, người nhập; không có ô Cảnh báo và khung Diễn biến |
+| G5 | Ở chế độ khách, mở Tin tức, chọn một thị trường | Thấy danh sách tin và lọc theo thị trường được |
+| G6 | Mở và làm mới trang liên tục quá giới hạn mỗi phút | Báo "Bạn mở trang quá nhanh", người khác vẫn xem được |
+| G7 | Tắt công tắc khi đang có người xem | Lần đọc tiếp theo đưa về màn đăng nhập |
+| G8 | Thống kê lượt xem ở thẻ Xem không cần đăng nhập | Có số lượt mở, người xem theo ngày; nhật ký thao tác ghi người bật, tắt |
+
 ## F. Phi chức năng
 
 | Mã | Kiểm tra | Mong đợi |

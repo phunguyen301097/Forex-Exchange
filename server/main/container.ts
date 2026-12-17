@@ -20,6 +20,8 @@ import { createSourcesModule } from '../modules/sources/index.js';
 import { createSchedulerModule } from '../modules/scheduler/index.js';
 import { createMonitoringModule } from '../modules/monitoring/index.js';
 import { createWorkspaceModule } from '../modules/workspace/index.js';
+import { createPublicViewModule } from '../modules/public-view/index.js';
+import { groupRates, windows } from '../modules/rates/index.js';
 
 import type { AuditEvent } from '../modules/audit/index.js';
 import type { SettingsEvent } from '../modules/settings/index.js';
@@ -63,6 +65,7 @@ export function createContainer() {
     hasRate: (m, kind, d) => rates.queries.exists(m, kind, d),
     currentFlag: (m, kind, d) => rates.queries.botStateOf(m, kind, d),
     record: (src, r) => rates.commands.recordBotReading(src, r),
+    hold: (src, d) => rates.commands.holdPrevious({ market_id: src.market_id, kind: src.kind, d }, src.market_name, 'quá hạn nhập bù', null),
   });
   const manualEntry = createManualEntryModule({
     db, events, market: catalog.market, markets: catalog.markets, holidays: catalog.holidays, settings: getSettings,
@@ -85,10 +88,20 @@ export function createContainer() {
     autoLockForecast: () => forecast.autoLock(),
     minutesSinceRun: kind => sources.minutesSinceRun(kind),
     sourceExists: id => sources.exists(id),
-    purge: async params => { await sources.purgeResults(params.bot.keepResultDays); await rates.purgeTicks(); },
+    purge: async params => { await sources.purgeResults(params.bot.keepResultDays); await rates.purgeTicks(); await publicView.purge(params.publicView.keepDays); },
   });
   const monitoring = createMonitoringModule({ db, sources: sources.monitoring, flagsSince: from => rates.queries.flagsSince(from) });
   const workspace = createWorkspaceModule({ db, catalog: catalog.snapshot, range: (a, b) => rates.queries.range(a, b), tickIfStale: () => scheduler.tickIfStale() });
+  // Xem không cần đăng nhập: chỉ đọc qua cổng của tỷ giá và không gian làm việc; không chạy bù bot.
+  const publicView = createPublicViewModule({
+    db, settings: getSettings, catalog: catalog.snapshot, windows,
+    today: () => rates.queries.today(() => {}, false),
+    history: () => rates.queries.history(),
+    ratesFrom: async from => groupRates(await rates.queries.range(from, '9999-12-31')),
+    dayCandles: from => workspace.dayCandles(from),
+    news: hours => news.list(hours),
+    firstRate: () => workspace.firstRate(),
+  });
 
   // Thứ tự giữ như bản trước: đăng nhập, lịch chạy, nghiệp vụ, quản trị
   const routes: Route[] = [
@@ -99,6 +112,7 @@ export function createContainer() {
     ...identity.routes.filter(r => r.path.startsWith('admin/')), ...settings.routes, ...catalog.routes, ...sources.routes,
     ...scheduler.routes.filter(r => r.path.startsWith('admin/')), ...news.routes.filter(r => r.path.startsWith('admin/')),
     ...rates.routes.filter(r => r.path.startsWith('admin/')), ...audit.routes.filter(r => r.path.startsWith('admin/')), ...monitoring.routes,
+    ...publicView.routes,
   ];
 
   /** Dữ liệu khởi tạo: danh mục, tham số mặc định (một giao dịch có khoá), rồi tài khoản quản trị đầu tiên. */

@@ -14,6 +14,6 @@ export class AlertRepository {
     else await ex.query(`update alert set open = false, closed_at = now(), closed_by = $4, closed_note = 'Đã nhập tay' where market_id = $1 and d = $2 and kind = any($3) and open`, [marketId, d, kinds, by]);
   }
   closeById(id: number, by: number, note: string) {
-    return one<{ market_id: string; title: string }>(this.db, `update alert set open = false, closed_at = now(), closed_by = $2, closed_note = $3 where id = $1 and open returning market_id, title`, [id, by, note]);
+    return one<{ market_id: string; title: string; kind: string; d: string }>(this.db, `update alert set open = false, closed_at = now(), closed_by = $2, closed_note = $3 where id = $1 and open returning market_id, title, kind, d::text as d`, [id, by, note]);
   }
 }

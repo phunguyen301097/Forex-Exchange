@@ -1,5 +1,6 @@
 // Tin tức do bot thu thập và lưu trong CSDL; trang đọc /api/news. Số giờ nhìn lại và chu kỳ đọc lại lấy từ tham số hệ thống.
 // Dữ liệu giữ trong TanStack Query (khoá qk.news); mở trang là đọc lại, trang mở thì đọc lại theo chu kỳ.
+import { GUEST } from '../../core/store/data.ts';
 import { useQuery } from '@tanstack/react-query';
 import { CFG } from '../../core/config.ts';
 import { get } from '../../core/api/client.ts';
@@ -14,7 +15,7 @@ export function useNews(): NewsState {
   const hours = CFG.news.lookbackHours;
   const q = useQuery({
     queryKey: qk.news(hours),
-    queryFn: () => get<NewsList>('news?hours=' + hours),
+    queryFn: () => get<NewsList>((GUEST ? 'public/news' : 'news') + '?hours=' + hours), // xem không đăng nhập: API công khai
     refetchOnMount: 'always',
     refetchInterval: Math.max(5, CFG.news.refreshMinutes || 30) * 60_000,
   });

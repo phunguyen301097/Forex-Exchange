@@ -23,14 +23,17 @@ export class RateQueries {
   constructor(private readonly repo: RateRepository, private readonly deps: RateQueryDeps) {}
 
   /** Bảng điện: số hôm nay, tham chiếu (số ngày có số liền trước), các lần số đổi trong ngày, giờ chốt phiên theo giờ nước sở tại.
-   *  Hai lượt tới CSDL: danh mục (một câu), rồi MỘT câu lấy cùng lúc dữ liệu của mọi thị trường. */
-  async today(waitUntil: (p: Promise<unknown>) => void) {
-    waitUntil(this.deps.tickIfStale().catch(e => console.error('[tick]', e)));
+   *  Hai lượt tới CSDL: danh mục (một câu), rồi MỘT câu lấy cùng lúc dữ liệu của mọi thị trường.
+   *  tick = false: không chạy bù bot (lượt xem không đăng nhập không được làm bot đọc nguồn ngoài). */
+  async today(waitUntil: (p: Promise<unknown>) => void, tick = true) {
+    if (tick) waitUntil(this.deps.tickIfStale().catch(e => console.error('[tick]', e)));
     const { params, holidays, markets, sources, lastRatesRun } = await this.deps.catalog();
     const now = new Date();
     const keys: { market_id: string; kind: 'listed' | 'free'; d: string; akind: string }[] = [], rows: { m: Market; work: boolean; row: any }[] = [];
     for (const m of markets) {
-      const dl = localDate(m.tz, now), work = isWorkday(holidays, m.id, dl), d = lastWorkday(holidays, m.id, dl);
+      // Nguồn công bố trễ (lag ngày, vd Peru: số ngày n+1 là tỷ giá ngày n) thì bảng điện xét ngày đích = ngày địa phương trừ lag.
+      const lag = sources.find(x => x.market_id === m.id && x.kind === 'listed')?.lag || 0;
+      const dl = addDaysYmd(localDate(m.tz, now), -lag), work = isWorkday(holidays, m.id, dl), d = lastWorkday(holidays, m.id, dl);
       rows.push({ m, work, row: { id: m.id, localDate: dl, day: d, workday: work, sessions: params.sessions.map(s => ({ time: s, at: zonedInstant(d, s, m.tz).toISOString() })) } });
       for (const kind of kindsOf(m)) keys.push({ market_id: m.id, kind, d, akind: kind === 'free' ? 'free_missing' : 'missing' });
     }
@@ -43,7 +46,7 @@ export class RateQueries {
         const c: any = cell.get(m.id + '|' + kind) || {};
         const cur = js(c.cur) || null, ref = js(c.ref) || null, ticks = (js(c.ticks) || []).map((t: any) => ({ ...t, at: new Date(t.at).toISOString() }));
         if (cur?.updated_at) cur.updated_at = new Date(cur.updated_at).toISOString();
-        const st = !work && cur ? 'noquote' : cur ? (cur.flag === 'manual' ? 'manual' : 'ok') : c.missing ? 'missing' : !work ? 'noquote'
+        const st = !work && cur ? 'noquote' : cur ? (cur.flag === 'manual' ? 'manual' : cur.flag === 'held' ? 'held' : 'ok') : c.missing ? 'missing' : !work ? 'noquote'
           : hmToMin(localHM(m.tz, now)) < hmToMin(s?.run_at || '00:00') ? 'pending' : s?.reader === 'manual' ? 'wait_manual' : 'pending';
         row[kind] = { status: st, cur, ref, ticks, source: s?.name || null, runAt: s?.run_at || null };
       }
@@ -57,6 +60,16 @@ export class RateQueries {
     const { params } = await this.deps.settings();
     const { start, bootFrom } = windows(params, localDate(VN_TZ));
     return { from: start, to: bootFrom, rates: groupRates(bootFrom > start ? await this.repo.range(start, bootFrom) : []) };
+  }
+
+  /** Xuất lịch sử (Báo cáo, Dự báo): số đã lưu trong khoảng [from, to], không giới hạn theo historyYears.
+   *  Bỏ trống from/to là toàn bộ lịch sử. Trả cả ngày có số đầu và cuối để trình duyệt dựng file. */
+  async exportRange(from: string | null, to: string | null) {
+    const today = localDate(VN_TZ);
+    const a = from || '1900-01-01', b = to && to < today ? to : today;
+    if (a > b) return { from: a, to: b, rates: {} };
+    const rows = await this.repo.range(a, addDaysYmd(b, 1));
+    return { from: rows.length ? rows[0].d : a, to: rows.length ? rows[rows.length - 1].d : b, rates: groupRates(rows) };
   }
 
   /** Quản trị › Dữ liệu lịch sử: độ phủ theo thị trường và số ngày làm việc thiếu số trong 365 ngày. */
@@ -91,7 +104,7 @@ export class RateQueries {
     const cur = await this.repo.current({ market_id, kind, d });
     if (!cur) return null;
     if (cur.flag === 'history') return 'history';
-    if (cur.flag === 'manual' && cur.bot_mid == null) return null;
+    if (cur.flag === 'held' || (cur.flag === 'manual' && cur.bot_mid == null)) return null;
     return 'auto';
   }
 }

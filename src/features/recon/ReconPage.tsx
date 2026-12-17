@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Card, Table, Statistic, Row, Col, Flex, Select, Modal, Form, InputNumber, DatePicker, Empty, Alert, Tooltip } from 'antd';
+import { Card, Statistic, Row, Col, Flex, Select, Modal, Form, InputNumber, DatePicker, Empty, Alert, Tooltip } from 'antd';
 import { CheckCircleOutlined, PlusOutlined, CloseCircleOutlined, MinusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { TODAY, dmy, ymd, parseYmd } from '../../core/config.ts';
 import { M, fmt, buy, sell } from '../../core/store/data.ts';
-import { PageHead, useStore, EditBtn, useAction } from '../../core/ui/kit.tsx';
+import { PageHead, useStore, EditBtn, useAction, RTable } from '../../core/ui/kit.tsx';
 import { post, get } from '../../core/api/client.ts';
 
 import { mOpts } from '../../core/ui/rate-chart.tsx';
@@ -40,12 +40,12 @@ export function Recon() {
     <>
       {head}
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={8}><Card><Statistic title="Tỷ lệ khớp" value={rate == null ? '–' : rate} precision={1} suffix={rate == null ? '' : '%'} styles={{ content: { color: rate == null ? undefined : rate >= 95 ? '#389e0d' : '#cf1322' } }} /></Card></Col>
+        <Col xs={8}><Card><Statistic title="Tỷ lệ khớp" value={rate == null ? '–' : rate} precision={1} decimalSeparator="," suffix={rate == null ? '' : '%'} styles={{ content: { color: rate == null ? undefined : rate >= 95 ? '#389e0d' : '#cf1322' } }} /></Card></Col>
         <Col xs={8}><Card><Statistic title="Ô lệch" value={x} /></Card></Col>
         <Col xs={8}><Card><Statistic title="Ô thiếu số" value={miss} /></Card></Col>
       </Row>
       <Card title="Kết quả theo ngày" extra={<Flex gap={12}><span>{ic('k')} Khớp</span><span>{ic('x')} Lệch</span><span>{ic('m')} Thiếu</span></Flex>}>
-        <Table className="recon" size="small" pagination={false} dataSource={rows} scroll={{ x: 700 }} columns={[
+        <RTable mobile="scroll" className="recon" size="small" pagination={false} dataSource={rows} scroll={{ x: 700 }} columns={[
           { title: 'Thị trường', dataIndex: 'm', render: (m: MarketView) => m.name, fixed: 'left' as const, width: 120 },
           ...data.days.map((d, j) => ({ title: d.slice(8, 10) + '/' + d.slice(5, 7), dataIndex: 'd' + j, align: 'center' as const, render: (c: ParallelCell, r: { m: MarketView }) => <Tooltip title={c.s === 'off' ? 'Ngày nghỉ' : `Bot: ${fmt(c.bot, r.m.dec)} · Nhập tay: ${fmt(c.man, r.m.dec)}`}>{ic(c.s)}</Tooltip> })),
         ]} />

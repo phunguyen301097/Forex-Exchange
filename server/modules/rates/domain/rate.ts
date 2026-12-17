@@ -23,13 +23,14 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const sameMid = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a));
 
 /** Số mới nhất thắng (victor chốt 16/12/2026):
- *  - chưa có số hoặc đang là số bot: bot ghi;
+ *  - chưa có số, đang là số bot hoặc số giữ ngày trước: bot ghi;
  *  - số lịch sử: không bao giờ đè;
  *  - số nhập tay: bot chỉ thay khi nguồn đã ra số mới sau lúc nhập, để không đè số chuyên viên vừa sửa bằng đúng số sai cũ:
  *      nguồn có giờ công bố: giờ công bố (cùng ngày số) sau lúc nhập;
  *      nguồn không có giờ: số bot khác số bot đọc trước đó (chưa đọc lần nào thì coi là số mới). */
 export function botDecision(cur: CurrentRate | null, r: BotRead): BotDecision {
-  if (!cur || cur.flag === 'auto') return 'write';
+  // số giữ ngày trước (held) chỉ là số tạm: bot đọc được thì thay
+  if (!cur || cur.flag === 'auto' || cur.flag === 'held') return 'write';
   if (cur.flag === 'history') return 'keep';
   if (r.srcTime && HHMM.test(r.srcTime) && cur.manualAt) {
     if (r.d !== cur.manualAt.d) return r.d > cur.manualAt.d ? 'replaceManual' : 'keep';

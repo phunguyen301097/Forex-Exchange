@@ -5,10 +5,12 @@ import { CFG } from '../../core/config.ts';
 import { get } from '../../core/api/client.ts';
 import { queryClient, qk } from '../../core/api/query-client.ts';
 import type { RatesToday } from '../../../shared/contracts/rates.ts';
+import { ratesPath } from '../../core/store/data.ts';
 
 export interface LiveState { data?: RatesToday; loading: boolean; refreshing: boolean; err: string | null; at?: Date }
 
-const fetchToday = () => get<RatesToday>('rates/today');
+// xem không đăng nhập thì đọc public/rates/today (đã lọc ở máy chủ)
+const fetchToday = () => get<RatesToday>(ratesPath('rates/today'));
 
 // Lúc mở ứng dụng: main.tsx gọi rates/today song song với bootstrap rồi đưa kết quả vào đây để Bảng điện vẽ ngay
 export function primeLive(p: Promise<RatesToday>): void {

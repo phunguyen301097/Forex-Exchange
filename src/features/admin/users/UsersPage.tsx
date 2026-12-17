@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Card, Table, Flex, Tag, Button, Form, Input, Select, Switch, Modal, Typography, Tooltip, App as AntApp } from 'antd';
+import { Card, Flex, Tag, Button, Form, Input, Select, Switch, Modal, Typography, Tooltip, App as AntApp } from 'antd';
 import { PlusOutlined, CheckOutlined, MinusOutlined, KeyOutlined, UnlockOutlined } from '@ant-design/icons';
 import { vnTime } from '../../../core/config.ts';
 import { RN } from '../../../core/store/data.ts';
-import { PageHead, useStore, useAction } from '../../../core/ui/kit.tsx';
+import { PageHead, useStore, useAction, RTable } from '../../../core/ui/kit.tsx';
 import { post, put } from '../../../core/api/client.ts';
 
 import { ErrBox, useGet } from '../shared.tsx';
@@ -42,7 +42,7 @@ export function Users() {
         extra={[<Button key="a" type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>Thêm người dùng</Button>]} />
       <ErrBox err={err} />
       <Card title="Người dùng" style={{ marginBottom: 16 }}>
-        <Table size="middle" rowKey="id" loading={!list} pagination={false} dataSource={list || []} scroll={{ x: 900 }} columns={[
+        <RTable size="middle" rowKey="id" loading={!list} pagination={false} dataSource={list || []} scroll={{ x: 900 }} columns={[
           { title: 'Họ tên', dataIndex: 'name', render: (v, r) => <div><b>{v}</b>{r.id === me.id && <Tag style={{ marginLeft: 6 }}>Bạn</Tag>}<div style={{ fontSize: 12, opacity: .65 }}>{r.email}</div></div> },
           { title: 'Đơn vị', dataIndex: 'unit' },
           { title: 'Vai trò', dataIndex: 'role', render: (v, r) => <Select size="small" value={v} style={{ width: 190 }} options={Object.entries(RN).map(([value, label]) => ({ value, label }))} onChange={x => upd(r, { role: x }, `Đã đổi vai trò ${r.name}`)} /> },
@@ -55,7 +55,7 @@ export function Users() {
         ]} />
       </Card>
       <Card title="Ma trận quyền">
-        <Table size="small" pagination={false} rowKey={r => r[0]} dataSource={MATRIX} columns={[
+        <RTable size="small" pagination={false} rowKey={r => r[0]} dataSource={MATRIX} columns={[
           { title: 'Chức năng', dataIndex: 0 },
           ...['viewer', 'cv', 'admin'].map((k, j) => ({ title: RN[k], dataIndex: j + 1, align: 'center' as const, render: (v: boolean) => (v ? <CheckOutlined style={{ color: '#389e0d' }} /> : <MinusOutlined style={{ opacity: .35 }} />) })),
         ]} />

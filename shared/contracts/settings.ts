@@ -10,12 +10,16 @@ export interface SystemParams {
   news: { lookbackHours: number; refreshMinutes: number; overviewItems: number; botMinutes: number; keepDays: number };
   bot: { tickMinutes: number; lastSessionGraceMinutes: number; keepResultDays: number };
   auth: { sessionHours: number; maxFailed: number; lockMinutes: number; minPasswordLength: number };
+  /** Xem không cần đăng nhập: chỉ Bảng điện và Biểu đồ. enabled tắt thì API công khai trả 401 như khi chưa đăng nhập. */
+  publicView: { enabled: boolean; perMinute: number; keepDays: number };
 }
 export type Channel = 'app' | 'email' | 'sms';
 export interface Thresholds {
   planWarn: number;
   planBad: number;
   day: number;
+  /** biến động kỳ dài (so đầu tháng, đầu năm, cùng kỳ, 1 tuần, 1 tháng, 1 năm): vượt thì tô đậm */
+  long: number;
   mape: number;
   match: number;
   remind: string;
@@ -25,7 +29,8 @@ export interface Thresholds {
 export interface Settings { params: SystemParams; thr: Thresholds }
 
 /** Thân PUT admin/settings/params: chỉ gửi khoá cần đổi. */
-export type ParamsPatch = Partial<Omit<SystemParams, 'forecast' | 'news' | 'bot' | 'auth'>> & {
+export type ParamsPatch = Partial<Omit<SystemParams, 'forecast' | 'news' | 'bot' | 'auth' | 'publicView'>> & {
   forecast?: Partial<SystemParams['forecast']>; news?: Partial<SystemParams['news']>; bot?: Partial<SystemParams['bot']>; auth?: Partial<SystemParams['auth']>;
+  publicView?: Partial<SystemParams['publicView']>;
 };
 export type ThresholdsPatch = Partial<Thresholds>;

@@ -4,7 +4,7 @@ import type { HolidayRow, Market, RateKind, Source } from './catalog.js';
 import type { GroupedRates } from './rates.js';
 import type { SystemParams, Thresholds } from './settings.js';
 
-export interface PlanVersionRow { id: number; market_id: string; year: number; v: number; eff: string; vals: (number | string)[]; note: string | null; by_name: string; draft: boolean; created_at: string }
+export interface PlanVersionRow { id: number; market_id: string; year: number; v: number; eff: string; vals: (number | string)[]; buy: (number | string)[] | null; sell: (number | string)[] | null; base: number | string | null; name: string | null; note: string | null; by_name: string; draft: boolean; created_at: string }
 export interface ForecastVersionRow { v: number; at: string; by_name: string; how: string; vals: Record<string, Record<string, number>> }
 export interface AlertRow {
   id: number; market_id: string; kind: string; d: string | null; level: string; title: string; detail: string; action: string | null;
@@ -17,7 +17,8 @@ export interface RateEditRow {
 export interface ForecastRunRow { id: number; at: string; user_name: string; ms: number; scope: string; horizon: number }
 
 export interface Bootstrap {
-  me: Me;
+  /** null: đang xem không đăng nhập (giao diện dựng từ public/bootstrap) */
+  me: Me | null;
   env: string;
   serverNow: string;
   today: string;

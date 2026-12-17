@@ -180,7 +180,7 @@ test('dự báo: chuỗi theo phiên lấp ngày nghỉ, số cuối tháng, là
 /* ---------- Nguồn, lịch chạy, tin tức, nạp lịch sử ---------- */
 test('nguồn: gộp cấu hình gửi lên với cấu hình hiện có; cảnh báo nhắc nhập tay', () => {
   const s = { name: 'VCB', lvl: 'API', rule: null, run_at: '08:30', run_at2: '15:45', lag: 0, retry: 3, gap: 10, fallback: '', enabled: true };
-  assert.deepEqual(mergeSourcePatch(s, {}), s);
+  assert.deepEqual(mergeSourcePatch(s, {}), { ...s, deadline: '17:30', opts: {} });
   const v = mergeSourcePatch(s, { name: '', run_at2: null, enabled: false, retry: 0 });
   assert.deepEqual([v.name, v.run_at2, v.enabled, v.retry], ['VCB', null, false, 0]);
   const r = remindMissing({ market_id: 'mm', kind: 'free', market_name: 'Myanmar', name: 'Nhập tay' }, '2026-12-15', '16:00');

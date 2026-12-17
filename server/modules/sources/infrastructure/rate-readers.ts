@@ -6,6 +6,7 @@ import { inflateSync } from 'node:zlib';
 import https from 'node:https';
 import tls from 'node:tls';
 import { X509Certificate } from 'node:crypto';
+import { cleanOpts } from '../../../../shared/contracts/readers.js';
 
 export const UA = `VTG-TyGia-Bot/1.0 (+${process.env.BOT_CONTACT_URL || 'https://forex-exchange-sable.vercel.app'}; bot doc ty gia, tan suat thap)`;
 const BOT = 'vtg-tygia-bot';
@@ -47,7 +48,7 @@ export class Stop extends Error { constructor(readonly status: ReadStatus, reaso
 type RobotRule = [string, string];
 const robotsCache = new Map<string, Promise<{ rules: RobotRule[]; note: string }>>();
 async function robotsAllows(u: string, ca?: string[]) {
-  const { origin, pathname } = new URL(u);
+  const { origin, pathname, search } = new URL(u);
   if (!robotsCache.has(origin)) {
     robotsCache.set(origin, (async () => {
       try {
@@ -61,10 +62,17 @@ async function robotsAllows(u: string, ca?: string[]) {
   }
   const rb = (await robotsCache.get(origin))!;
   let best: RobotRule | null = null;
-  for (const [type, p] of rb.rules) if (p && pathname.startsWith(p) && (!best || p.length > best[1].length || (p.length === best[1].length && type === 'allow'))) best = [type, p];
+  for (const [type, p] of rb.rules) if (p && robotsMatch(p, pathname + search) && (!best || p.length > best[1].length || (p.length === best[1].length && type === 'allow'))) best = [type, p];
   return { ok: !best || best[0] === 'allow', note: rb.note };
 }
-function parseRobots(t: string): RobotRule[] {
+/** Khớp một dòng Allow/Disallow với đường dẫn: hỗ trợ ký tự đại diện * và dấu $ (cuối đường dẫn) như máy tìm kiếm lớn. */
+export function robotsMatch(pattern: string, path: string): boolean {
+  if (!/[*$]/.test(pattern)) return path.startsWith(pattern);
+  const end = pattern.endsWith('$'), body = end ? pattern.slice(0, -1) : pattern;
+  const re = '^' + body.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + (end ? '$' : '');
+  return new RegExp(re).test(path);
+}
+export function parseRobots(t: string): RobotRule[] {
   // gom các nhóm áp dụng cho bot này; không có nhóm riêng thì dùng nhóm "*"
   const groups: { ua: string[]; rules: RobotRule[] }[] = []; let cur: { ua: string[]; rules: RobotRule[] } | null = null, inUA = false;
   for (const raw of t.split(/\r?\n/)) {
@@ -136,11 +144,12 @@ export function pdfText(buf: Buffer): string {
   }
   return out.replace(/[ \t]+/g, ' ');
 }
-/** Nguồn cần đọc: khoá bộ đọc, múi giờ thị trường, mã tiền (Binance P2P cần). */
-export interface ReaderSource { reader: string; tz: string; cur?: string }
+/** Nguồn cần đọc: khoá bộ đọc, múi giờ thị trường, mã tiền (Binance P2P cần), tham số riêng (Quản trị › Nguồn). */
+export interface ReaderSource { reader: string; tz: string; cur?: string; opts?: Record<string, unknown> | null }
+type Opts = Record<string, string | number | null>;
 /** Số một bộ đọc trả về trước khi chuẩn hoá. */
 interface RawReading { http?: number; robots?: string; url?: string; buy: number | null; sell: number | null; date: string | null; time?: string | null; note?: string; ref?: number | null; refDate?: string | null }
-interface Reader { id: string; name: string; kind: string; tz?: string; method: string; url(): string; read(u: string, src: ReaderSource): Promise<RawReading> }
+interface Reader { id: string; name: string; kind: string; tz?: string; method: string; url(): string; read(u: string, src: ReaderSource, o: Opts): Promise<RawReading> }
 /** Kết quả đọc thống nhất mà bot lưu vào bot_result. */
 export interface Reading {
   url: string; readAt: string; status: ReadStatus; reason: string; ms: number; http?: number | null;
@@ -157,14 +166,9 @@ const LIST: Reader[] = [
       return { ...r, buy: num(x.transfer), sell: num(x.sell), date, time: String(j.UpdatedDate || '').slice(11, 16), note: 'Mua = mua chuyển khoản ' + x.transfer + ', tiền mặt ' + x.cash };
     } },
   { id: 'bcel', name: 'BCEL', kind: 'Ngân hàng thương mại', tz: 'Asia/Vientiane', method: 'Đọc trang web',
-    url: () => 'https://www.bcel.com.la/bcel/home.html',
-    async read(u) {
-      const r = await get(u), t = text(r.txt);
-      const m = t.match(/USD\s+USD\s+([\d,.]+)\s+([\d,.]+)/) || t.match(/\bUSD\b[^\d]{0,30}([\d,]{5,})\s+([\d,]{5,})/);
-      if (!m) throw new Stop(t.length < 1500 ? 'browser' : 'format', t.length < 1500 ? 'Trang chỉ hiện số sau khi chạy JavaScript' : 'Không tìm thấy dòng USD trên trang', r.http);
-      const d = t.match(/(20\d\d-\d\d-\d\d)/);
-      return { ...r, buy: num(m[1]), sell: num(m[2]), date: d ? d[1] : null };
-    } },
+    // trang tỷ giá đầy đủ: mỗi dòng USD theo mệnh giá có 3 cột mua (NOTE, BILL, EFT) và cột bán (Sell Rates)
+    url: () => 'https://www.bcel.com.la/bcel/exchange-rate.html?lang=en',
+    async read(u, _src, o) { return parseBcel(await get(u), o); } },
   { id: 'sunat', name: 'SUNAT', kind: 'Cơ quan thuế', tz: 'America/Lima', method: 'Tệp văn bản công khai',
     url: () => 'https://www.sunat.gob.pe/a/txt/tipoCambio.txt',
     async read(u) {
@@ -233,6 +237,18 @@ const LIST: Reader[] = [
     } },
 ];
 
+const BCEL_BUY_COLS = ['NOTE', 'BILL', 'EFT'];
+/** Đọc dòng USD theo mệnh giá trên trang tỷ giá BCEL. o.row: dòng mệnh giá (vd 50-100); o.buyCol: NOTE, BILL hoặc EFT. */
+export function parseBcel(r: { txt: string; http?: number; robots?: string; url?: string }, o: Opts): RawReading {
+  const t = text(r.txt), row = String(o.row || '50-100').split('-').map(x => x.trim());
+  const re = new RegExp(`\\bUSD\\s*${row[0]}\\s*-\\s*${row[1] ?? ''}\\s+([\\d,.]+)\\s+([\\d,.]+)\\s+([\\d,.]+)\\s+([\\d,.]+)`);
+  const m = t.match(re);
+  if (!m) throw new Stop(t.length < 1500 ? 'browser' : 'format', t.length < 1500 ? 'Trang chỉ hiện số sau khi chạy JavaScript' : `Không tìm thấy dòng USD ${o.row} trên trang tỷ giá`, r.http);
+  const ci = Math.max(0, BCEL_BUY_COLS.indexOf(String(o.buyCol || 'BILL')));
+  const d = t.match(/Date\s*:?\s*(20\d\d-\d\d-\d\d)/) || t.match(/(20\d\d-\d\d-\d\d)/);
+  return { ...r, buy: num(m[1 + ci]), sell: num(m[4]), date: d ? d[1] : null, note: `Dòng USD ${o.row}: NOTE ${m[1]}, BILL ${m[2]}, EFT ${m[3]}, bán ${m[4]}` };
+}
+
 /** Đọc dòng Unibank trong bảng "Taux affichés par les banques" của BRH. Tách riêng để kiểm thử bằng HTML mẫu. */
 export function parseBrhBanks(r: { txt: string; http?: number; robots?: string; url?: string }): RawReading {
   const t = text(r.txt), k = t.search(/\bUnibank\b/i);
@@ -247,34 +263,57 @@ export function parseBrhBanks(r: { txt: string; http?: number; robots?: string; 
   return { ...r, buy, sell, date: d ? `${d[3]}-${p2(MOIS[d[2]])}-${p2(d[1])}` : null, note: 'Giá Unibank niêm yết, theo bảng công bố của BRH' };
 }
 
-// Binance P2P: giá tự do quy đổi qua USDT. Trung vị giá của 10 quảng cáo đầu mỗi chiều.
-// Mua = chiều người dùng bán USDT (giá thấp), Bán = chiều người dùng mua USDT (giá cao).
-const P2P = 'https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search';
+// Binance P2P: giá tự do quy đổi qua USDT, theo tài liệu chính thức của Binance (Binance Skills Hub, mục P2P):
+// địa chỉ công khai, không cần đăng nhập, trên www.binance.com. Không dùng địa chỉ nội bộ của trang web, không vượt lớp chống bot.
+// Trung vị giá của N quảng cáo đầu mỗi chiều (N là tham số nguồn). Mua = chiều người dùng bán USDT (giá thấp), Bán = chiều người dùng mua USDT (giá cao).
+const BN = 'https://www.binance.com/bapi/c2c/v1/public/c2c/agent';
 const median = (a: number[]): number | null => { const b = [...a].sort((x, y) => x - y), n = b.length; return n ? (n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2) : null; };
-async function p2pSide(fiat: string, tradeType: 'BUY' | 'SELL') {
-  const rb = await robotsAllows(P2P);
+/** Lấy giá từ một phần tử danh sách quảng cáo (chấp nhận cả dạng { adv: { price } } và { price }). */
+export const adPrice = (x: any): number | null => { const v = num(x?.adv?.price ?? x?.price); return v != null && v > 0 ? v : null; };
+/** Danh sách phần tử trong phản hồi: data là mảng, hoặc data.list / data.data / data.ads. */
+export const adList = (j: any): any[] => (Array.isArray(j?.data) ? j.data : Array.isArray(j?.data?.list) ? j.data.list : Array.isArray(j?.data?.data) ? j.data.data : Array.isArray(j?.data?.ads) ? j.data.ads : []);
+async function bnGet(path: string) {
+  const u = BN + path, rb = await robotsAllows(u);
   if (!rb.ok) throw new Stop('blocked', 'robots.txt của trang không cho bot đọc địa chỉ này');
   let r: Response;
-  try {
-    r = await fetch(P2P, { method: 'POST', headers: { 'user-agent': UA, 'content-type': 'application/json', accept: 'application/json' }, signal: AbortSignal.timeout(T_OUT),
-      body: JSON.stringify({ asset: 'USDT', fiat, tradeType, page: 1, rows: 10, payTypes: [], publisherType: null }) });
-  } catch (e: any) { throw new Stop('error', e.name === 'TimeoutError' ? 'Quá 12 giây không phản hồi' : 'Không kết nối được (' + (e.cause?.code || e.message) + ')'); }
-  if ([401, 403, 429, 451].includes(r.status)) throw new Stop('blocked', 'Trang từ chối bot (mã ' + r.status + ')', r.status);
-  if (!r.ok) throw new Stop('error', 'Trang trả mã ' + r.status, r.status);
+  try { r = await fetch(u, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(T_OUT) }); }
+  catch (e: any) { throw new Stop('error', e.name === 'TimeoutError' ? 'Quá 12 giây không phản hồi' : 'Không kết nối được (' + (e.cause?.code || e.message) + ')'); }
+  if ([401, 403, 429, 451].includes(r.status)) throw new Stop('blocked', 'Binance từ chối (mã ' + r.status + ')', r.status);
+  if (!r.ok) throw new Stop('error', 'Binance trả mã ' + r.status, r.status);
   let j: any; try { j = await r.json(); } catch { throw new Stop('format', 'Không phải JSON', r.status); }
-  const prices = (j.data || []).map((x: any) => num(x?.adv?.price)).filter((v: number | null): v is number => v != null && v > 0);
-  return { http: r.status, n: prices.length, med: median(prices), robots: rb.note };
+  if (j && j.success === false) throw new Stop('format', 'Binance báo lỗi: ' + String(j.message || j.code || '').slice(0, 120), r.status);
+  return { http: r.status, j, robots: rb.note };
 }
-LIST.push({ id: 'binance', name: 'Binance P2P', kind: 'Sàn P2P', method: 'File máy đọc (JSON)', url: () => P2P,
-  async read(_u, src) {
+async function p2pSide(fiat: string, tradeType: 'BUY' | 'SELL', o: Opts) {
+  const q = new URLSearchParams({ fiat, asset: 'USDT', tradeType, limit: String(o.rows ?? 10) });
+  if (o.payMethod) q.set('tradeMethodIdentifiers', String(o.payMethod));
+  const a = await bnGet('/ad-list?' + q);
+  const prices = adList(a.j).map(adPrice).filter((v): v is number => v != null);
+  if (prices.length) return { http: a.http, robots: a.robots, n: prices.length, med: median(prices), how: 'quảng cáo' };
+  // không có quảng cáo: thử giá tham khảo của Binance cho chiều này
+  const p = await bnGet('/quote-price?' + new URLSearchParams({ fiat, asset: 'USDT', tradeType }));
+  const d = p.j?.data, v = num(Array.isArray(d) ? d[0]?.price ?? d[0] : d?.price ?? d?.referencePrice ?? d);
+  return { http: p.http, robots: p.robots, n: 0, med: v != null && v > 0 ? v : null, how: 'giá tham khảo' };
+}
+LIST.push({ id: 'binance', name: 'Binance P2P', kind: 'Sàn P2P', method: 'File máy đọc (JSON)', url: () => BN + '/ad-list',
+  async read(_u, src, o) {
     const fiat = String(src.cur);
-    const [b, s] = await Promise.all([p2pSide(fiat, 'SELL'), p2pSide(fiat, 'BUY')]);
-    if (b.med == null && s.med == null) throw new Stop('format', 'Không có quảng cáo USDT/' + fiat, b.http);
-    const buy = b.med ?? s.med, sell = s.med ?? b.med;
-    return { http: b.http, robots: b.robots, buy, sell, date: null, note: `Trung vị ${b.n} quảng cáo mua, ${s.n} quảng cáo bán USDT/${fiat}` };
+    const b = await p2pSide(fiat, 'SELL', o), s2 = await p2pSide(fiat, 'BUY', o);
+    if (b.med == null && s2.med == null) throw new Stop('format', 'Binance không có quảng cáo hay giá tham khảo USDT/' + fiat, b.http);
+    const buy = b.med ?? s2.med, sell = s2.med ?? b.med;
+    const part = (x: typeof b, side: string) => (x.n ? `trung vị ${x.n} quảng cáo ${side}` : x.med != null ? `giá tham khảo chiều ${side}` : `không có số chiều ${side}`);
+    return { http: b.http, robots: b.robots, buy, sell, date: null, note: `USDT/${fiat}: ${part(b, 'mua')}, ${part(s2, 'bán')}` };
   } });
 
 export const READERS: Record<string, Reader> = Object.fromEntries(LIST.map(x => [x.id, x]));
+/** Bộ đọc dùng được cho mọi thị trường (đọc theo mã tiền của thị trường); các bộ đọc khác gắn với một trang của một nước. */
+export const ANY_CURRENCY = new Set(['binance']);
+/** Danh sách bộ đọc cho Quản trị › Nguồn (chọn bot cho từng thị trường). Trang mới chưa có bộ đọc thì bổ sung trong mã nguồn. */
+export const readerList = () => [
+  { id: 'manual', name: 'Nhập tay', method: 'Chuyên viên nhập', host: '', tz: null as string | null, anyCurrency: true },
+  ...LIST.map(x => ({ id: x.id, name: x.name, method: x.method, host: hostOf(x.url()), tz: x.tz || null, anyCurrency: ANY_CURRENCY.has(x.id) })),
+];
+const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 
 // Đọc một nguồn. src: { reader, tz (múi giờ thị trường), cur }. Trả kết quả thống nhất, không ném lỗi.
 export async function readSource(src: ReaderSource): Promise<Reading> {
@@ -284,8 +323,12 @@ export async function readSource(src: ReaderSource): Promise<Reading> {
   const u = R.url();
   const base = { url: u, readAt: new Date().toISOString() };
   try {
-    const r = await R.read(u, src);
+    const o = cleanOpts(src.reader, src.opts);
+    const r = await R.read(u, src, o);
     if (r.buy == null || r.sell == null || !(r.buy > 0) || !(r.sell > 0)) throw new Stop('format', 'Số đọc được không hợp lệ', r.http);
+    // hệ số mua bán (Quản trị › Nguồn): vd Myanmar mua = giá CBM × 99,7%, bán = × 100,3%
+    const fb = Number(o.buyPct ?? 100) / 100, fs = Number(o.sellPct ?? 100) / 100;
+    if (fb !== 1 || fs !== 1) { r.note = [r.note, `Số nguồn ${r.buy}/${r.sell}, hệ số mua ${o.buyPct}%, bán ${o.sellPct}%`].filter(Boolean).join('. '); r.buy *= fb; r.sell *= fs; }
     const today = isoLocal(src.tz);
     const stale = !!r.date && r.date < today;
     return { ...base, url: r.url || u, status: stale ? 'stale' : 'ok', reason: stale ? 'Nguồn chưa có số ngày ' + today.split('-').reverse().join('/') + ', đang hiện số ngày ' + r.date!.split('-').reverse().join('/') : '',

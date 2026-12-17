@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
 import type { TableColumnsType } from 'antd';
 import type { Dayjs } from 'dayjs';
-import { Card, Table, Flex, Tag, Button, Drawer, Form, Input, InputNumber, Select, Switch, Tabs, TimePicker, Typography, Tooltip, App as AntApp } from 'antd';
+import { Card, Flex, Tag, Button, Drawer, Form, Input, InputNumber, Select, Switch, Tabs, TimePicker, Typography, Tooltip, App as AntApp } from 'antd';
 import { SettingOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import { vnTime } from '../../../core/config.ts';
 import { fmt } from '../../../core/store/data.ts';
-import { PageHead, useStore, go, useAction } from '../../../core/ui/kit.tsx';
+import { PageHead, useStore, go, useAction, RTable } from '../../../core/ui/kit.tsx';
 import { post, put } from '../../../core/api/client.ts';
 
 import { BST, ErrBox, KIND, LVL, dmyS, hmT, useGet } from '../shared.tsx';
 import { RateBotResults } from './RateBotResults.tsx';
 import { NewsBot } from './NewsBotPanel.tsx';
 import type { BotResultRow, BotStatus, SourceRow } from '../../../../shared/contracts/admin.ts';
+import { cleanOpts, optsOf } from '../../../../shared/contracts/readers.ts';
 
 /* ---------------- Nguồn và bot (TN14.1, ĐX5, ĐX6) ---------------- */
 export function Sources() {
@@ -19,12 +20,14 @@ export function Sources() {
   const tab = ['kiem-tra', 'tin-tuc'].includes(param as string) ? param as string : 'cau-hinh';
   const act = useAction();
   const [list, reload, err] = useGet<SourceRow[]>('admin/sources');
+  const [readers] = useGet<{ id: string; name: string; method: string; host: string; anyCurrency: boolean }[]>('admin/readers');
   const [ed, setEd] = useState<SourceRow | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [form] = Form.useForm();
-  const open = (r: SourceRow) => { setEd(r); form.setFieldsValue({ ...r, run_at: hmT(r.run_at), run_at2: hmT(r.run_at2) }); };
-  const save = () => form.validateFields().then(async (v: Record<string, unknown> & { run_at: Dayjs; run_at2?: Dayjs | null }) => {
-    await act(() => put('admin/sources/' + ed!.id, { ...v, run_at: v.run_at.format('HH:mm'), run_at2: v.run_at2 ? v.run_at2.format('HH:mm') : null }), 'Đã lưu cấu hình, áp dụng từ lượt chạy kế tiếp');
+  const reader = Form.useWatch('reader', form) as string | undefined;
+  const open = (r: SourceRow) => { setEd(r); form.resetFields(); form.setFieldsValue({ ...r, run_at: hmT(r.run_at), run_at2: hmT(r.run_at2), deadline: hmT(r.deadline || '17:30'), opts: cleanOpts(r.reader, r.opts) }); };
+  const save = () => form.validateFields().then(async (v: Record<string, unknown> & { run_at: Dayjs; run_at2?: Dayjs | null; deadline?: Dayjs | null }) => {
+    await act(() => put('admin/sources/' + ed!.id, { ...v, run_at: v.run_at.format('HH:mm'), run_at2: v.run_at2 ? v.run_at2.format('HH:mm') : null, deadline: v.deadline ? v.deadline.format('HH:mm') : undefined }), 'Đã lưu cấu hình, áp dụng từ lượt chạy kế tiếp');
     setEd(null);
   });
   const toggle = (r: SourceRow, on: boolean) => act(() => put('admin/sources/' + r.id, { enabled: on }), on ? 'Đã bật nguồn' : 'Đã tắt nguồn');
@@ -49,7 +52,7 @@ export function Sources() {
       <PageHead title="Nguồn và bot" tn="TN14.1 · ĐX5 · ĐX6" desc="Mỗi nguồn có cấu hình riêng: địa chỉ, cách đọc số, mức tự động, giờ chạy, số lần thử lại và phương án dự phòng. Đổi cấu hình có ghi nhật ký." />
       <ErrBox err={err} />
       <Tabs activeKey={tab} onChange={k => go(k === 'cau-hinh' ? 'qt-nguon' : 'qt-nguon/' + k)} items={[
-        { key: 'cau-hinh', label: 'Cấu hình nguồn', children: <Card><Table size="middle" rowKey="id" loading={!list} columns={cols} dataSource={list || []} pagination={false} scroll={{ x: 1150 }} /></Card> },
+        { key: 'cau-hinh', label: 'Cấu hình nguồn', children: <Card><RTable size="middle" rowKey="id" loading={!list} columns={cols} dataSource={list || []} pagination={false} scroll={{ x: 1150 }} /></Card> },
         { key: 'kiem-tra', label: 'Kết quả bot tỷ giá', children: <RateBotResults /> },
         { key: 'tin-tuc', label: 'Bot tin tức', children: <NewsBot /> },
       ]} />
@@ -59,7 +62,11 @@ export function Sources() {
           { key: 'c', label: 'Cấu hình', children: (
             <Form form={form} layout="vertical">
               <Form.Item name="name" label="Tên nguồn" rules={[{ required: true }]}><Input /></Form.Item>
-              <Form.Item label="Địa chỉ trang hoặc API" extra="Địa chỉ gắn với bộ đọc của nguồn; đổi địa chỉ cần sửa bộ đọc trong mã nguồn."><Input value={ed.url} disabled /></Form.Item>
+              <Form.Item name="reader" label="Bot lấy số" tooltip="Chọn bộ đọc có sẵn; trang mới chưa có bộ đọc thì đội phát triển bổ sung trong mã nguồn. Giá tự do đọc được từ Binance P2P cho mọi đồng tiền"
+                extra={reader && reader !== ed.reader ? 'Đổi bot thì tham số bộ đọc về mặc định; bấm Lưu rồi mở lại để chỉnh tham số.' : undefined}>
+                <Select options={(readers || []).filter(r => r.id === 'manual' || r.anyCurrency || ed.kind === 'listed').map(r => ({ value: r.id, label: r.id === 'manual' ? 'Nhập tay (không có bot)' : `${r.name} · ${r.method}${r.host ? ' · ' + r.host : ''}` }))} />
+              </Form.Item>
+              <Form.Item label="Địa chỉ trang hoặc API" extra="Địa chỉ đi theo bộ đọc đã chọn."><Input value={ed.url} disabled /></Form.Item>
               <Form.Item name="lvl" label="Mức tự động (ĐX6)" extra="API ổn định nhất; đọc trang web cần sửa khi trang đổi giao diện; nhập tay khi chưa có nguồn máy đọc được."><Select options={Object.keys(LVL).map(v => ({ value: v, label: v }))} /></Form.Item>
               <Form.Item name="rule" label="Quy tắc lấy số (ĐX5)"><Input.TextArea rows={2} /></Form.Item>
               <Flex gap={12}>
@@ -71,6 +78,15 @@ export function Sources() {
                 <Form.Item name="retry" label="Số lần thử lại" style={{ flex: 1 }}><InputNumber min={0} max={10} style={{ width: '100%' }} /></Form.Item>
                 <Form.Item name="gap" label="Cách nhau" style={{ flex: 1 }}><InputNumber min={1} max={120} style={{ width: '100%' }} suffix="phút" /></Form.Item>
               </Flex>
+              <Form.Item name="deadline" label={`Hạn nhập bù (giờ ${ed.tz})`} tooltip="Ngày làm việc quá giờ này vẫn chưa có số thì hệ thống giữ số ngày trước để không trống dữ liệu; bot hoặc chuyên viên nhập số thật sau đó sẽ thay"><TimePicker format="HH:mm" style={{ width: 160 }} /></Form.Item>
+              {(reader || ed.reader) === ed.reader && optsOf(ed.reader).length > 0 && <Typography.Text strong style={{ display: 'block', margin: '4px 0 8px' }}>Tham số bộ đọc</Typography.Text>}
+              {(reader || ed.reader) === ed.reader && optsOf(ed.reader).map(o => (
+                <Form.Item key={o.key} name={['opts', o.key]} label={o.label} tooltip={o.help}>
+                  {o.type === 'select' ? <Select options={o.options!.map(v => ({ value: v, label: v }))} style={{ width: 200 }} />
+                    : o.type === 'number' ? <InputNumber min={o.min} max={o.max} step={o.step} suffix={o.suffix} style={{ width: 200 }} />
+                      : <Input allowClear placeholder="Để trống là mặc định" style={{ width: 260 }} />}
+                </Form.Item>
+              ))}
               <Form.Item name="fallback" label="Khi lỗi hết số lần thử"><Select options={['Nhập tay', 'Giữ số ngày trước và cảnh báo', 'Lấy nguồn dự phòng'].map(v => ({ value: v, label: v }))} /></Form.Item>
               <Form.Item name="enabled" label="Đang bật" valuePropName="checked"><Switch /></Form.Item>
             </Form>) },
@@ -88,7 +104,7 @@ function RunBtn({ r, busy, run }: { r: SourceRow; busy: string | null; run: (r: 
 }
 function SourceLog({ id }: { id: string }) {
   const [rows] = useGet<BotResultRow[]>('admin/bot/results?days=7&source=' + encodeURIComponent(id));
-  return <Table size="small" rowKey="id" loading={!rows} dataSource={rows || []} pagination={{ pageSize: 15, showSizeChanger: false }} columns={[
+  return <RTable size="small" rowKey="id" loading={!rows} dataSource={rows || []} pagination={{ pageSize: 15, showSizeChanger: false }} columns={[
     { title: 'Thời điểm', dataIndex: 'at', render: vnTime, width: 140 },
     { title: 'Kết quả', dataIndex: 'status', render: (v: BotStatus) => <Tag color={BST[v]?.[0]}>{BST[v]?.[1] || v}</Tag> },
     { title: 'Ngày số', dataIndex: 'src_date', render: dmyS },

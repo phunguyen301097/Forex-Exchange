@@ -10,15 +10,17 @@ import type { HolidayRow, Source } from '../../../shared/contracts/catalog.ts';
 import type { Me } from '../../../shared/contracts/auth.ts';
 import type { Thresholds } from '../../../shared/contracts/settings.ts';
 import type { GroupedRates, RateTuple, RatesHistory } from '../../../shared/contracts/rates.ts';
+import type { PublicBootstrap, PublicRateTuple } from '../../../shared/contracts/public.ts';
+import type { SystemParams } from '../../../shared/contracts/settings.ts';
 
 type Num = number | null;
 /** Một phiên bản kế hoạch VTG của thị trường (giá trị theo 12 tháng). */
-export interface PlanVersion { id: number; year: number; v: number; eff: Date; by: string; note: string | null; vals: number[]; draft: boolean }
+export interface PlanVersion { id: number; year: number; v: number; eff: Date; by: string; note: string | null; vals: number[]; buy: number[] | null; sell: number[] | null; base: number | null; name: string | null; draft: boolean }
 /** Một phiên bản kế hoạch dự báo đã chốt: tháng (0–11) -> giá trị. */
 export interface FcVersion { v: number; at: Date; by: string; how: string; vals: Record<number, number> }
 /** Thị trường phía trình duyệt: thông tin danh mục cộng các chuỗi theo ngày (chỉ số i ứng với D[i]). */
 export interface MarketView {
-  id: string; name: string; cur: string; dec: number; tz: string; i: number; pi: number; intra: string | null;
+  id: string; name: string; cur: string; dec: number; tz: string; i: number; pi: number; intra: string | null; aliases: string;
   rule: string | null; src: string; url: string; run?: string; lvl?: string; lag: number; freeSrc: string | null; freeManual: boolean;
   mid: Num[]; b: Num[]; s: Num[]; flag: string[]; srcs: (string | null)[]; has: boolean[];
   fr: Num[] | null; frFlag?: (string | null)[]; frMissing: boolean;
@@ -74,16 +76,33 @@ export const noQuote = (id: string, i: number) => isWk(i) || isHol(id, i);
 export const RN: Record<string, string> = { viewer: 'Người xem', cv: 'Chuyên viên P.ĐTTC', admin: 'Quản trị P.KTCN' };
 // Kho chung: người đang đăng nhập, cảnh báo, lịch sử sửa số, lần chạy dự báo, ngưỡng, ngày nghỉ.
 export const S: Store = { me: null, env: '', alerts: [], log: [], runs: [], thr: {}, holidays: [], lastImport: null };
-export const FLAG: Record<string, string> = { auto: 'Tự động', manual: 'Thủ công', history: 'Lịch sử' };
+export const FLAG: Record<string, string> = { auto: 'Tự động', manual: 'Thủ công', history: 'Lịch sử', held: 'Giữ số ngày trước' };
 
-function buildSeries(rows: RateTuple[], idx: Map<string, number>) {
+// Xem không cần đăng nhập: dữ liệu đọc qua API public/* (chỉ Bảng điện, Biểu đồ), số không kèm cờ và nguồn.
+export let GUEST = false;
+/** Trang mở được khi xem không đăng nhập (đường dẫn cũ #thi-truong chuyển sang Biểu đồ). Không có xuất file. */
+export const PUBLIC_PAGES = ['bang-dien', 'bieu-do', 'tin-tuc', 'thi-truong'];
+export const setGuest = (v: boolean) => { GUEST = v; };
+/** Đường dẫn API đọc tỷ giá theo chế độ đang dùng. */
+export const ratesPath = (p: 'rates/today' | 'rates/history') => (GUEST ? 'public/' + p : p);
+/** Dữ liệu ban đầu khi xem không đăng nhập: dựng thành dạng Bootstrap, các phần nội bộ để trống.
+ *  Tham số không có trong bản công khai lấy giá trị đang có ở CFG (giao diện chỉ dùng tham số Bảng điện và Biểu đồ). */
+export function guestBootstrap(p: PublicBootstrap): Bootstrap {
+  const params = { ...p.params, parallelFrom: null, forecast: { ...CFG.forecast } } as SystemParams;
+  return {
+    ...p, me: null, params, thr: { remind: CFG.freeReminder } as Thresholds, sources: [], plans: [], fcVersions: [], alerts: [], edits: [], runs: [], firstAuto: {}, lastImport: null,
+    rates: p.rates as unknown as GroupedRates, // bộ dựng chuỗi đọc được bộ số không cờ (xem buildSeries)
+  };
+}
+
+function buildSeries(rows: (RateTuple | PublicRateTuple)[], idx: Map<string, number>) {
   const n = D.length, mid: Num[] = new Array(n).fill(null), b: Num[] = new Array(n).fill(null), s: Num[] = new Array(n).fill(null), flag: (string | null)[] = new Array(n).fill(null), src: (string | null)[] = new Array(n).fill(null);
   const has: boolean[] = new Array(n).fill(false);
-  for (const [d, buy, sell, md, f, so] of rows) { const i = idx.get(d); if (i == null) continue; mid[i] = md; b[i] = buy ?? md; s[i] = sell ?? md; flag[i] = FLAG[f] || f; src[i] = so; has[i] = true; }
+  for (const [d, buy, sell, md, f, so] of rows as RateTuple[]) { const i = idx.get(d); if (i == null) continue; mid[i] = md; b[i] = buy ?? md; s[i] = sell ?? md; flag[i] = f ? FLAG[f] || f : 'Đã công bố'; src[i] = so ?? null; has[i] = true; }
   // số trước ngày đầu của khoảng xem: lấy dòng cuối trước START để nối tiếp
-  let last: RateTuple | null = null;
+  let last: RateTuple | PublicRateTuple | null = null;
   for (const r of rows) { if (r[0] < ymd(D[0])) last = r; else break; }
-  let pm: Num = last ? last[3] : null, pb: Num = last ? last[1] ?? last[3] : null, ps: Num = last ? last[2] ?? last[3] : null, psrc: string | null = last ? last[5] : null;
+  let pm: Num = last ? last[3] : null, pb: Num = last ? last[1] ?? last[3] : null, ps: Num = last ? last[2] ?? last[3] : null, psrc: string | null = last ? (last as RateTuple)[5] ?? null : null;
   return { mid, b, s, flag, src, has, fill: (id: string, alertMissing: boolean) => {
     for (let i = 0; i < n; i++) {
       if (has[i]) { pm = mid[i]; pb = b[i]; ps = s[i]; psrc = src[i]; continue; }
@@ -102,7 +121,7 @@ export const historyReady = () => !LAST_BOOT?.loaded?.hasOlder || !!HIST;
 export const onHistory = (f: () => void) => { histSubs.add(f); return () => histSubs.delete(f); };
 export function loadHistory(): Promise<void> {
   if (historyReady()) return Promise.resolve();
-  if (!histP) histP = queryClient.fetchQuery({ queryKey: qk.history, queryFn: () => get<RatesHistory>('rates/history'), staleTime: Infinity })
+  if (!histP) histP = queryClient.fetchQuery({ queryKey: qk.history, queryFn: () => get<RatesHistory>(ratesPath('rates/history')), staleTime: Infinity })
     .then(h => { HIST = h; initData(LAST_BOOT as Bootstrap); histSubs.forEach(f => f()); })
     .catch(e => { histP = null; throw e; });
   return histP;
@@ -145,7 +164,7 @@ export function initData(boot: Bootstrap): void {
     const m = (old[mk.id] || {}) as MarketView;
     for (const k of Object.keys(m)) delete (m as unknown as Record<string, unknown>)[k];
     Object.assign(m, {
-      id: mk.id, name: mk.name, cur: mk.cur, dec: mk.dec, tz: mk.tz, i: mk.i, pi: mk.pi, intra: mk.intra ? mk.intra_note || 'Nguồn cập nhật nhiều lần trong ngày' : null,
+      id: mk.id, name: mk.name, aliases: mk.aliases || '', cur: mk.cur, dec: mk.dec, tz: mk.tz, i: mk.i, pi: mk.pi, intra: mk.intra ? mk.intra_note || 'Nguồn cập nhật nhiều lần trong ngày' : null,
       rule: listedSrc?.rule || mk.rule, src: listedSrc?.name || '–', url: listedSrc?.url || '', run: listedSrc?.run_at, lvl: listedSrc?.lvl, lag: listedSrc?.lag || 0,
       freeSrc: freeSrc?.name || null, freeManual: !!freeSrc?.manual,
     });
@@ -157,7 +176,7 @@ export function initData(boot: Bootstrap): void {
       m.fr = fs.mid; m.frFlag = fs.flag; m.frMissing = !fs.has[L] && !noQuote(mk.id, L);
     } else { m.fr = null; m.frMissing = false; }
     m.ohlc = boot.ohlc[mk.id] ? Object.fromEntries(Object.entries(boot.ohlc[mk.id]).map(([d, v]) => [idx.get(d), v] as const).filter(([i]) => i != null)) : null;
-    m.verAll = boot.plans.filter(p => p.market_id === mk.id).map(p => ({ id: p.id, year: p.year, v: p.v, eff: parseYmd(p.eff) as Date, by: p.by_name, note: p.note, vals: p.vals.map(Number), draft: p.draft }));
+    m.verAll = boot.plans.filter(p => p.market_id === mk.id).map(p => ({ id: p.id, year: p.year, v: p.v, eff: parseYmd(p.eff) as Date, by: p.by_name, note: p.note, vals: p.vals.map(Number), buy: p.buy ? p.buy.map(Number) : null, sell: p.sell ? p.sell.map(Number) : null, base: p.base == null ? null : Number(p.base), name: p.name, draft: p.draft }));
     m.ver = m.verAll.filter(p => p.year === Y);
     m.fv = boot.fcVersions.map(v => {
       const vals: Record<number, number> = {}; for (const [k, x] of Object.entries(v.vals[mk.id] || {})) if (+k.slice(0, 4) === Y) vals[+k.slice(5) - 1] = x;
@@ -196,6 +215,6 @@ export const fvPlanEnd = (m: MarketView, mo: number, vno?: number | null) => { c
 export const firstOf = (y: number, mo: number) => { let i = dayIdx(y, mo, 1); while (i < L && isWk(i)) i++; return i; };
 export const freeDev = (m: MarketView, i: number) => { const f = m.fr ? m.fr[i] : null, md = m.mid[i]; return ok(f) && ok(md) ? (f / md - 1) * 100 : null; };
 export const monthAvg = (_m: MarketView, ser: Num[], mo: number) => { const a = Math.max(0, dayIdx(Y, mo, 1)), b = Math.min(L, dayIdx(Y, mo + 1, 1) - 1); let s = 0, c = 0; for (let i = a; i <= b; i++) { const x = ser[i]; if (!isWk(i) && ok(x)) { s += x; c++; } } return { avg: c ? s / c : null, a, b }; };
-export const flagColor = (f: string | null | undefined): string => (({ 'Tự động': 'success', 'Lịch sử': 'default', 'Không niêm yết': 'default', 'Thủ công': 'processing', 'Lỗi nguồn': 'error', 'Chờ công bố': 'warning', 'Chờ nhập tay': 'warning', 'Chưa có số': 'default' } as Record<string, string>)[f || ''] || 'default');
+export const flagColor = (f: string | null | undefined): string => (({ 'Tự động': 'success', 'Lịch sử': 'default', 'Không niêm yết': 'default', 'Thủ công': 'processing', 'Lỗi nguồn': 'error', 'Chờ công bố': 'warning', 'Chờ nhập tay': 'warning', 'Chưa có số': 'default', 'Giữ số ngày trước': 'default' } as Record<string, string>)[f || ''] || 'default');
 // chỉ số ngày có số cách ngày i đúng một năm (tìm ngày gần nhất không quá i - 365)
 export const yearAgo = (i: number) => (i - 365 >= 0 ? i - 365 : null);
