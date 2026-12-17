@@ -88,7 +88,7 @@ export function createContainer() {
     autoLockForecast: () => forecast.autoLock(),
     minutesSinceRun: kind => sources.minutesSinceRun(kind),
     sourceExists: id => sources.exists(id),
-    purge: async params => { await sources.purgeResults(params.bot.keepResultDays); await rates.purgeTicks(); await publicView.purge(params.publicView.keepDays); },
+    purge: async params => { await sources.purgeResults(params.bot.keepResultDays); await rates.purgeTicks(); await rates.purgeTrash(params.trashDays); await publicView.purge(params.publicView.keepDays); },
   });
   const monitoring = createMonitoringModule({ db, sources: sources.monitoring, flagsSince: from => rates.queries.flagsSince(from) });
   const workspace = createWorkspaceModule({ db, catalog: catalog.snapshot, range: (a, b) => rates.queries.range(a, b), tickIfStale: () => scheduler.tickIfStale() });

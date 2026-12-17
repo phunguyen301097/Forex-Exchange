@@ -68,6 +68,7 @@ export function Params() {
                 <div style={{ flex: 1, minWidth: 160 }}>{num(['bot', 'lastSessionGraceMinutes'], 'Đọc thêm sau phiên cuối', 0, 600, 'phút', 'Nguồn trong ngày và giá tự do')}</div>
                 <div style={{ flex: 1, minWidth: 160 }}>{num(['bot', 'keepResultDays'], 'Giữ nhật ký bot', 7, 3650, 'ngày')}</div>
               </Flex>
+              {num('trashDays', 'Giữ dòng số đã xoá trong thùng rác', 1, 3650, 'ngày', 'Quá hạn thì xoá hẳn, không khôi phục được (Quản trị › Dữ liệu tỷ giá › Thùng rác)')}
             </Card>
           </Col>
           <Col xs={24} lg={12}>

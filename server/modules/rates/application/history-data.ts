@@ -25,18 +25,25 @@ export class HistoryData {
     private readonly deps: { markets(): Promise<Market[]>; settings(): Promise<Settings>; plans: SamplePlans },
   ) {}
 
-  /** Nạp dữ liệu lịch sử (trình duyệt đọc file, gửi lên từng dòng đã tách cột).
-   *  Không ghi đè số bot hoặc chuyên viên đã nhập; ghi đè số lịch sử cũ cùng ngày. */
+  /** Nạp dữ liệu lịch sử (trình duyệt đọc file, gửi lên từng dòng đã tách cột; file lớn chia nhiều phần, các phần sau gửi batchId).
+   *  Không ghi đè số bot, nhập tay hay giữ số. mode overwrite: ghi đè số lịch sử cũ cùng ngày; fill: chỉ điền ngày còn trống.
+   *  Mỗi dòng nhớ mã lần nạp để xem lại và hoàn tác (Quản trị › Dữ liệu tỷ giá). */
   async import(user: CurrentUser, body: Input<typeof ImportHistoryInput>, ip: string | null) {
     const { rows } = body;
     const markets = new Map((await this.deps.markets()).map(r => [r.id, r]));
     const { errors, good } = checkImportRows(rows, markets, tz => localDate(tz));
     if (errors.length && !body.skipErrors) return { status: 422, body: { error: `Có ${errors.length} dòng lỗi, chưa nạp dòng nào`, errors: errors.slice(0, 200), okRows: good.length } };
-    const n = await this.repo.insertBulk(good, 'history', body.source, user.id, { overwriteHistory: true });
-    await this.repo.logImport(user.name, body.file, rows.length, n, errors.length ? `Bỏ qua ${errors.length} dòng lỗi` : null);
+    let batchId = body.batchId ?? null, mode = body.mode;
+    if (batchId) {
+      const b = await this.repo.getBatch(batchId);
+      if (!b || b.undone_at || b.user_id !== user.id) throw new HttpError(409, 'Lần nạp này đã đóng, hãy nạp lại file từ đầu');
+      mode = b.mode === 'fill' ? 'fill' : 'overwrite';
+    } else batchId = await this.repo.createBatch({ userId: user.id, userName: user.name, file: body.file.replace(/ \(phần \d+\)$/, ''), mode, source: body.source });
+    const n = await this.repo.insertBulk(good, 'history', body.source, user.id, { overwriteHistory: mode === 'overwrite', batchId });
+    await this.repo.addToBatch(batchId, rows.length, n, errors);
     await this.events.publish({ type: 'HistoryImported', rows: rows.length, ok: n,
-      audit: { actor: user, type: 'Dữ liệu', action: `Nạp dữ liệu lịch sử ${body.file}: ${n}/${rows.length} dòng`, detail: { errors: errors.length }, ip } }, this.db);
-    return { ok: n, total: rows.length, skipped: rows.length - n - errors.length, errors: errors.slice(0, 200) };
+      audit: { actor: user, type: 'Dữ liệu', action: `Nạp dữ liệu lịch sử ${body.file} (lần nạp #${batchId}, ${mode === 'fill' ? 'chỉ điền ngày trống' : 'ghi đè số lịch sử cùng ngày'}): ${n}/${rows.length} dòng`, detail: { errors: errors.length, batchId }, ip } }, this.db);
+    return { ok: n, total: rows.length, skipped: rows.length - n - errors.length, errors: errors.slice(0, 200), batchId };
   }
 
   /** Dữ liệu mẫu cho dev, uat: chuỗi tỷ giá giả lập, chỉ thêm vào ngày còn trống, nguồn ghi "Dữ liệu mẫu". Production không cho chạy. */
@@ -78,8 +85,9 @@ export class HistoryData {
       const vals = [...Array(12)].map((_, mo) => +(anchor * (1 + A.g * (mo - 6) / 12) * 0.995).toFixed(6));
       if (await this.deps.plans.insertSampleIfMissing(m.id, Y, vals, user)) plans++;
     }
-    const n = await this.repo.insertBulk(rows, 'history', 'Dữ liệu mẫu', user?.id || null);
-    await this.repo.logImport(user?.name || 'Hệ thống', 'Dữ liệu mẫu', rows.length, n, 'Môi trường thử');
+    const batchId = await this.repo.createBatch({ userId: user?.id ?? null, userName: user?.name || 'Hệ thống', file: 'Dữ liệu mẫu', mode: 'fill', source: 'Dữ liệu mẫu' });
+    const n = await this.repo.insertBulk(rows, 'history', 'Dữ liệu mẫu', user?.id || null, { batchId });
+    await this.repo.addToBatch(batchId, rows.length, n, []);
     return { rates: n, plans };
   }
 }

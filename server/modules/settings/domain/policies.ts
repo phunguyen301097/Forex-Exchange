@@ -23,6 +23,7 @@ const ParamsPatch = looseObject({
   liveRefreshMinutes: optInt(1, 120, 'Chu kỳ đọc lại Bảng điện'),
   historyYears: optInt(1, 30, 'Số năm lịch sử'),
   bootYears: optInt(1, 30, 'Số năm tải ngay khi mở'),
+  trashDays: optInt(1, 3650, 'Số ngày giữ thùng rác'),
   forecast: looseObject({
     yearsAhead: optInt(1, 10, 'Số năm dự báo'),
     chartYearsDefault: optInt(0, 10, 'Năm vẽ biểu đồ dự báo'),

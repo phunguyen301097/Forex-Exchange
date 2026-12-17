@@ -78,7 +78,7 @@ export function ForecastTab({ m }: { m: MarketView }) {
         description={<span>{ASSUME_BS}{m.fr ? ' ' + ASSUME_FREE() : ''}</span>} />
       {short && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={`Chưa đủ số liệu để dự báo ${m.name}`}
         description={<span>Cần ít nhất {fmt(need)} phiên có số, hiện có {fmt(have)} phiên. Dự báo tự chạy khi đủ số liệu.
-          {role === 'admin' && <> Quản trị có thể nạp lịch sử ở <a onClick={() => go('qt-du-lieu')}>Dữ liệu lịch sử</a> hoặc đổi số phiên tối thiểu ở <a onClick={() => go('qt-tham-so')}>Tham số hệ thống</a>.</>}</span>} />}
+          {role === 'admin' && <> Quản trị có thể nạp lịch sử ở <a onClick={() => go('qt-du-lieu')}>Dữ liệu tỷ giá</a> hoặc đổi số phiên tối thiểu ở <a onClick={() => go('qt-tham-so')}>Tham số hệ thống</a>.</>}</span>} />}
       <Card style={{ marginBottom: 16 }}>
         <Flex gap={12} wrap align="center">
           {picks.length > 0 && <Flex vertical={mobile} align={mobile ? 'stretch' : 'center'} gap={6}><Typography.Text type="secondary">Mốc</Typography.Text>

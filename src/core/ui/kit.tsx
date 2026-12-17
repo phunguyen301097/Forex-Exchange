@@ -5,7 +5,7 @@ import { Flex, Typography, Tag, Tooltip, Button, Table, List, App as AntApp } fr
 import { S, flagColor, QT06, fmt } from '../store/data.ts';
 import { post } from '../api/client.ts';
 import { CFG } from '../config.ts';
-import type { Me, Role } from '../../../shared/contracts/auth.ts';
+import { can, type Me, type Role } from '../../../shared/contracts/auth.ts';
 
 // Quy ước màu cố định theo đề xuất P.ĐTTC, dùng chung mọi màn: tỷ giá tăng (nội tệ yếu đi) là đỏ kèm dấu +,
 // tỷ giá giảm (nội tệ mạnh lên) là xanh kèm dấu −. Không còn tuỳ chọn kiểu bảng chứng khoán.
@@ -92,11 +92,11 @@ export const FlagTag = ({ f }: { f: string }) => FLAG_TIP[f]
   ? <Tooltip title={FLAG_TIP[f]}><Tag color={f === 'Lỗi nguồn' ? 'warning' : flagColor(f)}>{FLAG_LBL[f] || f}</Tag></Tooltip>
   : <Tag color={flagColor(f)}>{f}</Tag>;
 
-export const canEdit = (role: Role | null | undefined) => role === 'cv';
+export const canEdit = (role: Role | null | undefined) => can(role, 'editRates');
 export function EditBtn({ role, children, ...p }: ButtonProps & { role: Role | null | undefined }) {
   const ok = canEdit(role);
   const b = <Button {...p} disabled={!ok || p.disabled}>{children}</Button>;
-  return ok ? b : <Tooltip title={role === 'admin' ? 'Quản trị xem được nhưng không sửa số liệu nghiệp vụ' : 'Chỉ Chuyên viên P.ĐTTC thao tác được'}>{b}</Tooltip>;
+  return ok ? b : <Tooltip title={'Chỉ Chuyên viên P.ĐTTC và Quản trị thao tác được'}>{b}</Tooltip>;
 }
 
 // Ghi nhật ký "Xuất file" (máy chủ ghi các thao tác khác ngay trong API tương ứng)

@@ -63,7 +63,7 @@ const ADM: PageDef[] = [
   { key: 'qt-tham-so', icon: <ControlOutlined />, label: 'Tham số hệ thống', el: Params },
   { key: 'qt-nguoi-dung', icon: <TeamOutlined />, label: 'Người dùng và quyền', el: Users },
   { key: 'qt-nhat-ky', icon: <FileSearchOutlined />, label: 'Nhật ký thao tác', el: Audit },
-  { key: 'qt-du-lieu', icon: <DatabaseOutlined />, label: 'Dữ liệu lịch sử', el: History },
+  { key: 'qt-du-lieu', icon: <DatabaseOutlined />, label: 'Dữ liệu tỷ giá', el: History },
 ];
 const ALL: Record<string, PageDef> = { ...Object.fromEntries([...BIZ, ...ADM].map(r => [r.key, r])), ...HIDDEN };
 

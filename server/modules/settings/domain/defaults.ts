@@ -7,6 +7,7 @@ export const DEFAULT_PARAMS: SystemParams = {
   liveRefreshMinutes: 10,
   historyYears: 11,
   bootYears: 2, // số năm gần nhất tải ngay khi mở ứng dụng; phần cũ hơn chỉ tải khi mở Biểu đồ, Báo cáo, Dự báo hoặc khi rảnh
+  trashDays: 30, // số ngày giữ dòng tỷ giá đã xoá trong thùng rác, khôi phục được trong thời gian này
   parallelFrom: null, // ngày bắt đầu chạy song song bot với nhập tay (ĐX2); trống là chưa chạy song song
   forecast: { yearsAhead: 4, chartYearsDefault: 1, freeAfterMonths: 3, minPoints: 60, usI: 0.04, usPi: 0.028 }, // usI, usPi: giả định lãi suất, lạm phát USD cho mô hình ngang giá
   news: { lookbackHours: 72, refreshMinutes: 30, overviewItems: 5, botMinutes: 30, keepDays: 90 },

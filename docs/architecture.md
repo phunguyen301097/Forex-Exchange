@@ -4,7 +4,7 @@ Tài liệu cho người đọc mã: hệ thống gồm những phần nào, m�
 
 ## 1. Bối cảnh
 
-- **Người dùng:** Người xem, Chuyên viên P.ĐTTC (nhập tay, kế hoạch, dự báo), Quản trị P.KTCN (cấu hình, người dùng, nhật ký).
+- **Người dùng:** Người xem, Chuyên viên P.ĐTTC (nhập tay, kế hoạch, dự báo; chỉ thêm số, không xoá), Quản trị P.KTCN (quyền cao nhất: mọi việc của Chuyên viên, cộng cấu hình, người dùng, nhật ký và quản lý dữ liệu tỷ giá `manageData`: sửa, xoá vào thùng rác, khôi phục, nhân hệ số, hoàn tác lần nạp).
 - **Hệ thống tỷ giá** đọc tỷ giá từ trang ngân hàng trung ương, ngân hàng thương mại của 9 thị trường, giá tự do từ Binance P2P, tin tức từ GDELT và trang ngân hàng trung ương.
 - **Lịch chạy ngoài** (GitHub Actions) gọi `/api/cron/tick` theo chu kỳ; khi chưa có lịch, bot tự chạy bù lúc có người mở ứng dụng.
 
@@ -165,6 +165,8 @@ Hai lượt tới CSDL cho cả bảng. Giao diện đọc qua hook TanStack Que
 | `RateManuallyEdited` | manual-entry | rates: nến; alerts: đóng cảnh báo; audit |
 | `RateMissing` | sources (nhắc lần 2, bot bỏ cuộc) | alerts: mở cảnh báo thiếu số |
 | `HistoryImported`, `SampleLoaded` | rates | audit |
+| `RateManuallyEdited` (Quản trị sửa, thêm một dòng ở Dữ liệu tỷ giá) | rates (DataAdmin) | như nhập tay: nến, cảnh báo, nhật ký |
+| `RatesBulkChanged` (xoá, khôi phục, nhân hệ số, hoàn tác lần nạp) | rates (DataAdmin) | audit |
 | `ParallelEntryRecorded` | manual-entry | audit |
 | `AlertClosed` | alerts | audit |
 | `HolidayAdded`, `HolidayRemoved` | catalog | audit |
@@ -223,7 +225,7 @@ Bảng không có khoá ngoài: `holiday` (theo mã thị trường hoặc tất
 | settings | `setting` |
 | catalog | `market`, `holiday` |
 | sources | `source` (catalog ghi dữ liệu ban đầu khi seed), `bot_run`, `bot_result` |
-| rates | `rate`, `rate_tick`, `import_batch` |
+| rates | `rate`, `rate_tick`, `import_batch`, `import_overwrite`, `rate_trash`, `rate_change` (đọc thêm `rate_edit` để xem lịch sử một dòng) |
 | manual-entry | `rate_edit`, `parallel_entry` (ghi `rate` qua cổng của rates) |
 | alerts | `alert` |
 | news | `news_item` |
@@ -246,7 +248,10 @@ Bảng không có khoá ngoài: `holiday` (theo mã thị trường hoặc tất
 | `alert` | Cảnh báo nghiệp vụ (thiếu số, biến động lớn), duy nhất theo thị trường, loại, ngày |
 | `news_item` | Tin tức, duy nhất theo đường dẫn |
 | `plan_version`, `forecast_version`, `forecast_run` | Kế hoạch theo phiên bản, kế hoạch dự báo đã chốt, lịch sử chạy dự báo |
-| `parallel_entry`, `import_batch` | Số nhập song song để đối chiếu (ĐX2), các lần nạp dữ liệu lịch sử |
+| `parallel_entry`, `import_batch` | Số nhập song song để đối chiếu (ĐX2), các lần nạp dữ liệu lịch sử (chế độ ghi đè hoặc chỉ điền ngày trống, dòng lỗi, đã hoàn tác chưa); mỗi dòng `rate` nhớ `batch_id` |
+| `import_overwrite` | Số lịch sử cũ bị một lần nạp ghi đè, để hoàn tác trả lại đúng số cũ |
+| `rate_trash` | Thùng rác: dòng bị xoá hoặc bị hoàn tác, khôi phục được trong `params.trashDays` ngày (mặc định 30), quá hạn bộ dọn dẹp của lịch chạy xoá hẳn |
+| `rate_change` | Vết quản lý dữ liệu (sửa, thêm, xoá, khôi phục, nhân hệ số, hoàn tác) để xem lịch sử từng dòng |
 
 ## 8. Quy tắc nghiệp vụ chính
 

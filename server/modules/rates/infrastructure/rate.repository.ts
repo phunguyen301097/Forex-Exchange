@@ -62,21 +62,41 @@ export class RateRepository {
   }
   async purgeTicks() { await this.db.query(`delete from rate_tick where at < now() - interval '400 days'`); }
 
-  /** Nạp hàng loạt (lịch sử, dữ liệu mẫu): mỗi lượt 4.000 dòng. overwriteHistory: chỉ ghi đè số lịch sử cũ, không đụng số bot hay số nhập tay. */
-  async insertBulk(rows: BulkRow[], flag: RateFlag, source: string, userId: number | null = null, { overwriteHistory = false } = {}) {
+  /** Nạp hàng loạt (lịch sử, dữ liệu mẫu): mỗi lượt 4.000 dòng, mỗi dòng ghi mã lần nạp (batchId).
+   *  overwriteHistory: ghi đè số lịch sử cũ cùng ngày (không đụng số bot, nhập tay, giữ số); số cũ bị đè lưu vào
+   *  import_overwrite để hoàn tác lần nạp trả lại đúng số đó. Không ghi đè thì chỉ điền ngày còn trống. */
+  async insertBulk(rows: BulkRow[], flag: RateFlag, source: string, userId: number | null = null, { overwriteHistory = false, batchId = null as number | null } = {}) {
     let n = 0;
     for (let k = 0; k < rows.length; k += 4000) {
-      const part = rows.slice(k, k + 4000).map(([market_id, kind, d, buy, sell, mid]) => ({ market_id, kind, d, buy, sell, mid }));
-      const r = await this.db.query(`insert into rate(market_id, kind, d, buy, sell, mid, flag, source, updated_by)
-      select x.market_id, x.kind, x.d, x.buy, x.sell, x.mid, $2, $3, $4 from jsonb_to_recordset($1::text::jsonb) as x(market_id text, kind text, d date, buy numeric, sell numeric, mid numeric)
-      on conflict (market_id, kind, d) do ${overwriteHistory ? `update set buy = excluded.buy, sell = excluded.sell, mid = excluded.mid, source = excluded.source, updated_by = excluded.updated_by, updated_at = now() where rate.flag = 'history'` : 'nothing'}
-      returning 1 as x`, [JSON.stringify(part), flag, source, userId]);
+      const part = JSON.stringify(rows.slice(k, k + 4000).map(([market_id, kind, d, buy, sell, mid]) => ({ market_id, kind, d, buy, sell, mid })));
+      const X = `jsonb_to_recordset($1::text::jsonb) as x(market_id text, kind text, d date, buy numeric, sell numeric, mid numeric)`;
+      if (overwriteHistory && batchId) await this.db.query(`insert into import_overwrite(batch_id, market_id, kind, d, buy, sell, mid, source, prev_batch)
+        select $2, r.market_id, r.kind, r.d, r.buy, r.sell, r.mid, r.source, r.batch_id from ${X} join rate r on r.market_id = x.market_id and r.kind = x.kind and r.d = x.d
+        where r.flag = 'history' on conflict do nothing`, [part, batchId]);
+      const r = await this.db.query(`insert into rate(market_id, kind, d, buy, sell, mid, flag, source, updated_by, batch_id)
+      select x.market_id, x.kind, x.d, x.buy, x.sell, x.mid, $2, $3, $4, $5 from ${X}
+      on conflict (market_id, kind, d) do ${overwriteHistory ? `update set buy = excluded.buy, sell = excluded.sell, mid = excluded.mid, source = excluded.source, updated_by = excluded.updated_by, batch_id = excluded.batch_id, updated_at = now() where rate.flag = 'history'` : 'nothing'}
+      returning 1 as x`, [part, flag, source, userId, batchId]);
       n += r.length;
     }
     return n;
   }
-  async logImport(userName: string, file: string, rows: number, ok: number, note: string | null) {
-    await this.db.query(`insert into import_batch(user_name, file, rows, ok, note) values ($1,$2,$3,$4,$5)`, [userName, file, rows, ok, note]);
+  /** Mở một lần nạp (file lớn chia nhiều phần vẫn dùng chung mã). */
+  async createBatch(b: { userId: number | null; userName: string; file: string; mode: 'overwrite' | 'fill'; source: string }) {
+    const r = await one<{ id: number }>(this.db, `insert into import_batch(user_id, user_name, file, rows, ok, mode, source) values ($1,$2,$3,0,0,$4,$5) returning id`,
+      [b.userId, b.userName, b.file, b.mode, b.source]);
+    return r!.id;
+  }
+  getBatch(id: number) {
+    return one<{ id: number; user_id: number | null; user_name: string; file: string; rows: number; ok: number; mode: string; source: string | null; undone_at: string | null; at: string; note: string | null }>(this.db,
+      `select id, user_id, user_name, file, rows, ok, mode, source, undone_at, at, note from import_batch where id = $1`, [id]);
+  }
+  /** Cộng dồn kết quả một phần vào lần nạp; giữ tối đa 2.000 dòng lỗi để xem lại. */
+  async addToBatch(id: number, rows: number, ok: number, errors: unknown[]) {
+    await this.db.query(`update import_batch set rows = rows + $2, ok = ok + $3,
+      errors = (select coalesce(jsonb_agg(e), '[]'::jsonb) from (select e from jsonb_array_elements(errors || $4::text::jsonb) e limit 2000) z),
+      note = case when jsonb_array_length(errors || $4::text::jsonb) > 0 then 'Bỏ qua ' || jsonb_array_length(errors || $4::text::jsonb) || ' dòng lỗi' else note end
+      where id = $1`, [id, rows, ok, JSON.stringify(errors)]);
   }
   firstNonHistory(marketId: string) {
     return one<{ d: string; mid: number }>(this.db, `select d::text as d, mid from rate where market_id = $1 and kind = 'listed' and flag <> 'history' order by d limit 1`, [marketId]);
@@ -105,7 +125,8 @@ export class RateRepository {
      from rate group by market_id, kind`);
   }
   daysSince(from: string) { return this.db.query<{ market_id: string; kind: string; d: string }>(`select market_id, kind, d::text as d from rate where d >= $1`, [from]); }
-  imports() { return this.db.query(`select id, at, user_name, file, rows, ok, note from import_batch order by at desc limit 50`); }
+  imports() { return this.db.query(`select id, at, user_name, file, rows, ok, note, mode, undone_at, undone_by, undo_note,
+    (select count(*)::int from rate r where r.batch_id = import_batch.id) as live from import_batch order by at desc limit 100`); }
   autoListedSince(from: string) { return this.db.query<{ market_id: string; d: string; mid: number }>(`select market_id, d::text as d, mid from rate where kind = 'listed' and flag = 'auto' and d >= $1`, [from]); }
   series(marketId: string, kind: RateKind) { return this.db.query<{ d: string; mid: number }>(`select d::text as d, mid from rate where market_id = $1 and kind = $2 order by d`, [marketId, kind]); }
   flagsSince(from: string) { return this.db.query(`select market_id, kind, flag from rate where d >= $1`, [from]); }

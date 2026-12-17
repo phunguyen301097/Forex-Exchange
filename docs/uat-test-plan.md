@@ -15,6 +15,8 @@ Ghi kết quả từng ca: Đạt / Không đạt (kèm ảnh chụp, bước t�
 | A5 | Chuyên viên | Mở `#qt-nguoi-dung` | Báo không có quyền vào khu Quản trị |
 | A6 | Quản trị | Đổi vai trò hoặc khoá tài khoản một người đang đăng nhập | Người đó bị đăng xuất |
 | A7 | Quản trị | Khoá chính mình khi là Quản trị duy nhất | Bị từ chối |
+| A8 | Quản trị | Nhập tay một số, tạo phiên bản kế hoạch | Làm được như Chuyên viên (Quản trị là quyền cao nhất) |
+| A9 | Chuyên viên | Mở `#qt-du-lieu/du-lieu` | Báo không có quyền; Chuyên viên chỉ thêm số qua nhập tay, không xoá |
 
 ## B. Tỷ giá và bảng điện (TN01–TN04, QT06)
 
@@ -59,6 +61,13 @@ Ghi kết quả từng ca: Đạt / Không đạt (kèm ảnh chụp, bước t�
 | E5 | Nhật ký thao tác: lọc theo người, loại, ngày; xuất Excel | Kết quả đúng bộ lọc; không có nút sửa, xoá |
 | E6 | Tải file mẫu, nạp file lịch sử có dòng lỗi | Báo từng dòng lỗi, chưa nạp; chọn bỏ qua dòng lỗi thì nạp phần đúng |
 | E7 | Bot tin tức: Chạy ngay | Trang Tin tức có tin mới; không trùng tin |
+| E8 | Dữ liệu tỷ giá › Dữ liệu: lọc theo thị trường, khoảng ngày, nguồn gốc, lần nạp; bật "Chỉ dòng đáng ngờ" | Đúng bộ lọc; cờ Nhảy giá, Mua > bán, Cuối tuần, Ngày nghỉ hiện đúng |
+| E9 | Sửa một dòng (lệch hơn 20% so với ngày trước), rồi mở Lịch sử dòng | Hỏi xác nhận; lưu xong dòng thành Thủ công; lịch sử ghi số cũ, số mới, lý do, người sửa |
+| E10 | Chọn vài dòng › Xoá; mở Thùng rác › Khôi phục | Dòng vào thùng rác kèm hạn xoá hẳn; khôi phục trả lại ngày còn trống, ngày đã có số mới thì giữ số mới |
+| E11 | Nạp một file ghi đè số lịch sử, rồi Lần nạp › Chi tiết › Hoàn tác | Số cũ được trả lại, dòng mới vào thùng rác, dòng đã sửa sau khi nạp giữ nguyên; hoàn tác lần hai bị từ chối |
+| E12 | Nạp file chế độ "Chỉ điền ngày còn trống" | Ngày đã có số giữ nguyên, chỉ thêm ngày thiếu |
+| E13 | Nhân hệ số 1000 cho một khoảng; Xuất Excel theo bộ lọc | Số trong khoảng nhân đúng; file Excel đúng các dòng đang lọc |
+| E14 | Sau khi sửa dữ liệu, mở Dự báo | Dự báo tính lại theo số mới; phiên bản dự báo đã chốt không đổi |
 
 ## G. Xem không cần đăng nhập
 

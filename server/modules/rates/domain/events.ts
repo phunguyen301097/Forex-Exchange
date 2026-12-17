@@ -37,4 +37,6 @@ export interface RateHeld {
 export interface HistoryImported { type: 'HistoryImported'; rows: number; ok: number; audit: AuditEntry }
 /** Nạp dữ liệu mẫu cho môi trường thử. */
 export interface SampleLoaded { type: 'SampleLoaded'; rates: number; plans: number; audit: AuditEntry }
-export type RateEvent = RateRecorded | RateManuallyEdited | RateHeld | HistoryImported | SampleLoaded;
+/** Quản trị sửa dữ liệu hàng loạt (xoá vào thùng rác, khôi phục, nhân hệ số, hoàn tác lần nạp). Nghe: nhật ký. */
+export interface RatesBulkChanged { type: 'RatesBulkChanged'; action: 'delete' | 'restore' | 'scale' | 'undo'; count: number; audit: AuditEntry }
+export type RateEvent = RateRecorded | RateManuallyEdited | RateHeld | HistoryImported | SampleLoaded | RatesBulkChanged;

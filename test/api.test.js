@@ -57,10 +57,11 @@ test('yêu cầu ghi thiếu tiêu đề ứng dụng bị chặn (chống giả
   assert.equal(r.status, 403);
 });
 
-test('phân quyền: người xem không nhập tay, quản trị không sửa số nghiệp vụ, chuyên viên không vào Quản trị', async () => {
+test('phân quyền: người xem không nhập tay, quản trị làm được việc của chuyên viên, chuyên viên không vào Quản trị', async () => {
   const body = { market: 'ht', kind: 'listed', buy: 130, sell: 132, reason: 'thử' };
   assert.equal((await call('POST', 'rates/manual', { cookie: viewer, body })).status, 403);
-  assert.equal((await call('POST', 'rates/manual', { cookie: admin, body })).status, 403);
+  // Quản trị có quyền nhập tay: gửi thiếu số thì bị từ chối vì dữ liệu (400), không phải vì quyền (403)
+  assert.equal((await call('POST', 'rates/manual', { cookie: admin, body: { ...body, buy: undefined } })).status, 400);
   assert.equal((await call('GET', 'admin/users', { cookie: cv })).status, 403);
   assert.equal((await call('GET', 'admin/audit', { cookie: viewer })).status, 403);
 });
@@ -134,7 +135,7 @@ test('kế hoạch theo mẫu: tên, giá mua bán, tải nhiều phiên bản, 
   assert.equal(rows[0].buy.length, 12);
   assert.equal((await call('POST', 'plans/import', { cookie: cv, body: { items: [{ ...items[0], market: 'zz' }], note: 'Thị trường lạ' } })).status, 400);
   assert.equal((await call('POST', 'plans/import', { cookie: cv, body: { items, note: '' } })).status, 400);
-  assert.equal((await call('POST', 'plans/import', { cookie: admin, body: { items, note: 'Quản trị' } })).status, 403);
+  assert.equal((await call('POST', 'plans/import', { cookie: admin, body: { items, note: '' } })).status, 400, 'quản trị có quyền kế hoạch: lỗi dữ liệu chứ không phải lỗi quyền');
   const b = (await call('GET', 'bootstrap', { cookie: viewer })).body;
   const p = b.plans.find(x => x.market_id === 'vn' && x.year === Y && x.v === 1);
   assert.equal(p.name, 'Ver 1_KH đầu năm');

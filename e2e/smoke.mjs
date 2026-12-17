@@ -47,7 +47,7 @@ await step('Nạp dữ liệu mẫu', async () => {
   await pg.reload(); await wait(2500);
 });
 for (const r of ['tong-quan', 'bang-dien', 'bieu-do/la', 'bao-cao/vn', 'du-bao/vn', 'tin-tuc', 'so-sanh', 'ke-hoach', 'canh-bao', 'doi-chieu',
-  'qt-tong-quan', 'qt-nguon', 'qt-nguon/kiem-tra', 'qt-nguon/tin-tuc', 'qt-lich', 'qt-nguong', 'qt-tham-so', 'qt-nguoi-dung', 'qt-nhat-ky', 'qt-du-lieu']) {
+  'qt-tong-quan', 'qt-nguon', 'qt-nguon/kiem-tra', 'qt-nguon/tin-tuc', 'qt-lich', 'qt-nguong', 'qt-tham-so', 'qt-nguoi-dung', 'qt-nhat-ky', 'qt-du-lieu', 'qt-du-lieu/du-lieu', 'qt-du-lieu/lan-nap', 'qt-du-lieu/thung-rac']) {
   await step('Mở #' + r, async () => {
     await pg.goto(B + '#' + r); await wait(r.startsWith('du-bao') || r === 'so-sanh' || r === 'ke-hoach' ? 5000 : 1500);
     const bad = await pg.locator('.ant-result-error, .ant-alert-error').allInnerTexts();
@@ -55,6 +55,21 @@ for (const r of ['tong-quan', 'bang-dien', 'bieu-do/la', 'bao-cao/vn', 'du-bao/v
     await pg.screenshot({ path: `${OUT}/${r.replace(/\//g, '_')}.png` });
   });
 }
+await step('Quản trị sửa một dòng số, xoá vào thùng rác rồi khôi phục', async () => {
+  await pg.goto(B + '#qt-du-lieu/du-lieu'); await wait(2000);
+  const row = () => pg.locator('.ant-table-tbody tr.ant-table-row').first();
+  await row().getByRole('button', { name: 'Sửa' }).click();
+  await pg.getByRole('dialog').getByLabel('Lý do').fill('Kiểm thử e2e sửa số'); await pg.getByRole('dialog').getByRole('button', { name: 'Lưu' }).click();
+  await pg.locator('.ant-message-notice', { hasText: 'Đã sửa số' }).waitFor({ timeout: 10000 });
+  await row().locator('input[type=checkbox]').check();
+  await pg.getByRole('button', { name: /Xoá 1 dòng đã chọn/ }).click();
+  await pg.getByRole('dialog').getByLabel('Lý do').fill('Kiểm thử e2e xoá'); await pg.getByRole('dialog').getByRole('button', { name: 'Xoá' }).click();
+  await pg.locator('.ant-message-notice', { hasText: 'vào thùng rác' }).waitFor({ timeout: 10000 });
+  await pg.goto(B + '#qt-du-lieu/thung-rac'); await wait(2000);
+  await pg.locator('.ant-table-tbody tr.ant-table-row').first().locator('input[type=checkbox]').check();
+  await pg.getByRole('button', { name: /Khôi phục 1 dòng/ }).click();
+  await pg.locator('.ant-message-notice', { hasText: 'Đã khôi phục 1 dòng' }).waitFor({ timeout: 10000 });
+});
 let cv = null;
 await step('Quản trị thêm Chuyên viên', async () => {
   await pg.goto(B + '#qt-nguoi-dung'); await wait(1500);

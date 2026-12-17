@@ -6,9 +6,11 @@ export const isRole = (v: unknown): v is Role => typeof v === 'string' && Object
 export const PERMS = {
   view: ['viewer', 'cv', 'admin'],
   export: ['viewer', 'cv', 'admin'],
-  editRates: ['cv'], // nhập tay, sửa số liệu, đóng cảnh báo
-  plan: ['cv'], // tạo và ban hành kế hoạch
-  forecast: ['cv'], // chạy dự báo, chốt kế hoạch dự báo
+  // Quản trị là quyền cao nhất: làm được mọi việc của Chuyên viên (victor chốt 17/12/2026).
+  editRates: ['cv', 'admin'], // nhập tay (thêm số, nhập bù), đóng cảnh báo
+  plan: ['cv', 'admin'], // tạo và ban hành kế hoạch
+  forecast: ['cv', 'admin'], // chạy dự báo, chốt kế hoạch dự báo
+  manageData: ['admin'], // quản lý dữ liệu tỷ giá: sửa, xoá, khôi phục, sửa hàng loạt, hoàn tác lần nạp
   config: ['admin'], // nguồn, lịch chạy, ngưỡng, tham số
   users: ['admin'],
   audit: ['admin'], // xem nhật ký, nạp dữ liệu lịch sử, xem bot

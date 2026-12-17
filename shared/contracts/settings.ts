@@ -6,6 +6,8 @@ export interface SystemParams {
   historyYears: number;
   bootYears: number;
   parallelFrom: string | null;
+  /** Số ngày giữ dòng đã xoá trong thùng rác (Quản trị › Dữ liệu tỷ giá), quá hạn thì xoá hẳn. */
+  trashDays: number;
   forecast: { yearsAhead: number; chartYearsDefault: number; freeAfterMonths: number; minPoints: number; usI: number; usPi: number };
   news: { lookbackHours: number; refreshMinutes: number; overviewItems: number; botMinutes: number; keepDays: number };
   bot: { tickMinutes: number; lastSessionGraceMinutes: number; keepResultDays: number };

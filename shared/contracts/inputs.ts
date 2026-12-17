@@ -167,7 +167,75 @@ export const ImportHistoryInput = body({
   skipErrors: flag,
   source: str({ def: 'Nạp dữ liệu lịch sử', max: 100 }),
   file: str({ max: 200 }),
+  /** Phần tiếp theo của cùng một file (file lớn chia nhiều phần): mã lần nạp do phần đầu trả về */
+  batchId: optIntQuery,
+  /** overwrite: ghi đè số lịch sử cùng ngày (mặc định); fill: chỉ điền ngày còn trống */
+  mode: z.unknown().transform(v => (v === 'fill' ? 'fill' as const : 'overwrite' as const)),
 });
+
+/* ---------- Quản lý dữ liệu tỷ giá (Quản trị) ---------- */
+/** Ngày có thật (YMD chỉ kiểm tra dạng: 2020-13-01 vẫn qua). */
+const realYmd = (v: string) => { if (!YMD.test(v)) return false; const t = Date.parse(v + 'T00:00:00Z'); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v; };
+const ymdReq = (msg: string) => z.unknown().transform((v, ctx) => (realYmd(String(v ?? '')) ? String(v) : fail(ctx, msg)));
+const ymdOpt = (name: string) => z.unknown().transform((v, ctx) => (v == null || v === '' ? undefined : realYmd(String(v)) ? String(v) : fail(ctx, name + ' dạng YYYY-MM-DD')));
+const kindOf = z.unknown().transform(v => (v === 'free' ? 'free' as const : v === 'listed' ? 'listed' as const : undefined));
+export const RATE_ORIGINS = ['auto', 'manual', 'history', 'held'] as const;
+/** Bộ lọc dòng số: dùng cho xem, xuất, xoá và sửa hàng loạt theo khoảng. */
+export const RateFilterInput = body({
+  market: optStr({ trim: true, max: 40 }),
+  kind: kindOf,
+  from: ymdOpt('Từ ngày'),
+  to: ymdOpt('Đến ngày'),
+  origin: z.unknown().transform(v => ((RATE_ORIGINS as readonly unknown[]).includes(v) ? v as (typeof RATE_ORIGINS)[number] : undefined)),
+  batch: optIntQuery,
+  flagged: z.unknown().transform(v => v === '1' || v === 'true' || v === true),
+  page: intOr(1, 1),
+  size: intOr(50, 1, 500),
+});
+const RateKeyInput = z.object({ market: z.string().min(1).max(40), kind: z.enum(['listed', 'free']), d: z.string().refine(realYmd, 'Ngày không hợp lệ') });
+/** Sửa hoặc thêm một dòng số (Quản trị). Lệch lớn so với ngày liền trước thì cần confirm. */
+export const SaveRateInput = body({
+  market: required('Chọn thị trường'),
+  kind: z.unknown().transform(v => (v === 'free' ? 'free' as const : 'listed' as const)),
+  d: ymdReq('Ngày không hợp lệ'),
+  buy: z.unknown(), sell: z.unknown(),
+  reason: required('Cần ghi lý do sửa số', 3),
+  confirm: flag,
+}).transform((v, ctx) => {
+  const r = BuySell.safeParse({ buy: v.buy, sell: v.sell });
+  if (!r.success) return fail(ctx, r.error.issues[0].message);
+  if (r.data.sell < r.data.buy) return fail(ctx, 'Giá bán không được thấp hơn giá mua');
+  return { ...v, buy: r.data.buy, sell: r.data.sell };
+});
+/** Xoá: theo danh sách dòng đã chọn (tối đa 5.000), hoặc theo khoảng (thị trường, loại, từ ngày, đến ngày bắt buộc). */
+export const DeleteRatesInput = body({
+  keys: z.unknown().transform((v, ctx) => {
+    if (v == null) return undefined;
+    const r = z.array(RateKeyInput).max(5000, 'Mỗi lần xoá tối đa 5.000 dòng').safeParse(v);
+    return r.success ? r.data : fail(ctx, r.error.issues[0].message);
+  }),
+  range: z.unknown().transform((v, ctx) => {
+    if (v == null) return undefined;
+    const r = z.object({ market: z.string().min(1, 'Chọn thị trường'), kind: z.enum(['listed', 'free']), from: z.string().refine(realYmd, 'Từ ngày không hợp lệ'), to: z.string().refine(realYmd, 'Đến ngày không hợp lệ') }).safeParse(v);
+    if (!r.success) return fail(ctx, r.error.issues[0].message);
+    return r.data.from > r.data.to ? fail(ctx, 'Từ ngày phải trước đến ngày') : r.data;
+  }),
+  reason: required('Cần ghi lý do xoá', 3),
+}).transform((v, ctx) => (!v.keys?.length && !v.range ? fail(ctx, 'Chọn dòng cần xoá hoặc khoảng ngày') : v));
+/** Sửa hàng loạt: nhân mua, bán, trung bình trong một khoảng với một hệ số (vd nạp nhầm đơn vị nghìn). */
+export const ScaleRatesInput = body({
+  market: required('Chọn thị trường'),
+  kind: z.unknown().transform(v => (v === 'free' ? 'free' as const : 'listed' as const)),
+  from: ymdReq('Từ ngày không hợp lệ'),
+  to: ymdReq('Đến ngày không hợp lệ'),
+  factor: z.unknown().transform((v, ctx) => { const n = Number(v); return Number.isFinite(n) && n > 0 && n !== 1 && n <= 1e6 ? n : fail(ctx, 'Hệ số phải là số dương khác 1'); }),
+  reason: required('Cần ghi lý do', 3),
+}).transform((v, ctx) => (v.from > v.to ? fail(ctx, 'Từ ngày phải trước đến ngày') : v));
+export const RestoreTrashInput = body({
+  ids: z.unknown().transform((v, ctx) => { const r = z.array(z.number().int().positive()).min(1, 'Chọn dòng cần khôi phục').max(5000).safeParse(v); return r.success ? r.data : fail(ctx, r.error.issues[0].message); }),
+});
+export const UndoBatchInput = body({ reason: required('Cần ghi lý do hoàn tác', 3) });
+export const RowHistoryQuery = body({ market: required('Chọn thị trường'), kind: z.unknown().transform(v => (v === 'free' ? 'free' as const : 'listed' as const)), d: ymdReq('Ngày không hợp lệ') });
 
 /* ---------- Nguồn và bot ---------- */
 export const SOURCE_LEVELS = ['API', 'Đọc trang web', 'Nhập tay'] as const;
